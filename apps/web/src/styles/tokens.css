@@ -32,8 +32,15 @@
   --shadow-floating: 0 14px 40px rgba(43, 34, 20, 0.1);
   --shadow-control: 0 2px 5px rgba(32, 38, 53, 0.035);
   --focus-ring: 0 0 0 4px rgba(255, 197, 47, 0.22);
-  --brand-gradient: linear-gradient(180deg, #ffda71, #ffc52f);
+  --brand-gradient: linear-gradient(180deg, #ffdc32 0%, #ffc514 42%, #ffab08 100%);
   --brand-soft-gradient: linear-gradient(135deg, #fff8e5, #ffe6a0);
+  --discovery-hero-background: radial-gradient(
+    ellipse at 46% 45%,
+    #fbf7f2 0%,
+    #faf3ec 58%,
+    #f9efe4
+  );
+  --discovery-hero-accent: #b86100;
   --canvas-background:
     radial-gradient(ellipse 75% 420px at 100% 0%, #fff0cd 0%, transparent 74%),
     radial-gradient(ellipse 75% 300px at 0% 100%, #fff1d1 0%, transparent 72%),
@@ -107,6 +114,7 @@
 
 @media (max-width: 767px) {
   :root {
+    --discovery-hero-background: linear-gradient(135deg, #fff9ef, #ffedcc);
     --layout-gutter: var(--space-4);
     --header-gap: var(--space-3);
     --header-actions-gap: var(--space-2);

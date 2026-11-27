@@ -1,6 +1,6 @@
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Menu, ShoppingCart } from 'lucide-react';
+import { Menu, ShoppingCart } from 'lucide-react';
 import { useLanguage } from '../../app/language';
 import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
@@ -68,9 +68,6 @@ export function CustomerHeader({
 
 function CustomerNavigation() {
   const { t } = useLanguage();
-  const close = (event: MouseEvent<HTMLElement>) =>
-    event.currentTarget.closest('details')?.removeAttribute('open');
-
   return (
     <nav
       className="customer-navigation"

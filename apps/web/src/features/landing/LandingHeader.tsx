@@ -1,5 +1,5 @@
-import { useState, type MouseEvent } from 'react';
-import { ArrowLeft, Menu } from 'lucide-react';
+import { useState } from 'react';
+import { Menu } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
@@ -18,8 +18,6 @@ export function LandingHeader({
   const label = t(
     directory ? 'shell.customerStorefrontNavigation' : 'landing.homeNavigation',
   );
-  const backHome = directory ? t('landing.backToHome') : undefined;
-
   return (
     <header className="landing-header">
       <div className="layout-shell landing-header-inner">
@@ -31,7 +29,7 @@ export function LandingHeader({
           <Brand />
         </Link>
         <div className="landing-desktop-navigation">
-          <LandingNavigation backHome={backHome} label={label} />
+          <LandingNavigation label={label} />
         </div>
         <div className="landing-mobile-language">
           <LanguageSwitcher />
@@ -47,7 +45,7 @@ export function LandingHeader({
           >
             <Menu size={22} aria-hidden="true" />
           </summary>
-          <LandingNavigation backHome={backHome} label={label} compactLanguage />
+          <LandingNavigation label={label} compactLanguage />
         </details>
         <PublicAccountMenu />
       </div>
@@ -56,16 +54,12 @@ export function LandingHeader({
 }
 
 function LandingNavigation({
-  backHome,
   label,
   compactLanguage = false,
 }: {
-  backHome?: string;
   label: string;
   compactLanguage?: boolean;
 }) {
-  const close = (event: MouseEvent<HTMLElement>) =>
-    event.currentTarget.closest('details')?.removeAttribute('open');
   return (
     <nav className="landing-navigation" aria-label={label}>
       <div className="landing-nav-actions">

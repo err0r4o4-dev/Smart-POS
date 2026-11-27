@@ -19,13 +19,6 @@ function ShopEntry() {
   const [searchParams] = useSearchParams();
   const showCarts = searchParams.get('view') === 'cart';
   const shops = useShopDirectory();
-  const suggestedNames = [
-    ...new Set(
-      shops.data
-        ?.filter((shop) => shop.accepting_orders && shop.name.length <= 24)
-        .map((shop) => shop.name),
-    ),
-  ].slice(0, 4);
 
   const status = shops.isPending ? (
     <Loading>{t('storefront.loadingStorefronts')}</Loading>
@@ -53,7 +46,7 @@ function ShopEntry() {
           <p>{t('landing.chooseCartStore')}</p>
         </header>
       )}
-      {!showCarts && <ShopDirectoryHero suggestions={suggestedNames} />}
+      {!showCarts && <ShopDirectoryHero />}
       <ShopDirectoryGrid
         shops={shops.data ?? []}
         directoryMode={!showCarts}

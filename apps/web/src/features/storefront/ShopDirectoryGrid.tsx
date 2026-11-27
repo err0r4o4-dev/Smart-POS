@@ -1,6 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  ArrowRight,
   BadgeCheck,
   Beef,
   CakeSlice,
@@ -12,6 +13,7 @@ import {
   CupSoda,
   Egg,
   Fish,
+  Flame,
   Heart,
   LayoutGrid,
   Salad,
@@ -28,6 +30,12 @@ import { ShopCard } from './ShopCard';
 import { LandingShopCard } from '../landing/LandingShopCard';
 import { useShopFavorites } from './shop-favorites';
 import { DiscoveryHero } from './DiscoveryHero';
+import { CatalogViewToggle, type CatalogView } from './CatalogViewToggle';
+import {
+  ShopCategorySheet,
+  ShopCategorySidebar,
+} from './ShopCategoryNavigation';
+import { enrichDirectoryEntries } from './storefront-profiles';
 
 const chips = [
   { value: 'all', label: 'landing.recommended', icon: Sparkles },
@@ -72,6 +80,8 @@ export function ShopDirectoryGrid({
 }) {
   const { t, language } = useLanguage();
   const [params, setParams] = useSearchParams();
+  const [view, setView] = useState<CatalogView>('grid');
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
   const search = params.toString();
   const query = params.get('q') ?? initialQuery;
   const filter = params.get('filter');
@@ -108,10 +118,11 @@ export function ShopDirectoryGrid({
   }
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
+  const enrichedShops = useMemo(() => enrichDirectoryEntries(shops), [shops]);
 
   const visible = (() => {
     const needle = query.trim().toLocaleLowerCase();
-    const filtered = shops.filter(
+    const filtered = enrichedShops.filter(
       (shop) =>
         (!needle || shop.name.toLocaleLowerCase().includes(needle)) &&
         (category === null || shop.category_codes?.includes(category)) &&
@@ -162,6 +173,18 @@ export function ShopDirectoryGrid({
   );
 
   if (directoryMode) {
+    const suggestions = [
+      ...new Set(
+        shops
+          .filter((shop) => shop.accepting_orders && shop.name.length <= 24)
+          .map((shop) => shop.name),
+      ),
+    ].slice(0, 4);
+
+    function updateSearch(value: string) {
+      updateFilters({ q: value || (initialQuery ? '' : null) });
+    }
+
     const pageCount = Math.max(1, Math.ceil(visible.length / 8));
     const requestedPage = Number(params.get('page'));
     const page =
@@ -191,64 +214,61 @@ export function ShopDirectoryGrid({
       setParams(next, { replace: true, preventScrollReset: true });
     }
 
+    const categoryNavigation = {
+      label: t('storefront.customer.foodCategories'),
+      categories: [
+        {
+          value: '',
+          label: t('storefront.customer.allCategories'),
+          icon: LayoutGrid,
+        },
+        ...foodCategories.map(({ code, label }) => ({
+          value: code,
+          label: t(label),
+          icon: categoryIcons[code],
+        })),
+      ],
+      selected: category ?? '',
+      onSelect: (value: string) => updateFilters({ category: value || null }),
+    };
+    const filters = (
+      <div
+        className="shop-discover-quick-filters"
+        role="group"
+        aria-label={t('storefront.customer.shopFilters')}
+      >
+        <p>{t('storefront.customer.quickFilters')}</p>
+        {quickFilters.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={activeFilters.includes(value)}
+            onClick={() => toggleFilter(value)}
+          >
+            <span className="shop-discover-check" aria-hidden="true">
+              <Check size={14} />
+            </span>
+            <span>{t(label)}</span>
+          </button>
+        ))}
+      </div>
+    );
+
     return (
       <div className="landing-page customer-directory shop-discover-directory">
-        <div className="shop-discover-toolbar">
-          <div
-            className="shop-discover-types"
-            role="group"
-            aria-label={t('storefront.customer.foodCategories')}
-          >
-            <span className="shop-discover-filter-label">
-              <Utensils size={18} aria-hidden="true" />
-              {t('storefront.customer.foodCategories')}
-            </span>
-            <button
-              type="button"
-              aria-pressed={category === null}
-              onClick={() => updateFilters({ category: null })}
-            >
-              <LayoutGrid size={17} aria-hidden="true" />
-              {t('storefront.customer.allCategories')}
-            </button>
-            {foodCategories.map(({ code: value, label }) => {
-              const Icon = categoryIcons[value];
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={category === value}
-                  onClick={() => updateFilters({ category: value })}
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  {t(label)}
-                </button>
-              );
-            })}
-          </div>
-          <label className="customer-sort">
-            <span>{t('storefront.customer.sortLabel')}</span>
-            <select
-              value={sort}
-              onChange={(event) =>
-                updateFilters({
-                  sort: event.target.value === 'name' ? 'name' : null,
-                })
-              }
-            >
-              <option value="recommended">
-                {t('storefront.customer.sortRecommended')}
-              </option>
-              <option value="name">{t('storefront.customer.sortName')}</option>
-            </select>
-            <ChevronDown size={16} aria-hidden="true" />
-          </label>
-        </div>
+        <ShopCategorySidebar {...categoryNavigation}>
+          {filters}
+        </ShopCategorySidebar>
         <section
           className="customer-directory-results"
           aria-labelledby={headingId}
         >
-          <h2 className="sr-only" id={headingId} tabIndex={-1}>
+          <h2
+            className="sr-only"
+            id={headingId}
+            ref={resultsHeading}
+            tabIndex={-1}
+          >
             {t('storefront.publishedStores')}
           </h2>
           {!status && (
@@ -258,34 +278,88 @@ export function ShopDirectoryGrid({
               })}
             </p>
           )}
-          <div
-            className="customer-chips"
-            role="group"
-            aria-label={t('storefront.customer.shopFilters')}
-          >
-            <span className="shop-discover-filter-label">
-              <SlidersHorizontal size={18} aria-hidden="true" />
-              {t('storefront.customer.quickFilters')}
-            </span>
-            {quickFilters.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={activeFilters.includes(value)}
-                onClick={() => toggleFilter(value)}
-              >
-                <span className="shop-discover-check" aria-hidden="true">
-                  <Check size={14} />
-                </span>
-                {t(label)}
+          <div className="shop-discover-toolbar">
+            <form
+              className="landing-search"
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (query !== query.trim()) updateSearch(query.trim());
+                resultsHeading.current?.focus();
+              }}
+            >
+              <Search size={20} aria-hidden="true" />
+              <input
+                type="search"
+                aria-label={t('storefront.searchStores')}
+                placeholder={t('storefront.customer.searchByName')}
+                value={query}
+                onChange={(event) => updateSearch(event.target.value)}
+              />
+              <button className="button" type="submit">
+                {t('landing.search')}
+                <ArrowRight size={17} aria-hidden="true" />
               </button>
-            ))}
+            </form>
+            <ShopCategorySheet {...categoryNavigation}>
+              {filters}
+            </ShopCategorySheet>
+            <div className="shop-discover-view-controls">
+              <label className="customer-sort">
+                <span>{t('storefront.customer.sortLabel')}</span>
+                <select
+                  value={sort}
+                  onChange={(event) =>
+                    updateFilters({
+                      sort: event.target.value === 'name' ? 'name' : null,
+                    })
+                  }
+                >
+                  <option value="recommended">
+                    {t('storefront.customer.sortRecommended')}
+                  </option>
+                  <option value="name">
+                    {t('storefront.customer.sortName')}
+                  </option>
+                </select>
+                <ChevronDown size={16} aria-hidden="true" />
+              </label>
+              <CatalogViewToggle
+                label={t('storefront.shopDisplayMode')}
+                view={view}
+                onChange={setView}
+              />
+            </div>
           </div>
+          {suggestions.length > 0 && (
+            <div className="landing-popular shop-discover-suggestions">
+              <span>
+                <Flame size={15} aria-hidden="true" />
+                {t('landing.trySearching')}
+              </span>
+              <ul>
+                {suggestions.map((name) => (
+                  <li key={name}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateSearch(name);
+                        resultsHeading.current?.focus();
+                      }}
+                    >
+                      {name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {status ??
             (visible.length ? (
               <>
                 <ul
                   className="landing-shops"
+                  data-layout={view}
                   aria-label={t('storefront.publishedStores')}
                   aria-live="polite"
                 >
@@ -293,6 +367,7 @@ export function ShopDirectoryGrid({
                     <li key={shop.slug}>
                       <LandingShopCard
                         shop={shop}
+                        layout={view}
                         directorySearch={directorySearch}
                         statusLabel={t(
                           shop.accepting_orders

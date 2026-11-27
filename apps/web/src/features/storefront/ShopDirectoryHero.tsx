@@ -1,44 +1,39 @@
-import { ArrowRight, Flame, Search } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
 import '../landing/landing.css';
 import './shop-discovery.css';
 
-export function ShopDirectoryHero({
-  suggestions = [],
-}: {
-  suggestions?: readonly string[];
-}) {
+export function ShopDirectoryHero() {
   const { t } = useLanguage();
-  const [params, setParams] = useSearchParams();
-  const query = params.get('q') ?? '';
-
-  function search(value: string) {
-    const next = new URLSearchParams(params);
-    next.delete('type');
-    if (value) next.set('q', value);
-    else next.delete('q');
-    next.delete('page');
-    if (next.toString() !== params.toString()) {
-      setParams(next, { replace: true, preventScrollReset: true });
-    }
-  }
-
-  function showResults() {
-    document.getElementById('storefront-results')?.focus();
-  }
 
   return (
-    <div className="landing-page shop-discovery-hero">
-      <section className="landing-hero" aria-labelledby="shop-discovery-title">
-        <div className="landing-hero-art" aria-hidden="true">
-          <img
-            src="/images/home/reference/hero-meal.webp"
-            alt=""
-            width="807"
-            height="238"
-            fetchPriority="high"
-          />
+    <section
+      className="shop-discovery-hero"
+      aria-labelledby="shop-discovery-title"
+    >
+      <div className="landing-page landing-hero shop-discovery-intro">
+        <div
+          className="landing-hero-art shop-discovery-intro-art"
+          aria-hidden="true"
+        >
+          <div className="shop-discovery-intro-meal">
+            <img
+              className="shop-discovery-intro-snack"
+              src="/images/home/reference/category-fried.webp"
+              alt=""
+            />
+            <img
+              className="shop-discovery-intro-tea"
+              src="/images/home/hero-tea-cutout.webp"
+              alt=""
+            />
+            <img
+              className="shop-discovery-intro-noodles"
+              src="/images/shop-directory-noodles.webp"
+              alt=""
+              width="624"
+              height="524"
+            />
+          </div>
         </div>
         <div className="landing-container landing-hero-inner">
           <div className="landing-hero-copy">
@@ -51,56 +46,9 @@ export function ShopDirectoryHero({
             <p className="landing-hero-description">
               {t('landing.heroDescription')}
             </p>
-            <form
-              className="landing-search"
-              role="search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (query !== query.trim()) search(query.trim());
-                showResults();
-              }}
-            >
-              <Search size={20} aria-hidden="true" />
-              <input
-                type="search"
-                aria-label={t('storefront.searchStores')}
-                placeholder={t('storefront.customer.searchByName')}
-                value={query}
-                onChange={(event) => search(event.target.value)}
-              />
-              <button className="button" type="submit">
-                {t('landing.search')}
-                <ArrowRight size={17} aria-hidden="true" />
-              </button>
-            </form>
-            <div className="shop-discovery-hero-actions">
-              {suggestions.length > 0 && (
-                <div className="landing-popular">
-                  <span>
-                    <Flame size={15} aria-hidden="true" />
-                    {t('landing.trySearching')}
-                  </span>
-                  <ul>
-                    {suggestions.map((name) => (
-                      <li key={name}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            search(name);
-                            showResults();
-                          }}
-                        >
-                          {name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
           </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

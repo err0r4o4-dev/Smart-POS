@@ -69,8 +69,12 @@ it('keeps the current directory search in navigation without offering area brows
     'href',
     `/shop${query}`,
   );
-  expect(header.queryByRole('link', { name: 'พื้นที่' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('combobox', { name: 'เลือกพื้นที่' })).not.toBeInTheDocument();
+  expect(
+    header.queryByRole('link', { name: 'พื้นที่' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('combobox', { name: 'เลือกพื้นที่' }),
+  ).not.toBeInTheDocument();
   expect(screen.getByRole('searchbox', { name: 'ค้นหาร้าน' })).toHaveValue(
     'yam',
   );
@@ -83,7 +87,7 @@ it('keeps the current directory search in navigation without offering area brows
   );
 });
 
-it('shows the discovery page and searches real shops outside the header', async () => {
+it('searches real shops from the discovery toolbar', async () => {
   view();
   expect(
     screen.getByRole('heading', {
@@ -93,15 +97,55 @@ it('shows the discovery page and searches real shops outside the header', async 
   ).toBeVisible();
   expect(await screen.findByRole('heading', { name: 'yam' })).toBeVisible();
   const search = screen.getByRole('searchbox', { name: 'ค้นหาร้าน' });
-  expect(search.closest('header')).toBeNull();
+  expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+  const toolbar = search.closest('.shop-discover-toolbar');
+  expect(toolbar).toContainElement(
+    screen.getByRole('combobox', { name: 'เรียงตาม' }),
+  );
+  expect(toolbar).toContainElement(
+    screen.getByRole('group', { name: 'รูปแบบรายการร้าน' }),
+  );
   fireEvent.change(search, { target: { value: ' YAM ' } });
   expect(
     screen.queryByRole('heading', { name: 'ร้านพัก' }),
   ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^ค้นหา$/ }));
+  expect(search).toHaveValue('YAM');
+  expect(screen.getByRole('heading', { name: 'ร้านที่เผยแพร่' })).toHaveFocus();
   fireEvent.change(search, { target: { value: 'missing' } });
   expect(screen.getByText('ไม่พบร้านที่ตรงกับคำค้น')).toBeVisible();
   fireEvent.change(search, { target: { value: '' } });
   expect(screen.getByRole('heading', { name: 'ร้านพัก' })).toBeVisible();
+});
+
+it('selects a food category in the mobile sheet and returns focus', async () => {
+  const prototype = HTMLDialogElement.prototype;
+  const { showModal, close } = prototype;
+  prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  prototype.close = function () {
+    this.removeAttribute('open');
+    fireEvent(this, new Event('close'));
+  };
+  try {
+    view();
+    await screen.findByRole('heading', { name: 'yam' });
+    const opener = screen.getByRole('button', { name: 'หมวดอาหาร' });
+    fireEvent.click(opener);
+    const sheet = within(screen.getByRole('dialog', { name: 'หมวดอาหาร' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'เครื่องดื่ม' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveAccessibleName('หมวดอาหาร: เครื่องดื่ม');
+    expect(opener).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'ร้านพัก' })).toBeVisible();
+    expect(
+      screen.queryByRole('heading', { name: 'yam' }),
+    ).not.toBeInTheDocument();
+  } finally {
+    prototype.showModal = showModal;
+    prototype.close = close;
+  }
 });
 
 it('starts from the search and food category given in the home page link', async () => {

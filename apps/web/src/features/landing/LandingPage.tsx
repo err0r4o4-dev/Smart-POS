@@ -2,16 +2,13 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BadgeCheck,
   ChartLine,
   ClipboardList,
   Flame,
-  Heart,
   Monitor,
   QrCode,
   Search,
   ShoppingBag,
-  Sparkles,
   Star,
   UtensilsCrossed,
   type LucideIcon,
@@ -69,11 +66,6 @@ const merchantFeatures: { label: TranslationKey; icon: LucideIcon }[] = [
   { label: 'landing.merchantReports', icon: ChartLine },
 ];
 
-const shopFilters = [
-  { value: 'all', label: 'landing.recommended', icon: Sparkles },
-  { value: 'open', label: 'landing.openNow', icon: BadgeCheck },
-  { value: 'favorites', label: 'landing.favoriteShops', icon: Heart },
-] as const;
 
 function shopSearch(query: string) {
   return `${paths.shop}?q=${encodeURIComponent(query)}`;
@@ -361,19 +353,10 @@ function SectionHeading({
 
 function RecommendedShops() {
   const { t } = useLanguage();
-  const [filter, setFilter] =
-    useState<(typeof shopFilters)[number]['value']>('all');
   const directory = useShopDirectory();
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
-  const shops = (directory.data ?? [])
-    .filter((shop) =>
-      filter === 'open'
-        ? shop.accepting_orders
-        : filter === 'favorites'
-          ? saved.isFavorite(shop.slug)
-          : true,
-    )
+  const shops = [...(directory.data ?? [])]
     .sort((a, b) => Number(b.accepting_orders) - Number(a.accepting_orders))
     .slice(0, 4);
 
@@ -403,13 +386,7 @@ function RecommendedShops() {
           <div aria-live="polite">
             {shops.length === 0 ? (
               <p className="landing-shop-empty" role="status">
-                {t(
-                  filter === 'favorites'
-                    ? 'landing.noFavoriteShops'
-                    : filter === 'open'
-                      ? 'landing.noOpenShops'
-                      : 'storefront.noPublishedStoresYet',
-                )}
+                {t('storefront.noPublishedStoresYet')}
               </p>
             ) : (
               <ul

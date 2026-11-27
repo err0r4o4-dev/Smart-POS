@@ -1,3 +1,8 @@
+## Public storefront category navigation
+
+- [/] Move discovery and menu categories to a desktop sidebar and a mobile bottom sheet. Keep the existing search, filters, and cart flow.
+- [ ] Verify category selection, keyboard focus, and the two storefront layouts with synthetic data.
+
 ## Store menu after sign-in
 
 - [/] Show the owner action after sign-in and let new merchants start setup before MFA; keep MFA for protected reads and writes.
@@ -55,3 +60,13 @@
 - [x] Integrate the five categories and optional hours into `apps/web/`, `packages/contracts/openapi.yaml`, `database/migrations/000055_storefront_public_hours.{up,down}.sql`, and schema-54-safe Go validation files (`opening_hours.go`, `food_categories.go`, `domain.go`).
 - [x] Run `node .local/market-pilot/apply-storefront-details.mjs` from the host terminal: verified `TestPublicMetadataDisposable` and removed `smartpos-meta55-disposable`, verified pre-migration-55 backup (`1001987` bytes, SHA-256 `713ee5dbbdd7365a07d950454c13bf336c7e84b0ea4910c21f3e704afdf195e8`), applied migration 55 (`schema 55 clean`), synced the 3 schema-55 Go files (`database.go`, `service.go`, `organization_settings.go`), enriched 13/13 published Market Pilot stores (`{"checked":13,"updated":13}`), and verified public HTTP + SQL (`13|13|13|13`, retained storefront intact).
 - [ ] Complete post-cutover independent review of migration 55 and the metadata enrichment diff, and rotate/remove the private Owner credential file after handoff.
+
+## yam — cover and menu publication
+
+- [x] Confirm the published storefront slug and three existing public items using loopback GET only.
+- [x] Generate and inspect one illustrative cover with `cx/gpt-image-2`.
+- [x] Stage the existing cover at `/images/yam-cover.png`; verified loopback HTTP 200 and identical SHA-256.
+- [x] Prepare and validate the 12 approved rows in `.local/yam-menu-draft.csv`; costs remain blank.
+- [x] Generate and inspect one `cx/gpt-image-2` menu sheet, crop all 12 dishes to SKU-matched JPEGs, and verify distinct SHA-256 hashes and exact bytes through loopback HTTP 200.
+- [ ] Set the cover through the authenticated Owner storefront endpoint with the current revision, keeping ordering and other settings unchanged. Browser session is unauthenticated (HTTP 401).
+- [ ] After costs and required catalog fields are confirmed, create and publish only the 12 new SKUs through the authenticated merchant workflow. Verify the public cover, menu data, and preservation of the three existing items.

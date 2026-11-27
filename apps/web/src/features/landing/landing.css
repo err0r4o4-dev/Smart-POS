@@ -2,12 +2,6 @@
   --landing-section-gap: 13px;
   --landing-grid-gap: clamp(13px, 1.15vw, 20px);
   --landing-hero-title-size: clamp(1.875rem, 2.64vw, 2.5625rem);
-  --landing-gold: linear-gradient(
-    180deg,
-    #ffdc32 0%,
-    #ffc514 42%,
-    #ffab08 100%
-  );
   background: var(--surface);
   overflow-wrap: anywhere;
 }
@@ -110,12 +104,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: radial-gradient(
-    ellipse at 46% 45%,
-    #fbf7f2 0%,
-    #faf3ec 58%,
-    #f9efe4
-  );
+  background: var(--discovery-hero-background);
 }
 .landing-hero::before {
   position: absolute;
@@ -177,7 +166,7 @@
   letter-spacing: -0.02em;
 }
 .landing-title-accent {
-  color: #b86100;
+  color: var(--discovery-hero-accent);
 }
 .landing-hero-description {
   margin-top: 2px;
@@ -217,7 +206,7 @@
   min-height: 38px;
   padding-block: 0;
   border-radius: var(--radius-pill);
-  background: var(--landing-gold);
+  background: var(--brand-gradient);
   box-shadow: 0 3px 8px rgb(198 115 7 / 19%);
   font-size: 1.0625rem;
 }
@@ -444,7 +433,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--landing-gold);
+  background: var(--brand-gradient);
 }
 .landing-recommended-section .landing-more-link {
   padding-inline: 14px;
@@ -476,7 +465,7 @@
   background: var(--primary-subtle);
 }
 .landing-shop-filter button[aria-pressed='true'] {
-  background: var(--landing-gold);
+  background: var(--brand-gradient);
 }
 .landing-shop-filter svg {
   flex: none;
@@ -757,7 +746,7 @@
   text-align: center;
 }
 .landing-merchant-action {
-  background: var(--landing-gold);
+  background: var(--brand-gradient);
   box-shadow: 0 3px 8px rgb(198 115 7 / 19%);
 }
 
@@ -951,7 +940,6 @@
   .landing-hero {
     display: flex;
     flex-direction: column-reverse;
-    background: linear-gradient(135deg, #fff9ef, #ffedcc);
   }
   .landing-hero::before {
     content: none;

@@ -4,6 +4,7 @@ import { useLanguage } from '../../app/language';
 import { paths } from '../../app/routes';
 import type { ShopDirectoryEntry } from '../../lib/storefront-api';
 import { foodCategories } from '../storefront/food-categories';
+import type { CatalogView } from '../storefront/CatalogViewToggle';
 import { ShopCoverImage } from '../storefront/ShopCoverImage';
 import { hasValidRating } from '../storefront/shop-art';
 import './landing.css';
@@ -22,12 +23,14 @@ export function LandingShopCard({
   onToggleFavorite,
   directorySearch,
   statusLabel,
+  layout = 'grid',
 }: {
   shop: ShopDirectoryEntry;
   favorite: boolean;
   onToggleFavorite: () => void;
   directorySearch?: string;
   statusLabel?: string;
+  layout?: CatalogView;
 }) {
   const { t, language } = useLanguage();
   const titleId = `landing-shop-${shop.slug}`;
@@ -37,41 +40,45 @@ export function LandingShopCard({
   const { average_rating: average, review_count: count } = shop;
   const hasRating = hasValidRating(shop);
   const noReviews = count === 0 && average === null;
+  const isList = layout === 'list';
+  const status = (
+    <span
+      className={
+        shop.accepting_orders
+          ? 'landing-shop-badge is-open'
+          : 'landing-shop-badge'
+      }
+    >
+      {statusLabel ??
+        t(shop.accepting_orders ? 'landing.openNow' : 'landing.closedNow')}
+    </span>
+  );
+  const favoriteButton = (
+    <button
+      type="button"
+      className="landing-shop-favorite"
+      aria-label={t('landing.favorite', { name: shop.name })}
+      aria-pressed={favorite}
+      onClick={onToggleFavorite}
+    >
+      <Heart
+        size={18}
+        aria-hidden="true"
+        fill={favorite ? 'currentColor' : 'none'}
+      />
+    </button>
+  );
 
   return (
     <article className="landing-shop" aria-labelledby={titleId}>
       <div className="landing-shop-cover">
         <ShopCoverImage cover={shop.cover_image_url} fallback={shopCover(shop.category_codes)} loading="lazy" />
-        <div className="landing-shop-controls">
-          <span
-            className={
-              shop.accepting_orders
-                ? 'landing-shop-badge is-open'
-                : 'landing-shop-badge'
-            }
-          >
-            {statusLabel ?? t(
-              shop.accepting_orders
-                ? 'landing.openNow'
-                : 'landing.closedNow',
-            )}
-          </span>
-          <button
-            type="button"
-            className="landing-shop-favorite"
-            aria-label={t('landing.favorite', {
-              name: shop.name,
-            })}
-            aria-pressed={favorite}
-            onClick={onToggleFavorite}
-          >
-            <Heart
-              size={18}
-              aria-hidden="true"
-              fill={favorite ? 'currentColor' : 'none'}
-            />
-          </button>
-        </div>
+        {!isList && (
+          <div className="landing-shop-controls">
+            {status}
+            {favoriteButton}
+          </div>
+        )}
       </div>
       <div className="landing-shop-body">
         <div className="landing-shop-title">
@@ -91,6 +98,7 @@ export function LandingShopCard({
             </span>
           )}
         </div>
+        {isList && status}
         {(hasRating || noReviews || shop.delivery_enabled === true) && (
           <div className="landing-shop-details">
             {hasRating && (
@@ -120,6 +128,7 @@ export function LandingShopCard({
           <ArrowRight size={15} />
         </span>
       </div>
+      {isList && favoriteButton}
     </article>
   );
 }

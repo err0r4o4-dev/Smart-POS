@@ -3,11 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Grid2X2,
   Heart,
   Info,
   LayoutGrid,
-  List,
   Minus,
   PackageOpen,
   Plus,
@@ -18,6 +16,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { MenuItemDialog } from './MenuItemDialog';
+import { CatalogViewToggle, type CatalogView } from './CatalogViewToggle';
 import {
   StoreHero,
   StoreInfoPanel,
@@ -40,6 +39,11 @@ import {
 import { useShopCart } from './shop-cart';
 import { useShopFavorites } from './shop-favorites';
 import { ShopError, ShopPagination } from './shop-feedback';
+import {
+  ShopCategorySheet,
+  ShopCategorySidebar,
+} from './ShopCategoryNavigation';
+import { enrichShopSettings } from './storefront-profiles';
 import './catalog.css';
 
 const CATEGORY_TRANSLATIONS: Record<string, string> = {
@@ -89,7 +93,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
   const [submitted, setSubmitted] = useState('');
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(initialFilters);
-  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [view, setView] = useState<CatalogView>('grid');
   const [tab, setTab] = useState<StoreTab>('menu');
   const [selected, setSelected] = useState<ShopProduct | null>(null);
   const detailOpener = useRef<HTMLButtonElement | null>(null);
@@ -135,8 +139,11 @@ export function ShopCatalog({ slug }: { slug: string }) {
 
   const shop = useQuery({
     queryKey: ['storefront', slug, 'settings'],
-    queryFn: ({ signal }) =>
-      storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
+    queryFn: async ({ signal }) =>
+      enrichShopSettings(
+        slug,
+        await storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
+      ),
     retry: false,
   });
   const parameters = new URLSearchParams({
@@ -154,6 +161,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
         signal,
       }),
     enabled: !!shop.data,
+    placeholderData: (previous) => previous,
     retry: false,
   });
   const changeFilters = (change: Partial<typeof initialFilters>) => {
@@ -166,7 +174,9 @@ export function ShopCatalog({ slug }: { slug: string }) {
     setSubmitted('');
     setPage(1);
   };
-  const rawItems = products.data?.items ?? [];
+  // Keep category choices in place while the next result page loads.
+  const productPage = products.isPlaceholderData ? undefined : products.data;
+  const rawItems = productPage?.items ?? [];
   const items = useMemo(() => {
     if (filters.sort !== 'favorites') return rawItems;
     return [...rawItems].sort((a, b) => {
@@ -183,7 +193,20 @@ export function ShopCatalog({ slug }: { slug: string }) {
   const supportsFilters = products.data?.categories !== undefined;
   const allCount = supportsFilters
     ? categories.reduce((total, category) => total + category.count, 0)
-    : (products.data?.total ?? 0);
+    : products.data?.total;
+  const categoryNavigation = {
+    label: t('storefront.customer.menuCategories'),
+    categories: [
+      { value: '', label: t('common.all'), icon: LayoutGrid, count: allCount },
+      ...categories.map(({ id, name, count }) => ({
+        value: id,
+        label: translateCategory(name, language),
+        count,
+      })),
+    ],
+    selected: filters.category,
+    onSelect: (category: string) => changeFilters({ category }),
+  };
   const filtered = !!(submitted || filters.category || filters.sort !== 'name');
   return (
     <div className="shop-catalog">
@@ -214,34 +237,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
         aria-labelledby="store-tab-menu"
         hidden={tab !== 'menu'}
       >
-        <div
-          className="customer-category-chips"
-          role="group"
-          aria-label={t('storefront.customer.menuCategories')}
-        >
-          <button
-            type="button"
-            aria-label={t('storefront.allValue0', { value0: allCount })}
-            aria-pressed={!filters.category}
-            onClick={() => changeFilters({ category: '' })}
-          >
-            <LayoutGrid size={16} aria-hidden="true" />
-            <span>{t('common.all')}</span>
-            <span className="catalog-category-count">{allCount}</span>
-          </button>
-          {categories.map((category) => (
-            <button
-              type="button"
-              key={category.id}
-              aria-label={`${translateCategory(category.name, language)} ${category.count}`}
-              aria-pressed={filters.category === category.id}
-              onClick={() => changeFilters({ category: category.id })}
-            >
-              <span>{translateCategory(category.name, language)}</span>
-              <span className="catalog-category-count">{category.count}</span>
-            </button>
-          ))}
-        </div>
+        <ShopCategorySidebar {...categoryNavigation} />
         <section
           className="catalog-main"
           aria-label={t('landing.yourProducts')}
@@ -319,6 +315,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
             role="group"
             aria-label={t('storefront.productFiltersAndDisplay')}
           >
+            <ShopCategorySheet {...categoryNavigation} />
             <div className="catalog-sort-wrapper">
               <SlidersHorizontal size={15} aria-hidden="true" />
               <select
@@ -355,34 +352,19 @@ export function ShopCatalog({ slug }: { slug: string }) {
               </Button>
             )}
             <div className="catalog-view-controls">
-              <div
-                className="catalog-view-toggle"
-                role="group"
-                aria-label={t('storefront.productDisplayMode')}
-              >
-                <Button
-                  aria-label={t('storefront.gridView')}
-                  aria-pressed={view === 'grid'}
-                  onClick={() => setView('grid')}
-                >
-                  <Grid2X2 size={18} aria-hidden="true" />
-                </Button>
-                <Button
-                  aria-label={t('storefront.listView')}
-                  aria-pressed={view === 'list'}
-                  onClick={() => setView('list')}
-                >
-                  <List size={19} aria-hidden="true" />
-                </Button>
-              </div>
+              <CatalogViewToggle
+                label={t('storefront.productDisplayMode')}
+                view={view}
+                onChange={setView}
+              />
             </div>
           </div>
-          {products.data && !supportsFilters && (
+          {productPage && !supportsFilters && (
             <p className="catalog-compatibility">
               {t('storefront.categoryPriceAndSortingFiltersRequireA')}
             </p>
           )}
-          {products.isPending && (
+          {(products.isPending || products.isPlaceholderData) && (
             <Loading>{t('storefront.loadingProducts')}</Loading>
           )}
           {products.error && (
@@ -391,7 +373,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
               retry={() => void products.refetch()}
             />
           )}
-          {products.data?.total === 0 && (
+          {productPage?.total === 0 && (
             <Card className="catalog-empty">
               <PackageOpen size={40} aria-hidden="true" />
               <h2>{t('pos.noProductsFound')}</h2>
@@ -483,11 +465,11 @@ export function ShopCatalog({ slug }: { slug: string }) {
             </aside>
           )}
 
-          {products.data && (
+          {productPage && (
             <ShopPagination
               page={page}
-              pageSize={products.data.page_size}
-              total={products.data.total}
+              pageSize={productPage.page_size}
+              total={productPage.total}
               change={(next) => {
                 setPage(next);
               }}

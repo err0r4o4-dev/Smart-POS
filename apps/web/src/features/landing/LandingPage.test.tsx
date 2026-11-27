@@ -89,6 +89,32 @@ it('shows a directory rating, distinguishes zero reviews, and omits unavailable 
   expect(within(cards[2]).queryByText(/รีวิว|\/ 5/)).not.toBeInTheDocument();
 });
 
+it('enriches a known pilot store with baseline rating and categories on the home page', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      data: [
+        {
+          slug: 'market-sen-soi-ha',
+          name: 'เส้นซอยห้า',
+          accepting_orders: true,
+          category_codes: ['noodles'],
+          average_rating: null,
+          review_count: 0,
+        },
+      ],
+    }),
+  });
+  renderLanding();
+  const card = within(
+    await screen.findByRole('article', { name: 'เส้นซอยห้า' }),
+  );
+  expect(card.getByText('4.7 / 5')).toBeVisible();
+  expect(card.getByText('98 รีวิว')).toBeVisible();
+  expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
+});
+
+
 it('links directly to sign-in and keeps the full directory link outside the hero', () => {
   renderLanding();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(

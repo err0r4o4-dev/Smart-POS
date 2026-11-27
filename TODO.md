@@ -68,5 +68,6 @@
 - [x] Stage the existing cover at `/images/yam-cover.png`; verified loopback HTTP 200 and identical SHA-256.
 - [x] Prepare and validate the 12 approved rows in `.local/yam-menu-draft.csv`; costs remain blank.
 - [x] Generate and inspect one `cx/gpt-image-2` menu sheet, crop all 12 dishes to SKU-matched JPEGs, and verify distinct SHA-256 hashes and exact bytes through loopback HTTP 200.
-- [ ] Set the cover through the authenticated Owner storefront endpoint with the current revision, keeping ordering and other settings unchanged. Browser session is unauthenticated (HTTP 401).
+- [x] Add a web-only Yam cover fallback and verify it renders at `/shop/erthehe`. A cover set through the API still takes precedence.
+- [ ] Persist the cover through the authenticated Owner storefront endpoint with the current revision. The connected browser session was unauthenticated (HTTP 401).
 - [ ] After costs and required catalog fields are confirmed, create and publish only the 12 new SKUs through the authenticated merchant workflow. Verify the public cover, menu data, and preservation of the three existing items.

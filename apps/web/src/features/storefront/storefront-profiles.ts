@@ -249,6 +249,7 @@ export const STOREFRONT_PROFILES: Readonly<Record<string, StorefrontProfile>> =
       contact_phone: '02-123-4567',
       pickup_instructions: 'กรุณารับอาหารที่เคาน์เตอร์ หรือรอเสิร์ฟที่โต๊ะ',
       open24Hours: true,
+      cover_image_url: '/images/yam-cover.png',
     },
   };
 

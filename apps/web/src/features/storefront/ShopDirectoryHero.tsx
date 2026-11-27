@@ -15,25 +15,13 @@ export function ShopDirectoryHero() {
           className="landing-hero-art shop-discovery-intro-art"
           aria-hidden="true"
         >
-          <div className="shop-discovery-intro-meal">
-            <img
-              className="shop-discovery-intro-snack"
-              src="/images/home/reference/category-fried.webp"
-              alt=""
-            />
-            <img
-              className="shop-discovery-intro-tea"
-              src="/images/home/hero-tea-cutout.webp"
-              alt=""
-            />
-            <img
-              className="shop-discovery-intro-noodles"
-              src="/images/shop-directory-noodles.webp"
-              alt=""
-              width="624"
-              height="524"
-            />
-          </div>
+          <img
+            src="/images/shop-directory-market-stall.webp"
+            alt=""
+            width="590"
+            height="424"
+            fetchPriority="high"
+          />
         </div>
         <div className="landing-container landing-hero-inner">
           <div className="landing-hero-copy">
@@ -44,7 +32,7 @@ export function ShopDirectoryHero() {
               </span>
             </h1>
             <p className="landing-hero-description">
-              {t('landing.heroDescription')}
+              {t('landing.directoryDescription')}
             </p>
           </div>
         </div>

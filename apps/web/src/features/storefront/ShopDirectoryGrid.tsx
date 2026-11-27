@@ -13,7 +13,6 @@ import {
   CupSoda,
   Egg,
   Fish,
-  Flame,
   Heart,
   LayoutGrid,
   Salad,
@@ -173,14 +172,6 @@ export function ShopDirectoryGrid({
   );
 
   if (directoryMode) {
-    const suggestions = [
-      ...new Set(
-        shops
-          .filter((shop) => shop.accepting_orders && shop.name.length <= 24)
-          .map((shop) => shop.name),
-      ),
-    ].slice(0, 4);
-
     function updateSearch(value: string) {
       updateFilters({ q: value || (initialQuery ? '' : null) });
     }
@@ -331,29 +322,6 @@ export function ShopDirectoryGrid({
               />
             </div>
           </div>
-          {suggestions.length > 0 && (
-            <div className="landing-popular shop-discover-suggestions">
-              <span>
-                <Flame size={15} aria-hidden="true" />
-                {t('landing.trySearching')}
-              </span>
-              <ul>
-                {suggestions.map((name) => (
-                  <li key={name}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateSearch(name);
-                        resultsHeading.current?.focus();
-                      }}
-                    >
-                      {name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
           {status ??
             (visible.length ? (
               <>

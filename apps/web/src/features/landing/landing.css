@@ -755,6 +755,33 @@
   padding-block: 16px 20px;
   background: var(--canvas);
 }
+.landing-footer.landing-footer-compact {
+  padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.landing-footer-compact-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-5);
+  box-sizing: border-box;
+  /* Leave room beside the fixed assistant button at the end of the page. */
+  padding-inline-end: max(70px, calc(env(safe-area-inset-right) + 58px));
+}
+.landing-footer-compact-inner small {
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+}
+.landing-footer-compact .landing-footer-compact-inner ul {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+.landing-footer.landing-footer-compact ul a {
+  min-height: 44px;
+}
 .landing-footer-grid {
   display: grid;
   grid-template-columns: minmax(0, 2.15fr) repeat(5, minmax(0, 1.25fr));

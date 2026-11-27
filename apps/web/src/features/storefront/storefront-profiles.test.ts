@@ -32,6 +32,17 @@ const expectedSlugs = [
 ] as const;
 
 describe('storefront-profiles', () => {
+  it('uses the Yam cover only when the directory does not provide one', () => {
+    const yam = { slug: 'erthehe', name: 'yam', accepting_orders: false };
+    expect(enrichDirectoryEntry(yam).cover_image_url).toBe('/images/yam-cover.png');
+    expect(
+      enrichDirectoryEntry({ ...yam, cover_image_url: '/images/owner-cover.webp' })
+        .cover_image_url,
+    ).toBe('/images/owner-cover.webp');
+    expect(enrichDirectoryEntry({ ...yam, slug: 'other-store' }).cover_image_url)
+      .toBeUndefined();
+  });
+
   it('defines complete categories, ratings, phone, hours, and area-free pickup for all 14 stores', () => {
     expect(Object.keys(STOREFRONT_PROFILES).sort()).toEqual(
       [...expectedSlugs].sort(),

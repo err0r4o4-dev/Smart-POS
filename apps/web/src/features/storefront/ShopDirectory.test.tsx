@@ -55,19 +55,22 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it('keeps the current directory search in navigation without offering area browsing', () => {
+it('uses the public header and footer without clearing the directory filters', () => {
   view(
     '/shop?q=yam&filter=open&filter=delivery&category=noodles&sort=name&source=test',
   );
   const header = within(screen.getByRole('banner'));
-  expect(header.getByRole('link', { name: 'ร้านอาหาร' })).toHaveAttribute(
-    'aria-current',
-    'page',
-  );
-  const query = '?q=yam&filter=open&filter=delivery&category=noodles&sort=name';
-  expect(header.getByRole('link', { name: 'ร้านอาหาร' })).toHaveAttribute(
+  expect(
+    header.getByRole('link', { name: 'VELO POS หน้าแรก' }),
+  ).toHaveAttribute('href', '/');
+  const footer = within(screen.getByRole('contentinfo'));
+  expect(footer.getByRole('link', { name: 'หมวดหมู่อาหาร' })).toHaveAttribute(
     'href',
-    `/shop${query}`,
+    '/#landing-categories',
+  );
+  expect(footer.getByRole('link', { name: 'คำถามที่พบบ่อย' })).toHaveAttribute(
+    'href',
+    '/faq',
   );
   expect(
     header.queryByRole('link', { name: 'พื้นที่' }),
@@ -212,7 +215,7 @@ it('switches directory controls and reference copy to English', async () => {
   expect(screen.getByRole('group', { name: 'Food categories' })).toBeVisible();
   expect(
     screen.getByText(
-      'Find a restaurant, browse the menu and choose from its pickup or delivery options.',
+      'Search by name or food category, then check the menu and pickup or delivery options.',
     ),
   ).toBeVisible();
 });

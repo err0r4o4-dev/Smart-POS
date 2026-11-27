@@ -10,10 +10,10 @@ import {
 } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { paths } from '../app/routes';
+import { LandingFooter } from '../features/landing/LandingFooter';
 import { LandingHeader } from '../features/landing/LandingHeader';
 import { useShopCart } from '../features/storefront/shop-cart';
 import { CustomerHeader } from '../features/storefront/CustomerHeader';
-import { ShopDiscoveryHeader } from '../features/storefront/ShopDiscoveryHeader';
 import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
 import '../features/storefront/catalog.css';
 import '../features/storefront/shop-directory.css';
@@ -33,7 +33,7 @@ export function StorefrontLayout() {
   const [searchParams] = useSearchParams();
   const directory = !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
-  const discoveryHeader = shopIndex && directory;
+  const discovery = Boolean(shopIndex) && directory;
   const tableQuery = searchParams.has('table')
     ? `?${searchParams.toString()}`
     : '';
@@ -49,9 +49,7 @@ export function StorefrontLayout() {
       <a className="skip-link" href="#main-content">
         {t('pos.skipToContent')}
       </a>
-      {discoveryHeader ? (
-        <ShopDiscoveryHeader />
-      ) : directory ? (
+      {directory ? (
         <LandingHeader variant="directory" />
       ) : (
         <CustomerHeader
@@ -63,7 +61,7 @@ export function StorefrontLayout() {
       <main
         id="main-content"
         className={
-          discoveryHeader
+          discovery
             ? 'storefront-content shop-public-index'
             : 'storefront-content'
         }
@@ -100,20 +98,28 @@ export function StorefrontLayout() {
         )}
         <Outlet />
       </main>
-      <footer className="shop-directory-footer">
-        <small>© {new Date().getFullYear()} VELOPOS · Smart POS Platform</small>
-        <nav
-          aria-label={language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'}
-        >
-          <Link to={paths.help}>
-            {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link to={paths.help}>
-            {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
-          </Link>
-        </nav>
-      </footer>
+      {discovery ? (
+        <LandingFooter directory />
+      ) : (
+        <footer className="shop-directory-footer">
+          <small>
+            © {new Date().getFullYear()} VELOPOS · Smart POS Platform
+          </small>
+          <nav
+            aria-label={
+              language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'
+            }
+          >
+            <Link to={paths.help}>
+              {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to={paths.help}>
+              {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
+            </Link>
+          </nav>
+        </footer>
+      )}
       <VeloAssistantChat
         scope={slug ? { mode: 'store', slug } : { mode: 'discovery' }}
       />

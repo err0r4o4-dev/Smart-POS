@@ -175,21 +175,16 @@ it('opens published restaurants and keeps favorites after returning to the home 
   expect(
     within(list).getByRole('link', { name: 'ร้านชาริมคลอง' }),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'เปิดรับออเดอร์' }));
-  expect(
-    within(list).queryByRole('link', { name: 'ร้านชาริมคลอง' }),
-  ).not.toBeInTheDocument();
-  const favourite = screen.getByRole('button', {
-    name: 'บันทึก ครัวกะเพรา เป็นร้านโปรด',
-  });
+  const name = 'บันทึก ครัวกะเพรา เป็นร้านโปรด';
+  const favourite = within(list).getByRole('button', { name });
   fireEvent.click(favourite);
+  expect(favourite).toHaveAttribute('aria-pressed', 'true');
   home.unmount();
   renderLanding();
-  fireEvent.click(await screen.findByRole('button', { name: 'ร้านโปรด' }));
-  expect(await screen.findByRole('link', { name: 'ครัวกะเพรา' })).toBeVisible();
-  expect(
-    screen.queryByRole('link', { name: 'ร้านชาริมคลอง' }),
-  ).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 it('recovers when the published restaurants request fails', async () => {

@@ -48,6 +48,7 @@ export const landing = defineMessages({
     sampleGrill: 'ไก่ย่างเชิงชาย',
     footerTerms: 'ข้อกำหนด',
     footerFaq: 'คำถามที่พบบ่อย (FAQ)',
+    footerFaqShort: 'คำถามที่พบบ่อย',
     footerContact: 'ติดต่อเรา',
     footerReport: 'แจ้งปัญหาการใช้งาน',
     footerPricing: 'แพ็กเกจและค่าบริการ',
@@ -58,6 +59,8 @@ export const landing = defineMessages({
     heroTitleLead: 'ค้นหาร้านอาหาร',
     heroTitleAccent: 'ในชุมชนของคุณ',
     heroDescription: 'ค้นหาร้าน เปิดดูเมนู แล้วเลือกวิธีรับอาหารที่ร้านรองรับ',
+    directoryDescription:
+      'พิมพ์ชื่อร้านหรือเลือกหมวดอาหาร แล้วเปิดดูเมนูและวิธีรับอาหารของแต่ละร้าน',
     areasAction: 'ดูพื้นที่ทั้งหมด',
     searchLabel: 'ค้นหาร้านอาหาร',
     searchPlaceholder: 'พิมพ์ชื่อร้านอาหารที่ต้องการ...',
@@ -181,6 +184,7 @@ export const landing = defineMessages({
     sampleGrill: 'Choeng Chai Grilled Chicken',
     footerTerms: 'Terms',
     footerFaq: 'FAQ',
+    footerFaqShort: 'FAQ',
     footerContact: 'Contact us',
     footerReport: 'Report a problem',
     footerPricing: 'Plans and pricing',
@@ -192,6 +196,8 @@ export const landing = defineMessages({
     heroTitleAccent: 'in your community',
     heroDescription:
       'Find a restaurant, browse the menu and choose from its pickup or delivery options.',
+    directoryDescription:
+      'Search by name or food category, then check the menu and pickup or delivery options.',
     areasAction: 'All areas',
     searchLabel: 'Search restaurants',
     searchPlaceholder: 'Search by restaurant name...',

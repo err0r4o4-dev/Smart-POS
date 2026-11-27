@@ -12,138 +12,63 @@
   gap: 0;
 }
 
-.shop-discovery-header {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 20;
-  background: var(--surface);
-  border-block-end: 1px solid var(--border);
-}
-
-.shop-discovery-header-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  min-height: calc(var(--header-height) - 1px);
-  padding-block: var(--header-padding-block);
-}
-
-.shop-discovery-brand {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
-  min-width: 0;
-  min-height: 44px;
-  border-radius: var(--radius-small);
-}
-
-.shop-discovery-header nav,
-.shop-discovery-header-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.shop-discovery-header nav a {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-pill);
-  color: var(--text-secondary);
-  font-weight: 700;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.shop-discovery-header nav a:hover,
-.shop-discovery-header nav a[aria-current='page'] {
-  background: var(--primary-subtle);
-  color: var(--text-primary);
-}
-
-.shop-discovery-header nav a[aria-current='page'] {
-  box-shadow: inset 0 0 0 1px var(--primary-border);
-}
-
-.shop-discovery-header-actions {
-  justify-content: flex-end;
-  min-width: 0;
-}
-
-.shop-discovery-header :is(a, button, summary):focus-visible,
 .areas-index a:focus-visible {
   outline: 2px solid var(--primary-strong);
   outline-offset: 2px;
 }
 
-.landing-hero.shop-discovery-intro {
-  --landing-hero-height: clamp(178px, 16vw, 224px);
+.shop-discovery-intro .landing-title-accent {
+  display: block;
 }
 
 .shop-discovery-intro .shop-discovery-intro-art {
-  display: grid;
-  place-items: center;
-  background: radial-gradient(
-    ellipse at 60% 84%,
+  --market-arc: 34% 100%;
+  width: 61%;
+  overflow: hidden;
+  padding-inline-start: clamp(12px, 2.2vw, 32px);
+  border-start-start-radius: var(--market-arc);
+  background: linear-gradient(
+    145deg,
     var(--primary-soft),
-    transparent 72%
+    var(--primary) 35%,
+    var(--primary-border) 78%
   );
 }
 
-.shop-discovery-intro-meal {
-  position: relative;
-  width: min(100%, 540px);
-  height: 100%;
-  isolation: isolate;
+.shop-discovery-intro .shop-discovery-intro-art img {
+  border-start-start-radius: var(--market-arc);
+  object-position: center 43%;
+  mask-image: none;
 }
 
-.shop-discovery-intro-meal::before {
+.shop-discovery-intro-art::after {
   position: absolute;
-  inset: 28% 6% 5% 9%;
-  z-index: -1;
-  border: 1px solid var(--primary-border);
-  border-radius: 50%;
-  background: var(--brand-soft-gradient);
-  transform: rotate(-7deg);
+  inset: auto -8% -18% auto;
+  width: 59%;
+  height: 65%;
+  border: solid var(--primary);
+  border-width: clamp(6px, 0.9vw, 12px) 0 0;
+  border-radius: 95% 45% 0 0 / 100% 68% 0 0;
+  background: linear-gradient(
+    107deg,
+    var(--primary-strong),
+    var(--primary-border) 70%,
+    var(--primary-soft)
+  );
   content: '';
 }
 
-.shop-discovery-intro .shop-discovery-intro-art img {
-  position: absolute;
-  width: auto;
-  height: auto;
-  object-fit: contain;
-  mask-image: none;
-  filter: drop-shadow(0 5px 6px rgb(94 56 16 / 20%));
-}
-
-.shop-discovery-intro .shop-discovery-intro-art .shop-discovery-intro-noodles {
-  inset: auto auto 7% 50%;
-  width: min(50%, 236px);
-  max-height: 86%;
-  transform: translateX(-50%);
-}
-
-.shop-discovery-intro .shop-discovery-intro-art .shop-discovery-intro-snack {
-  inset: auto auto 13% 9%;
-  width: min(28%, 136px);
-}
-
-.shop-discovery-intro .shop-discovery-intro-art .shop-discovery-intro-tea {
-  inset: auto 14% 24% auto;
-  width: min(14%, 68px);
-  max-height: 72%;
+@media (min-width: 768px) {
+  .shop-discovery-intro .landing-hero-copy {
+    width: min(32rem, 36%);
+  }
 }
 
 @media (max-width: 767px) {
   .shop-discovery-intro .shop-discovery-intro-art {
-    height: clamp(112px, 30vw, 138px);
-  }
-
-  .shop-discovery-intro-meal {
-    width: min(84%, 340px);
+    --market-arc: 28% 100%;
+    width: 100%;
+    padding-inline-start: clamp(9px, 3vw, 18px);
   }
 }
 
@@ -177,30 +102,4 @@
 
 #storefront-results {
   scroll-margin-top: calc(var(--header-height) + 12px);
-}
-
-@media (max-width: 767px) {
-  .shop-discovery-header {
-    position: relative;
-  }
-
-  .shop-discovery-header-inner {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-1) var(--space-2);
-  }
-
-  .shop-discovery-header nav {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .shop-discovery-header .brand small {
-    display: none;
-  }
-
-  #storefront-results {
-    scroll-margin-top: var(--space-3);
-  }
 }

@@ -333,12 +333,19 @@
 }
 
 .shop-discover-directory .shop-discover-toolbar {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
   margin-block-end: var(--space-4);
 }
 
+.shop-discover-toolbar > .shop-category-mobile {
+  flex-basis: 100%;
+}
+
 .shop-discover-toolbar .landing-search {
+  flex: 1 1 min(100%, 18rem);
   min-width: 0;
   gap: var(--space-2);
   margin: 0;
@@ -380,6 +387,12 @@
   gap: var(--space-2);
   min-width: 0;
   max-width: 100%;
+}
+
+@media (width < 640px) {
+  .shop-discover-view-controls {
+    flex-basis: 100%;
+  }
 }
 
 .shop-discover-count {

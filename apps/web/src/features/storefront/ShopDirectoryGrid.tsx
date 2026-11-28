@@ -283,9 +283,6 @@ export function ShopDirectoryGrid({
                 {t('landing.search')}
               </button>
             </form>
-            <ShopCategorySheet {...categoryNavigation}>
-              {filters}
-            </ShopCategorySheet>
             <div className="shop-discover-view-controls">
               {!status && (
                 <p className="shop-discover-count" role="status">
@@ -319,6 +316,9 @@ export function ShopDirectoryGrid({
                 onChange={setView}
               />
             </div>
+            <ShopCategorySheet {...categoryNavigation}>
+              {filters}
+            </ShopCategorySheet>
           </div>
           {status ??
             (visible.length ? (

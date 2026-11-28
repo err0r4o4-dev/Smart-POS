@@ -21,25 +21,6 @@
   overflow-wrap: anywhere;
 }
 
-.shop-discovery-kicker {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--primary-strong);
-  font-size: 0.875rem;
-  font-weight: 750;
-}
-
-.shop-discovery-kicker > span {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 30px;
-  block-size: 30px;
-  border-radius: var(--radius-small);
-  background: var(--primary-soft);
-}
-
 .shop-discovery-art img {
   object-position: center 52%;
 }

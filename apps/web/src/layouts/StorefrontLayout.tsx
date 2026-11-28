@@ -14,11 +14,22 @@ import { LandingFooter } from '../features/landing/LandingFooter';
 import { LandingHeader } from '../features/landing/LandingHeader';
 import { useShopCart } from '../features/storefront/shop-cart';
 import { CustomerHeader } from '../features/storefront/CustomerHeader';
+import { useShopDirectory } from '../features/storefront/useShopDirectory';
 import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
 import '../features/storefront/catalog.css';
 import '../features/storefront/shop-directory.css';
 import '../features/storefront/shop-customer.css';
 import '../features/storefront/customer.css';
+
+function DirectoryHeader() {
+  const shops = useShopDirectory();
+  return (
+    <LandingHeader
+      variant="directory"
+      shopCount={shops.isSuccess ? shops.data.length : undefined}
+    />
+  );
+}
 
 export function StorefrontLayout() {
   const { t, language } = useLanguage();
@@ -50,7 +61,7 @@ export function StorefrontLayout() {
         {t('pos.skipToContent')}
       </a>
       {directory ? (
-        <LandingHeader variant="directory" />
+        <DirectoryHeader />
       ) : (
         <CustomerHeader
           slug={slug}

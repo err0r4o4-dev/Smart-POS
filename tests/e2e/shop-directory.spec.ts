@@ -275,6 +275,43 @@ test('directory loading and recoverable errors fit the mobile container', async 
   ).toBeLessThanOrEqual(320);
 });
 
+test('directory search and view controls share a row on desktop', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/shop');
+  await expect(page.getByText('แสดง 2 ร้าน')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const search = (await page.getByRole('search').boundingBox())!;
+  const controls = (await page
+    .locator('.shop-discover-view-controls')
+    .boundingBox())!;
+  expect(search.x + search.width).toBeLessThan(controls.x);
+  expect(
+    Math.abs(search.y + search.height / 2 - controls.y - controls.height / 2),
+  ).toBeLessThan(1);
+});
+
+test('the ร้าน menu shows the total independently of the filtered count', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/shop?q=yam');
+  const header = page.getByRole('banner');
+  const shopsLink = header.getByRole('link', { name: 'ร้าน 2', exact: true });
+  await expect(shopsLink).toBeVisible();
+  await expect(page.getByText('แสดง 1 ร้าน')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = header.getByRole('button', { name: 'เมนู', exact: true });
+  await menu.press('Enter');
+  await expect(shopsLink).toBeVisible();
+  await shopsLink.press('Enter');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('แสดง 2 ร้าน')).toBeVisible();
+});
+
 for (const width of [
   320, 360, 390, 639, 640, 767, 768, 1023, 1024, 1279, 1280, 1672,
 ]) {

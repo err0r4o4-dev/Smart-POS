@@ -59,7 +59,6 @@ export const landing = defineMessages({
     heroTitleLead: 'ค้นหาร้านอาหาร',
     heroTitleAccent: 'ในชุมชนของคุณ',
     heroDescription: 'ค้นหาร้าน เปิดดูเมนู แล้วเลือกวิธีรับอาหารที่ร้านรองรับ',
-    directoryKicker: 'สำรวจร้านอาหาร',
     directoryTitle: 'วันนี้กินอะไรดี?',
     directoryDescription:
       'ค้นหาชื่อร้านหรือเลือกหมวดอาหาร แล้วดูเมนูและวิธีรับอาหาร',
@@ -198,7 +197,6 @@ export const landing = defineMessages({
     heroTitleAccent: 'in your community',
     heroDescription:
       'Find a restaurant, browse the menu and choose from its pickup or delivery options.',
-    directoryKicker: 'Explore restaurants',
     directoryTitle: 'What sounds good today?',
     directoryDescription:
       'Find a restaurant by name or cuisine, then check its menu and pickup or delivery options.',

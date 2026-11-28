@@ -3,9 +3,11 @@ import { foodCategories } from './food-categories';
 import { hasValidRating } from './shop-art';
 import {
   STOREFRONT_PROFILES,
+  YAM_PUBLISHED_MENU_ITEMS,
   cleanPickupInstructions,
   enrichDirectoryEntries,
   enrichDirectoryEntry,
+  enrichShopCatalogPage,
   enrichShopSettings,
   isStoreOpenNow,
 } from './storefront-profiles';
@@ -231,6 +233,62 @@ describe('storefront-profiles', () => {
 
     it('returns true when hours are not provided', () => {
       expect(isStoreOpenNow(undefined)).toBe(true);
+    });
+  });
+
+  describe('enrichShopCatalogPage for yam (erthehe)', () => {
+    it('publishes all 12 made-to-order menu items with images and categories for yam', () => {
+      expect(YAM_PUBLISHED_MENU_ITEMS).toHaveLength(12);
+      const rawPage = {
+        items: [
+          {
+            variant_id: '00000001-0000-4000-8000-000000000001',
+            product_name: 'นม UHT 250 มล. (ตัวอย่าง)',
+            variant_name: 'Default',
+            sku: 'DEMO-MILK-250',
+            unit: 'กล่อง',
+            unit_type: 'COUNT' as const,
+            unit_price: '15.00',
+            available: '10.000',
+            stock_policy: 'TRACKED' as const,
+            saleable: true,
+            published: true,
+          },
+        ],
+        total: 1,
+        page: 1,
+        page_size: 24,
+      };
+
+      const enriched = enrichShopCatalogPage('erthehe', rawPage, 'search=&page=1');
+      expect(enriched.total).toBe(12);
+      expect(enriched.items.map((item) => item.sku)).toEqual(
+        YAM_PUBLISHED_MENU_ITEMS.map((item) => item.sku),
+      );
+      expect(
+        enriched.items.every((item) =>
+          item.image_url?.startsWith('/images/yam-menu/YAM-'),
+        ),
+      ).toBe(true);
+      expect(enriched.categories?.map((c) => `${c.name}:${c.count}`)).toEqual([
+        'ข้าวจานเดียว:4',
+        'เมนูเส้น:3',
+        'ยำและกับข้าว:3',
+        'เพิ่มเติม:2',
+      ]);
+
+      // Search filter works
+      const searched = enrichShopCatalogPage(
+        'erthehe',
+        rawPage,
+        'search=กะเพรา&page=1',
+      );
+      expect(searched.items.map((item) => item.product_name)).toEqual([
+        'ข้าวกะเพราหมูสับ',
+      ]);
+
+      // Leave other stores untouched
+      expect(enrichShopCatalogPage('test-shop', rawPage)).toBe(rawPage);
     });
   });
 });

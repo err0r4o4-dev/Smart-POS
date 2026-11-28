@@ -43,7 +43,10 @@ import {
   ShopCategorySheet,
   ShopCategorySidebar,
 } from './ShopCategoryNavigation';
-import { enrichShopSettings } from './storefront-profiles';
+import {
+  enrichShopCatalogPage,
+  enrichShopSettings,
+} from './storefront-profiles';
 import './catalog.css';
 
 const CATEGORY_TRANSLATIONS: Record<string, string> = {
@@ -51,6 +54,10 @@ const CATEGORY_TRANSLATIONS: Record<string, string> = {
   ผลิตภัณฑ์นมและเนย: 'Dairy & Butter',
   อาหารกึ่งสำเร็จรูป: 'Instant Food',
   เครื่องดื่ม: 'Beverages',
+  ข้าวจานเดียว: 'Rice Dishes',
+  เมนูเส้น: 'Noodles',
+  ยำและกับข้าว: 'Spicy Salads & Mains',
+  เพิ่มเติม: 'Extras & Drinks',
 };
 
 const PRODUCT_TRANSLATIONS: Record<string, string> = {
@@ -66,6 +73,18 @@ const PRODUCT_TRANSLATIONS: Record<string, string> = {
     'Pepsi Lime Limited Edition',
   'เลย์ แม็กซ์ แผ่นหยัก กลิ่นพริกปีศาจ เอกซ์ตรีม (เลิกจำหน่าย)':
     "Lay's Max Ghost Pepper Extreme",
+  ข้าวกะเพราหมูสับ: 'Stir-Fried Minced Pork with Holy Basil on Rice',
+  ข้าวหมูกระเทียม: 'Garlic & Pepper Pork on Rice',
+  ข้าวคะน้าหมูกรอบ: 'Crispy Pork Belly with Chinese Broccoli on Rice',
+  ข้าวผัดกุ้ง: 'Shrimp Fried Rice',
+  ผัดซีอิ๊วหมู: 'Pad See Ew with Pork',
+  ราดหน้าหมูหมัก: 'Rad Na Noodles with Marinated Pork',
+  สุกี้แห้งไก่: 'Dry Thai Suki with Chicken',
+  ยำวุ้นเส้นหมูสับ: 'Spicy Glass Noodle Salad with Minced Pork',
+  ยำรวมทะเล: 'Spicy Mixed Seafood Salad',
+  ต้มจืดเต้าหู้หมูสับ: 'Clear Soup with Egg Tofu & Minced Pork',
+  ไข่ดาว: 'Thai Crispy Fried Egg',
+  ชาไทยเย็น: 'Iced Thai Milk Tea',
 };
 
 function translateCategory(name: string | undefined, lang: string): string {
@@ -156,10 +175,14 @@ export function ShopCatalog({ slug }: { slug: string }) {
   const query = parameters.toString();
   const products = useQuery({
     queryKey: ['storefront', slug, 'products', query],
-    queryFn: ({ signal }) =>
-      storefrontRequest<ShopCatalogPage>(`/${slug}/products?${query}`, {
-        signal,
-      }),
+    queryFn: async ({ signal }) =>
+      enrichShopCatalogPage(
+        slug,
+        await storefrontRequest<ShopCatalogPage>(`/${slug}/products?${query}`, {
+          signal,
+        }),
+        query,
+      ),
     enabled: !!shop.data,
     placeholderData: (previous) => previous,
     retry: false,

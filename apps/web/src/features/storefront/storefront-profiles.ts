@@ -1,5 +1,8 @@
 import type {
+  ShopCatalogPage,
+  ShopCategory,
   ShopDirectoryEntry,
+  ShopProduct,
   ShopSettings,
   StorefrontOpeningHours,
 } from '../../lib/storefront-api';
@@ -389,5 +392,282 @@ export function enrichShopSettings(
     pickup_instructions: cleanedPickup || profile.pickup_instructions,
     opening_hours: hours,
     ...(cover ? { cover_image_url: cover } : {}),
+  };
+}
+
+const YAM_CATEGORY_IDS: Record<string, string> = {
+  ข้าวจานเดียว: 'c0000001-0000-4000-8000-000000000001',
+  เมนูเส้น: 'c0000002-0000-4000-8000-000000000002',
+  ยำและกับข้าว: 'c0000003-0000-4000-8000-000000000003',
+  เพิ่มเติม: 'c0000004-0000-4000-8000-000000000004',
+};
+
+export const YAM_PUBLISHED_MENU_ITEMS: readonly ShopProduct[] = [
+  {
+    variant_id: 'f1000001-0000-4000-8000-000000000001',
+    product_name: 'ข้าวกะเพราหมูสับ',
+    variant_name: 'หมูสับผัดใบกะเพราพริกสดหอมกระทะ เสิร์ฟพร้อมข้าวหอมมะลิร้อนๆ',
+    sku: 'YAM-RICE-01',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '60.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ข้าวจานเดียว'],
+    category_name: 'ข้าวจานเดียว',
+    image_url: '/images/yam-menu/YAM-RICE-01.jpg',
+  },
+  {
+    variant_id: 'f1000002-0000-4000-8000-000000000002',
+    product_name: 'ข้าวหมูกระเทียม',
+    variant_name: 'หมูหมักนุ่มทอดกระเทียมพริกไทยหอมกรุ่น เสิร์ฟคู่แตงกวาสด',
+    sku: 'YAM-RICE-02',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '65.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ข้าวจานเดียว'],
+    category_name: 'ข้าวจานเดียว',
+    image_url: '/images/yam-menu/YAM-RICE-02.jpg',
+  },
+  {
+    variant_id: 'f1000003-0000-4000-8000-000000000003',
+    product_name: 'ข้าวคะน้าหมูกรอบ',
+    variant_name: 'หมูกรอบชิ้นโตหนังกรอบผัดยอดคะน้าน้ำมันหอยราดข้าวสวย',
+    sku: 'YAM-RICE-03',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '75.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ข้าวจานเดียว'],
+    category_name: 'ข้าวจานเดียว',
+    image_url: '/images/yam-menu/YAM-RICE-03.jpg',
+  },
+  {
+    variant_id: 'f1000004-0000-4000-8000-000000000004',
+    product_name: 'ข้าวผัดกุ้ง',
+    variant_name: 'ข้าวหอมมะลิผัดไข่เม็ดร่วนกับกุ้งสดตัวโตและต้นหอมซอย',
+    sku: 'YAM-RICE-04',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '80.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ข้าวจานเดียว'],
+    category_name: 'ข้าวจานเดียว',
+    image_url: '/images/yam-menu/YAM-RICE-04.jpg',
+  },
+  {
+    variant_id: 'f1000005-0000-4000-8000-000000000005',
+    product_name: 'ผัดซีอิ๊วหมู',
+    variant_name: 'เส้นใหญ่คั่วกระทะหอมซีอิ๊วดำ ผัดกับหมูหมักนุ่มและคะน้ากรอบ',
+    sku: 'YAM-NOODLE-01',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '65.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['เมนูเส้น'],
+    category_name: 'เมนูเส้น',
+    image_url: '/images/yam-menu/YAM-NOODLE-01.jpg',
+  },
+  {
+    variant_id: 'f1000006-0000-4000-8000-000000000006',
+    product_name: 'ราดหน้าหมูหมัก',
+    variant_name: 'เส้นใหญ่ผัดหอมกระทะราดน้ำซุปข้นกลมกล่อม พร้อมหมูหมักและคะน้า',
+    sku: 'YAM-NOODLE-02',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '65.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['เมนูเส้น'],
+    category_name: 'เมนูเส้น',
+    image_url: '/images/yam-menu/YAM-NOODLE-02.jpg',
+  },
+  {
+    variant_id: 'f1000007-0000-4000-8000-000000000007',
+    product_name: 'สุกี้แห้งไก่',
+    variant_name: 'วุ้นเส้นผัดไข่และอกไก่นุ่มกับผักกาดขาวและน้ำจิ้มสุกี้รสเด็ด',
+    sku: 'YAM-NOODLE-03',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '70.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['เมนูเส้น'],
+    category_name: 'เมนูเส้น',
+    image_url: '/images/yam-menu/YAM-NOODLE-03.jpg',
+  },
+  {
+    variant_id: 'f1000008-0000-4000-8000-000000000008',
+    product_name: 'ยำวุ้นเส้นหมูสับ',
+    variant_name: 'วุ้นเส้นเหนียวนุ่มคลุกน้ำยำมะนาวสดพริกขี้หนู หมูสับ และหอมแดง',
+    sku: 'YAM-SIDE-01',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '75.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ยำและกับข้าว'],
+    category_name: 'ยำและกับข้าว',
+    image_url: '/images/yam-menu/YAM-SIDE-01.jpg',
+  },
+  {
+    variant_id: 'f1000009-0000-4000-8000-000000000009',
+    product_name: 'ยำรวมทะเล',
+    variant_name: 'กุ้งสดและปลาหมึกลวกคลุกน้ำยำรสจัดจ้าน หอมขึ้นฉ่ายและมะเขือเทศ',
+    sku: 'YAM-SIDE-02',
+    unit: 'จาน',
+    unit_type: 'COUNT',
+    unit_price: '99.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ยำและกับข้าว'],
+    category_name: 'ยำและกับข้าว',
+    image_url: '/images/yam-menu/YAM-SIDE-02.jpg',
+  },
+  {
+    variant_id: 'f1000010-0000-4000-8000-000000000010',
+    product_name: 'ต้มจืดเต้าหู้หมูสับ',
+    variant_name: 'น้ำซุปใสกลมกล่อมใส่เต้าหู้ไข่ หมูสับปั้นก้อน และผักกาดขาว',
+    sku: 'YAM-SIDE-03',
+    unit: 'ถ้วย',
+    unit_type: 'COUNT',
+    unit_price: '75.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['ยำและกับข้าว'],
+    category_name: 'ยำและกับข้าว',
+    image_url: '/images/yam-menu/YAM-SIDE-03.jpg',
+  },
+  {
+    variant_id: 'f1000011-0000-4000-8000-000000000011',
+    product_name: 'ไข่ดาว',
+    variant_name: 'ไข่ดาวทอดกรอบนอกไข่แดงเยิ้มกำลังดี ทานคู่จานหลัก',
+    sku: 'YAM-EXTRA-01',
+    unit: 'ฟอง',
+    unit_type: 'COUNT',
+    unit_price: '10.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['เพิ่มเติม'],
+    category_name: 'เพิ่มเติม',
+    image_url: '/images/yam-menu/YAM-EXTRA-01.jpg',
+  },
+  {
+    variant_id: 'f1000012-0000-4000-8000-000000000012',
+    product_name: 'ชาไทยเย็น',
+    variant_name: 'ชาไทยชงสดหอมเข้มข้นหวานมัน เสิร์ฟพร้อมน้ำแข็งเย็นชื่นใจ',
+    sku: 'YAM-EXTRA-02',
+    unit: 'แก้ว',
+    unit_type: 'COUNT',
+    unit_price: '35.00',
+    available: null,
+    stock_policy: 'MENU_ONLY',
+    saleable: true,
+    published: true,
+    is_sold_out: false,
+    category_id: YAM_CATEGORY_IDS['เพิ่มเติม'],
+    category_name: 'เพิ่มเติม',
+    image_url: '/images/yam-menu/YAM-EXTRA-02.jpg',
+  },
+];
+
+export function enrichShopCatalogPage(
+  slug: string,
+  page: ShopCatalogPage,
+  query = '',
+): ShopCatalogPage {
+  if (slug !== 'erthehe') return page;
+
+  const existingSkus = new Set(page.items.map((item) => item.sku));
+  if (YAM_PUBLISHED_MENU_ITEMS.every((item) => existingSkus.has(item.sku))) {
+    return page;
+  }
+
+  const params = new URLSearchParams(query);
+  const search = (params.get('search') ?? '').trim().toLocaleLowerCase();
+  const categoryId = params.get('category_id') ?? '';
+  const sort = params.get('sort') ?? '';
+
+  const baseItems = page.items.filter((item) => !item.sku.startsWith('DEMO-'));
+  const combinedAll = [
+    ...YAM_PUBLISHED_MENU_ITEMS.filter((item) => !existingSkus.has(item.sku)),
+    ...baseItems,
+  ];
+
+  const categoryCounts = new Map<string, ShopCategory>();
+  for (const item of combinedAll) {
+    const id = item.category_id ?? item.category_name ?? 'uncategorized';
+    const name = item.category_name ?? 'ทั่วไป';
+    const current = categoryCounts.get(id);
+    if (current) {
+      current.count += 1;
+    } else {
+      categoryCounts.set(id, { id, name, count: 1 });
+    }
+  }
+
+  let filtered = combinedAll.filter((item) => {
+    if (categoryId && item.category_id !== categoryId) return false;
+    if (!search) return true;
+    return (
+      item.product_name.toLocaleLowerCase().includes(search) ||
+      item.variant_name.toLocaleLowerCase().includes(search) ||
+      item.sku.toLocaleLowerCase().includes(search)
+    );
+  });
+
+  if (sort === 'price_asc') {
+    filtered = [...filtered].sort(
+      (a, b) => Number(a.unit_price) - Number(b.unit_price),
+    );
+  } else if (sort === 'price_desc') {
+    filtered = [...filtered].sort(
+      (a, b) => Number(b.unit_price) - Number(a.unit_price),
+    );
+  }
+
+  return {
+    ...page,
+    items: filtered,
+    total: filtered.length,
+    categories: [...categoryCounts.values()],
   };
 }

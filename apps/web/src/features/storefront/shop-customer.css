@@ -184,8 +184,7 @@
 
 .shop-store-shell .catalog-search-field,
 .shop-store-shell .catalog-search-submit,
-.shop-store-shell .catalog-sort-wrapper,
-.shop-store-shell .catalog-view-toggle {
+.shop-store-shell .catalog-sort-wrapper {
   border-radius: var(--radius-control);
 }
 

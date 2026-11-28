@@ -369,7 +369,7 @@ for (const width of [
           pageHeight: document.documentElement.scrollHeight,
         };
       });
-      expect(surfaces.footerBackground).toBe('rgb(255, 251, 245)');
+      expect(surfaces.footerBackground).toBe('rgb(255, 255, 255)');
       expect(
         Math.abs(surfaces.shellBottom - surfaces.footerBottom),
       ).toBeLessThanOrEqual(1);

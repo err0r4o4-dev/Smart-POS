@@ -123,6 +123,15 @@
   mask-image: linear-gradient(90deg, #000 69%, transparent);
   content: '';
 }
+.landing-hero::after {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 0;
+  height: clamp(8px, 1vw, 16px);
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+  content: '';
+}
 .landing-hero-art {
   position: absolute;
   inset: 0 0 0 auto;
@@ -139,6 +148,8 @@
   mask-image: linear-gradient(90deg, transparent, #000 7%);
 }
 .landing-hero-inner {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   min-height: var(--landing-hero-height);
@@ -259,11 +270,16 @@
 }
 
 /* Sections */
-#landing-main {
+#landing-main,
+.shop-discovery-shell:has(.shop-public-index),
+.storefront-shell.shop-catalog-shell {
   background:
     radial-gradient(ellipse 290px 170px at 0% 104%, #f9eddd, transparent 100%),
     radial-gradient(ellipse 240px 320px at 104% 85%, #faf0e4, transparent 100%),
-    linear-gradient(180deg, #fff 30%, #fdfbf8 100%);
+    linear-gradient(180deg, var(--surface) 30%, #fdfbf8 100%);
+}
+.landing-page.shop-discover-directory {
+  background: transparent;
 }
 .landing-section {
   padding-block-start: var(--landing-section-gap);
@@ -400,14 +416,61 @@
 
 /* Categories */
 .landing-categories {
+  container: landing-categories / inline-size;
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(114px, 1fr);
-  gap: var(--landing-grid-gap);
-  overflow-x: auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(114px, 100%), 1fr));
+  gap: 14px;
   padding-block: 10px 4px;
   padding-inline: clamp(4px, 2.2vw, 37px) 4px;
-  scroll-padding-inline: 4px;
+}
+/* Each card needs 114px plus a 14px gap after the first card. */
+.landing-categories > :nth-child(n + 11) {
+  display: none;
+}
+@container landing-categories (width < 242px) {
+  .landing-categories > :nth-child(n + 2) {
+    display: none;
+  }
+}
+@container landing-categories (width < 370px) {
+  .landing-categories > :nth-child(n + 3) {
+    display: none;
+  }
+}
+@container landing-categories (width < 498px) {
+  .landing-categories > :nth-child(n + 4) {
+    display: none;
+  }
+}
+@container landing-categories (width < 626px) {
+  .landing-categories > :nth-child(n + 5) {
+    display: none;
+  }
+}
+@container landing-categories (width < 754px) {
+  .landing-categories > :nth-child(n + 6) {
+    display: none;
+  }
+}
+@container landing-categories (width < 882px) {
+  .landing-categories > :nth-child(n + 7) {
+    display: none;
+  }
+}
+@container landing-categories (width < 1010px) {
+  .landing-categories > :nth-child(n + 8) {
+    display: none;
+  }
+}
+@container landing-categories (width < 1138px) {
+  .landing-categories > :nth-child(n + 9) {
+    display: none;
+  }
+}
+@container landing-categories (width < 1266px) {
+  .landing-categories > :nth-child(n + 10) {
+    display: none;
+  }
 }
 .landing-category {
   display: grid;
@@ -764,7 +827,8 @@
 /* Footer */
 .landing-footer {
   padding-block: 16px 20px;
-  background: var(--canvas);
+  background: var(--surface);
+  color: var(--text-secondary);
 }
 .landing-footer.landing-footer-compact {
   padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
@@ -782,7 +846,6 @@
   padding-inline-end: max(70px, calc(env(safe-area-inset-right) + 58px));
 }
 .landing-footer-compact-inner small {
-  color: var(--text-secondary);
   font-size: var(--font-caption);
 }
 .landing-footer-compact .landing-footer-compact-inner ul {
@@ -801,6 +864,7 @@
 }
 .landing-footer h2 {
   margin-bottom: 4px;
+  color: var(--text-primary);
   font-size: 1rem;
   font-weight: 800;
   line-height: 1.35;
@@ -816,7 +880,6 @@
   padding-top: 6px;
   margin-top: 16px;
   border-top: 1px solid var(--border);
-  color: var(--text-strong);
   font-size: 0.8125rem;
 }
 .landing-footer ul {
@@ -826,7 +889,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 22px;
-  color: var(--text-strong);
+  color: var(--text-secondary);
   font-size: 0.875rem;
   line-height: 1.45;
 }

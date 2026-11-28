@@ -46,9 +46,6 @@
 .storefront-shell.shop-discovery-shell {
   --storefront-content-max: var(--layout-discovery-max);
 }
-.shop-discovery-shell:has(.shop-public-index) {
-  background: var(--surface);
-}
 .storefront-shell .storefront-content {
   width: calc(100% - var(--storefront-content-inset) * 2);
   max-width: none;
@@ -249,7 +246,6 @@
   margin-inline: auto;
   padding-block: var(--space-6) var(--space-8);
   padding-inline: var(--storefront-content-inset);
-  background: transparent;
 }
 
 .shop-discover-directory :is(.shop-category-sidebar, .shop-category-sheet) {
@@ -403,23 +399,6 @@
   font-weight: 650;
 }
 
-.shop-discover-toolbar .catalog-view-toggle {
-  flex: none;
-  border-color: var(--primary-border);
-  border-radius: var(--radius-pill);
-  background: var(--primary-subtle);
-}
-
-.shop-discover-toolbar .catalog-view-toggle .button {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-pill);
-}
-
-.shop-discover-toolbar .catalog-view-toggle .button[aria-pressed='true'] {
-  background: var(--brand-gradient);
-}
-
 .shop-discover-directory .landing-shops[data-layout='list'] {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -453,8 +432,7 @@
   margin-block-start: var(--space-1);
 }
 
-.shop-discover-directory .shop-discover-pagination button,
-.shop-discover-directory .customer-sort {
+.shop-discover-directory .shop-discover-pagination button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -484,32 +462,8 @@
   background: var(--brand-gradient);
 }
 
-.shop-discover-directory .customer-sort {
-  position: relative;
-  padding-inline: var(--space-3) var(--space-2);
-  max-width: 100%;
-}
-
-.shop-discover-directory .customer-sort > span {
-  flex-shrink: 0;
-}
-
-.shop-discover-directory .customer-sort select {
-  min-width: 0;
+.shop-discover-view-controls .catalog-sort-wrapper select {
   min-height: 42px;
-  max-width: 100%;
-  appearance: none;
-  padding-inline: 0 var(--space-6);
-  border: 0;
-  background: transparent;
-  border-radius: 0;
-  cursor: pointer;
-}
-
-.shop-discover-directory .customer-sort > svg {
-  position: absolute;
-  inset-inline-end: var(--space-2);
-  pointer-events: none;
 }
 
 .shop-discover-directory .customer-directory-results {

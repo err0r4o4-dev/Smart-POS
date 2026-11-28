@@ -44,6 +44,7 @@ export function StorefrontLayout() {
   const [searchParams] = useSearchParams();
   const directory = !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
+  const catalog = useMatch({ path: `${paths.shop}/:slug`, end: true });
   const discovery = Boolean(shopIndex) && directory;
   const tableQuery = searchParams.has('table')
     ? `?${searchParams.toString()}`
@@ -53,7 +54,8 @@ export function StorefrontLayout() {
     <div
       className={
         'storefront-shell shop-directory-shell' +
-        (slug ? ' shop-store-shell' : directory ? ' shop-discovery-shell' : '')
+        (slug ? ' shop-store-shell' : directory ? ' shop-discovery-shell' : '') +
+        (catalog ? ' shop-catalog-shell' : '')
       }
       data-workspace="customer"
     >

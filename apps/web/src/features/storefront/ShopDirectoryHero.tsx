@@ -18,6 +18,29 @@ export function ShopDirectoryHero() {
           height="424"
           fetchPriority="high"
         />
+        <svg
+          className="shop-discovery-wave"
+          viewBox="0 0 284 301"
+          preserveAspectRatio="none"
+          focusable="false"
+        >
+          <defs>
+            <clipPath
+              id="shop-discovery-photo-edge"
+              clipPathUnits="objectBoundingBox"
+            >
+              <path d="M.2 0H1V1H.12C.098 .837 .101 .661 .123 .508C.148 .332 .184 .193 .2 0Z" />
+            </clipPath>
+          </defs>
+          <path
+            className="shop-discovery-wave-gold"
+            d="M250 0H286C263 58 212 100 177 153C146 199 141 252 172 301H116C87 254 86 202 118 157C157 104 224 61 250 0Z"
+          />
+          <path
+            className="shop-discovery-wave-highlight"
+            d="M29 301C34 231 73 184 132 142C88 193 84 251 116 301Z"
+          />
+        </svg>
       </div>
       <div className="landing-container landing-hero-inner">
         <div className="landing-hero-copy shop-discovery-copy">

@@ -103,7 +103,7 @@ export function LandingFooter({ directory = false }: { directory?: boolean }) {
             <svg viewBox="0 0 24 24" role="img" aria-label="Facebook">
               <circle cx="12" cy="12" r="12" fill="currentColor" />
               <path
-                fill="var(--canvas)"
+                fill="var(--surface)"
                 d="M13.8 24v-9h3l.5-3.5h-3.5V9.3c0-1 .3-1.7 1.8-1.7h1.9V4.5c-.3 0-1.5-.2-2.8-.2-2.8 0-4.7 1.7-4.7 4.8v2.4H7V15h3v9z"
               />
             </svg>
@@ -131,7 +131,7 @@ export function LandingFooter({ directory = false }: { directory?: boolean }) {
             <svg viewBox="0 0 24 24" role="img" aria-label="LINE">
               <circle cx="12" cy="12" r="12" fill="currentColor" />
               <path
-                fill="var(--canvas)"
+                fill="var(--surface)"
                 d="M19 11.3c0-3-3.1-5.3-7-5.3s-7 2.3-7 5.3c0 2.6 2.5 4.8 5.8 5.2l-.3 2.1c0 .3.2.5.6.3 1.7-.8 7.9-4.1 7.9-7.6Z"
               />
               <text

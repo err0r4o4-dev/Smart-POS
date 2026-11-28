@@ -21,14 +21,25 @@
   overflow-wrap: anywhere;
 }
 
-.shop-discovery-art img {
+.shop-discovery-hero .shop-discovery-art img {
   object-position: center 52%;
+  clip-path: url(#shop-discovery-photo-edge);
+  mask-image: none;
 }
 
-@media (max-width: 767px) {
-  .shop-discovery-art {
-    height: clamp(5rem, 26vw, 8rem);
-  }
+.shop-discovery-wave {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 20%;
+  height: 100%;
+}
+
+.shop-discovery-wave-gold {
+  fill: var(--primary);
+}
+
+.shop-discovery-wave-highlight {
+  fill: var(--primary-soft);
 }
 
 .shop-discovery-area-link {

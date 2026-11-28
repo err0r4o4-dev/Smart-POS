@@ -5,7 +5,6 @@ import {
   Beef,
   CakeSlice,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CookingPot,
@@ -284,16 +283,10 @@ export function ShopDirectoryGrid({
               </button>
             </form>
             <div className="shop-discover-view-controls">
-              {!status && (
-                <p className="shop-discover-count" role="status">
-                  {t('storefront.customer.areaListed', {
-                    count: visible.length.toLocaleString(language),
-                  })}
-                </p>
-              )}
-              <label className="customer-sort">
-                <span>{t('storefront.customer.sortLabel')}</span>
+              <div className="catalog-sort-wrapper">
+                <SlidersHorizontal size={15} aria-hidden="true" />
                 <select
+                  aria-label={t('storefront.customer.sortLabel')}
                   value={sort}
                   onChange={(event) =>
                     updateFilters({
@@ -302,14 +295,13 @@ export function ShopDirectoryGrid({
                   }
                 >
                   <option value="recommended">
-                    {t('storefront.customer.sortRecommended')}
+                    {`${t('storefront.customer.sortLabel')}: ${t('storefront.customer.sortRecommended')}`}
                   </option>
                   <option value="name">
-                    {t('storefront.customer.sortName')}
+                    {`${t('storefront.customer.sortLabel')}: ${t('storefront.customer.sortName')}`}
                   </option>
                 </select>
-                <ChevronDown size={16} aria-hidden="true" />
-              </label>
+              </div>
               <CatalogViewToggle
                 label={t('storefront.shopDisplayMode')}
                 view={view}

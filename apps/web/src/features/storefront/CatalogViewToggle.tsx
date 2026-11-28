@@ -2,6 +2,8 @@ import { Grid2X2, List } from 'lucide-react';
 import { useLanguage } from '../../app/language';
 import { Button } from '../../components/ui/primitives';
 
+import './catalog-view-toggle.css';
+
 export type CatalogView = 'grid' | 'list';
 
 export function CatalogViewToggle({

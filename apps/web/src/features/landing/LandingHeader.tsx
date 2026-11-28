@@ -85,16 +85,6 @@ function LandingNavigation({
   return (
     <nav className="landing-navigation" aria-label={label}>
       <div className="landing-nav-actions">
-        {directory && (
-          <NavLink className="landing-nav-link" to={paths.shop} onClick={onNavigate}>
-            {t('storefront.customer.shopsNav')}
-            {shopCount !== undefined && (
-              <span className="landing-nav-shop-count">
-                {shopCount.toLocaleString(language)}
-              </span>
-            )}
-          </NavLink>
-        )}
         {compactLanguage ? (
           <div className="landing-menu-language">
             <LanguageSwitcher />

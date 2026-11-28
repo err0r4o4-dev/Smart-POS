@@ -509,7 +509,7 @@ The storefront report explicitly records Quality-suite target-guard blocking and
 
 ## AI-agent workflow
 
-[AGENTS.md](AGENTS.md) governs scope, safety, architecture and ownership. [CLAUDE.md](CLAUDE.md) describes Claude execution, not another business policy. Canonical workflows live in [.agents/skills](.agents/skills); [.claude/skills](.claude/skills) adapters refer to them.
+[AGENTS.md](AGENTS.md) describes project ownership, business rules and verification boundaries. Use the [development playbook](docs/development/building-smartpos.md) to choose and apply Skills and the [Skill catalog](.agents/skills/README.md) to find a specific workflow. [CLAUDE.md](CLAUDE.md) explains how Claude loads the same canonical Skills.
 
 1. Classify intent: inspect/explain/review/show-flow is read-only; implementation needs authorized scope.
 2. Read applicable instructions and inspect actual code, Git status and existing diff; preserve user changes and `TODO.md`.

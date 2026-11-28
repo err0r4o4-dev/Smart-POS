@@ -1,75 +1,111 @@
-# SmartPOS Agent Guide
+# SmartPOS project guide
 
-This guide adds SmartPOS-specific rules. Follow the global `AGENTS.md` for
-authorization, delegation, required review, and other shared workflows.
+Follow the global `AGENTS.md` for authorization, delegation, required review, and
+shared workflows. In this guide, **must** marks a requirement and **should**
+marks a default that may be adapted to the task.
 
-## Architecture
+## Before editing
 
-Browser/React -> public Go API -> PostgreSQL. An internal FastAPI AI service is a
-separate boundary; the Go-to-AI client is planned in `docs/architecture/overview.md`.
-Go owns public HTTP, authorization, orchestration and transactions;
-the browser does not call PostgreSQL or internal AI. Preserve the modular monolith
-and storefront, account/onboarding, management and staff workspace boundaries.
+- For a read-only request, report findings without modifying files or creating
+  artifacts.
+- Before implementing, identify the user flow and the expected result. Read the
+  owning code and current tests. Distinguish current behavior from planned work.
+- If the change depends on active work, check [TODO.md](TODO.md) for its status
+  and acceptance criteria.
+- Use the [development playbook](docs/development/building-smartpos.md) to choose
+  Skills and checks. Use the [Skill catalog](.agents/skills/README.md) to find
+  additional guidance for affected areas.
+- Keep the change in the owning module. If it crosses a boundary, verify both
+  sides before claiming completion.
 
-`apps/web/src` contains the app, features, layouts, shared components and clients;
-`apps/api` contains the Go server, routes, modules and platform; `apps/ai` contains
-the internal AI service. Contracts are in `packages/contracts`, migrations in
-`database`, verification in `tests`, and architecture and domain guidance in `docs`.
-Use `.agents/skills/README.md` to select task guidance.
+## Where changes belong
 
-Preserve the Apple-inspired web and adaptive mobile direction, SmartPOS yellow,
-local Thai/Latin fonts, Lucide and efficient POS density. Runtime visual tokens
-are in `apps/web/src/styles/tokens.css`.
+React calls the public Go API. Go owns public HTTP, authorization, orchestration,
+and PostgreSQL transactions. Keep FastAPI internal. The browser must not call
+PostgreSQL or FastAPI directly. See the [architecture overview](docs/architecture/overview.md)
+and the [AI boundary](docs/architecture/ai.md) for the planned integration and
+the optional local assistant pilot.
 
-## Business rules
+- If the change affects screens, navigation, or API clients, start in
+  `apps/web/src`. Keep storefront, account/onboarding, management, and staff
+  workspaces distinct.
+- If the change affects a public route or business behavior, start in the owning
+  `apps/api` module. Preserve the Go modular monolith.
+- If the public HTTP contract changes, start in `packages/contracts` and trace
+  the Go producer and affected consumers.
+- If persistence changes, inspect the owning Go module and the migrations in
+  `database`.
+- If internal AI behavior changes, inspect `apps/ai` and the Go integration
+  boundary.
+- If you need domain guidance or acceptance evidence, you should start with the
+  owning module's tests, `tests`, and `docs`.
 
-- Preserve exact money and quantities, their units, established rounding and
-  idempotency. Do not implicitly convert or aggregate unlike units. Keep ledger
-  posting, reservations, related transaction effects and audit events atomic where
-  required; preserve immutable history.
-- Restaurant orders require confirmed funds before kitchen work and entry into
-  `PREPARING` or `READY`. The kitchen queue requires a `PAID` payment attempt
-  with an unreleased stock hold and excludes specified refund states and
-  `FULFILLMENT_REVIEW` reconciliations. Verify these predicates in the affected
-  implementation and acceptance checks.
-- Follow the approved restaurant-only transition in `TODO.md`; retain historical
-  retail records and existing live dependencies until replacement acceptance.
-  AI is advisory and must not autonomously perform retail actions.
+## UI and business requirements
+
+- If UI changes, reuse existing controls and
+  [runtime visual tokens](apps/web/src/styles/tokens.css). Preserve the
+  Apple-inspired web and adaptive mobile design, SmartPOS yellow, local
+  Thai/Latin fonts, Lucide icons, and the density staff need at the POS.
+- If a change touches money or quantities, preserve exact values, their units,
+  established rounding, and idempotency. Do not implicitly convert or aggregate
+  unlike units.
+- If a change affects a business transaction, preserve required atomicity
+  across ledger posting, reservations, related transaction effects, and audit
+  events. Preserve immutable history.
+- For restaurant orders, require confirmed funds before kitchen work or a
+  transition to `PREPARING` or `READY`.
+- Admit an order to the kitchen queue only if it has a `PAID` payment attempt
+  and an unreleased stock hold. Exclude the specified refund states and
+  `FULFILLMENT_REVIEW` reconciliations. If a change touches the queue, verify
+  these conditions in the implementation and acceptance checks.
+- Follow the approved restaurant-only transition. Use [TODO.md](TODO.md) for
+  current work and acceptance. Retain historical retail records and existing
+  live dependencies until replacement acceptance.
+- Keep AI advisory. AI must not autonomously perform retail actions.
 
 ## Data boundaries
 
 - Enforce authorization and organization/branch scope on the server, including
-  transaction context and scoped queries. Scope and invalidate caches on user,
-  organization and branch changes. Frontend permission checks are presentation.
-- Public storefront data is distinct from private employee data and order tracking
-  tokens. Protect tracking tokens and keep internal AI data within the authorized
-  server-side boundary.
-- Single-store mode restricts a deployment to a selected existing organization;
-  it does not remove tenant isolation or other organizations' data. RLS is defense
-  in depth where implemented: inspect the affected policies and database role.
+  in transaction context and queries. Use frontend permission checks for
+  presentation.
+- Scope caches to the user, organization, and branch. Invalidate them when any
+  of those scopes changes.
+- Keep public storefront data separate from private employee data and order
+  tracking tokens. Protect tracking tokens. Keep internal AI data within the
+  authorized server-side boundary.
+- If a deployment runs in single-store mode, restrict it to the selected
+  existing organization. Preserve tenant isolation and other organizations'
+  data.
+- Where row-level security (RLS) applies, inspect the affected policies and
+  database role. Treat RLS as defense in depth.
 
-## SmartPOS verification
+## Choose verification
 
-- Inspect current scripts and target selection before running them. Root
-  `npm run test` runs web tests, contract inventory, log-format tests and dev-stack tests;
-  `npm run typecheck`, `npm run lint` and `npm run build` target the web workspace.
-  `npm run contracts:check` checks contract inventory; `npm run e2e` runs
-  Playwright and needs the appropriate environment. For contract changes, verify
-  consistency across producers, OpenAPI, route inventory and affected consumers.
-- Database acceptance requires a confirmed isolated, task-owned disposable target.
-  Protect primary and retained databases and volumes; inspect migration, fixture,
-  startup and cleanup effects first. Static checks and unit tests are not database
-  acceptance, and a build is not browser evidence. Historical results do not
-  establish current readiness; consult current code, `TODO.md` and fresh evidence.
+- Before running a check, inspect the current script and the target it selects.
+- For web checks, root `npm run typecheck`, `npm run lint`, and `npm run build`
+  target the web workspace. Root `npm run test` runs web tests, contract
+  inventory, log-format tests, and dev-stack tests.
+- If the public contract changes, verify the Go producer, OpenAPI, route
+  inventory, and affected consumers. `npm run contracts:check` checks the
+  contract inventory.
+- If browser evidence is required, test the rendered flow. Run Playwright with
+  `npm run e2e` only in an appropriate environment. A successful build does not
+  prove browser behavior.
+- If database acceptance is required, confirm an isolated, task-owned,
+  disposable target. Inspect migration, fixture, startup, and cleanup effects
+  first. Protect primary and retained databases and volumes. Static checks and
+  unit tests do not satisfy database acceptance.
+- If reporting current readiness, use current code, `TODO.md`, and fresh
+  evidence. Label any older results as historical.
 
-## Task lifecycle & TODO.md
+## Track and close work
 
-- Use the existing `TODO.md` when work needs tracking for meaningful sequencing,
-  dependencies, interruptions, or acceptance. Skip the tracker for small,
-  bounded changes.
-- **Task closure**: When authorized to update the tracker, mark a verified item
-  `[x]` after implementation, required checks, review, and acceptance are complete.
-  Preserve its text, order, and unrelated entries. Routine cleanup may remove
-  only completed, task-scoped temporary entries created by the agent. Preserve
-  user-authored entries and entries of unknown ownership unless the user
-  explicitly authorizes removal of the exact content.
+- If work needs sequencing, dependency tracking, interruption recovery, or
+  acceptance tracking, use the existing `TODO.md`. Skip it for small, bounded
+  changes.
+- If authorized to update a tracked item, mark it `[x]` only after
+  implementation, required checks, required review, and acceptance are complete.
+  Preserve the item's text, order, and unrelated entries.
+- For routine cleanup, remove only completed, task-scoped temporary entries the
+  agent created. Preserve user-authored entries and entries of unknown ownership
+  unless the user explicitly authorizes removal of the exact content.

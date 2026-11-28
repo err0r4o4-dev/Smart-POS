@@ -1,4 +1,5 @@
 import type { StockPolicy } from './pos-api';
+import type { ShopSelectedOption } from './storefront-api';
 
 export type StockDisposition =
   'RESTOCK_SELLABLE' | 'QUARANTINE' | 'DAMAGED' | 'NO_STOCK_RETURN';
@@ -17,6 +18,7 @@ export interface ReturnableSale {
     quantity: string;
     unit_price: string;
     line_total: string;
+    selected_options?: ShopSelectedOption[];
     returned_quantity: string;
     returnable_quantity: string;
     refunded_amount: string;

@@ -208,6 +208,7 @@ const sandboxPaths = [
 );
 const restaurantPaths = [
   '/availability',
+  '/menu/{variantId}/modifiers',
   '/settings',
   '/tables',
   '/tables/{tableId}',

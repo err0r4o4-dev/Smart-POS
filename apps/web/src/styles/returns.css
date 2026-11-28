@@ -28,6 +28,10 @@
   border-radius: 1rem;
   padding: 1rem;
 }
+.returns-line legend {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .returns-reference,
 .returns-page li {
   overflow-wrap: anywhere;

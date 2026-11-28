@@ -3,10 +3,12 @@ package storefront
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/url"
 	"regexp"
+	"smartpos/api/internal/modules/restaurant"
 	"strings"
 )
 
@@ -183,7 +185,14 @@ func (service *Service) BrowseProducts(ctx context.Context, slug string, query C
 		return result, err
 	}
 	for index := range result.Items {
-		result.Items[index].ImageURL = catalogImageURL(result.Items[index].ImageURL)
+		item := &result.Items[index]
+		item.ImageURL = catalogImageURL(item.ImageURL)
+		if item.Saleable && (item.UnitType == "COUNT" || item.UnitType == "PACKAGING") {
+			item.ModifierGroups, err = restaurant.ReadSaleableModifierGroups(ctx, tx, org, item.VariantID)
+			if err != nil && !errors.Is(err, restaurant.ErrNotFound) {
+				return result, err
+			}
+		}
 	}
 	return result, nil
 }

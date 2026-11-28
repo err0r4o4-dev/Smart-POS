@@ -49,6 +49,7 @@ import {
   Pagination,
 } from './CatalogUI';
 import { ProductFields, VariantFields, VariantEditor } from './ProductForm';
+import { MenuModifierEditor } from './MenuModifierEditor';
 
 function statusTone(status: string): 'success' | 'amber' | 'neutral' {
   if (status === 'ACTIVE') return 'success';
@@ -411,6 +412,14 @@ export function ProductDetailsPage() {
                   ))}
                 </dl>
               </Card>
+              {catalog.tenant.context?.organization.business_type ===
+                'RESTAURANT' &&
+                catalog.tenant.context.membership.role === 'OWNER' && (
+                  <MenuModifierEditor
+                    key={`${catalog.orgID}:${variant.id}`}
+                    variant={variant.id}
+                  />
+                )}
             </div>
           ))}
         </>

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"smartpos/api/internal/modules/pricing"
+	"smartpos/api/internal/modules/restaurant"
 	"sort"
 	"strings"
 	"time"
@@ -62,52 +63,53 @@ var coverImagePattern = regexp.MustCompile(`^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_
 type Settings struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`
 	CoverImageURL      string        `json:"cover_image_url,omitempty"`
-	CategoryCodes      []string `json:"category_codes"`
-	DeliveryEnabled    bool     `json:"delivery_enabled"`
-	ShippingFee        string   `json:"shipping_fee"`
-	Slug               string   `json:"slug"`
-	Name               string   `json:"name"`
-	Description        string   `json:"description"`
-	ContactPhone       string   `json:"contact_phone"`
-	PickupInstructions string   `json:"pickup_instructions"`
-	TerminalID         string   `json:"terminal_id,omitempty"`
-	OnlineTerminalID   string   `json:"online_terminal_id,omitempty"`
-	Published          bool     `json:"published"`
-	AcceptingOrders    bool     `json:"accepting_orders"`
-	Revision           int64    `json:"revision"`
-	BranchID           string   `json:"branch_id,omitempty"`
-	LocationID         string   `json:"stock_location_id,omitempty"`
+	CategoryCodes      []string      `json:"category_codes"`
+	DeliveryEnabled    bool          `json:"delivery_enabled"`
+	ShippingFee        string        `json:"shipping_fee"`
+	Slug               string        `json:"slug"`
+	Name               string        `json:"name"`
+	Description        string        `json:"description"`
+	ContactPhone       string        `json:"contact_phone"`
+	PickupInstructions string        `json:"pickup_instructions"`
+	TerminalID         string        `json:"terminal_id,omitempty"`
+	OnlineTerminalID   string        `json:"online_terminal_id,omitempty"`
+	Published          bool          `json:"published"`
+	AcceptingOrders    bool          `json:"accepting_orders"`
+	Revision           int64         `json:"revision"`
+	BranchID           string        `json:"branch_id,omitempty"`
+	LocationID         string        `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`
 	CoverImageURL      *string       `json:"cover_image_url,omitempty"`
-	CategoryCodes      []string `json:"category_codes"`
-	DeliveryEnabled    bool     `json:"delivery_enabled"`
-	ShippingFee        string   `json:"shipping_fee"`
-	Slug               string   `json:"slug"`
-	Name               string   `json:"name"`
-	Description        string   `json:"description"`
-	ContactPhone       string   `json:"contact_phone"`
-	PickupInstructions string   `json:"pickup_instructions"`
-	TerminalID         string   `json:"terminal_id"`
-	OnlineTerminalID   string   `json:"online_terminal_id"`
-	Published          bool     `json:"published"`
-	AcceptingOrders    bool     `json:"accepting_orders"`
-	Revision           int64    `json:"revision"`
+	CategoryCodes      []string      `json:"category_codes"`
+	DeliveryEnabled    bool          `json:"delivery_enabled"`
+	ShippingFee        string        `json:"shipping_fee"`
+	Slug               string        `json:"slug"`
+	Name               string        `json:"name"`
+	Description        string        `json:"description"`
+	ContactPhone       string        `json:"contact_phone"`
+	PickupInstructions string        `json:"pickup_instructions"`
+	TerminalID         string        `json:"terminal_id"`
+	OnlineTerminalID   string        `json:"online_terminal_id"`
+	Published          bool          `json:"published"`
+	AcceptingOrders    bool          `json:"accepting_orders"`
+	Revision           int64         `json:"revision"`
 }
 type Product struct {
-	VariantID   string  `json:"variant_id"`
-	ProductName string  `json:"product_name"`
-	VariantName string  `json:"variant_name"`
-	SKU         string  `json:"sku"`
-	Unit        string  `json:"unit"`
-	UnitType    string  `json:"unit_type"`
-	UnitPrice   string  `json:"unit_price"`
-	Available   *string `json:"available"`
-	StockPolicy string  `json:"stock_policy"`
-	Saleable    bool    `json:"saleable"`
-	Published   bool    `json:"published"`
-	IsSoldOut   bool    `json:"is_sold_out"`
+	VariantID      string                             `json:"variant_id"`
+	ProductName    string                             `json:"product_name"`
+	VariantName    string                             `json:"variant_name"`
+	SKU            string                             `json:"sku"`
+	Unit           string                             `json:"unit"`
+	UnitType       string                             `json:"unit_type"`
+	UnitPrice      string                             `json:"unit_price"`
+	Available      *string                            `json:"available"`
+	StockPolicy    string                             `json:"stock_policy"`
+	Saleable       bool                               `json:"saleable"`
+	Published      bool                               `json:"published"`
+	IsSoldOut      bool                               `json:"is_sold_out"`
+	ModifierGroups []restaurant.SaleableModifierGroup `json:"modifier_groups,omitempty"`
 }
 type Page[T any] struct {
 	Items    []T `json:"items"`
@@ -116,8 +118,9 @@ type Page[T any] struct {
 	PageSize int `json:"page_size"`
 }
 type ItemInput struct {
-	VariantID string `json:"variant_id"`
-	Quantity  string `json:"quantity"`
+	VariantID string                          `json:"variant_id"`
+	Quantity  string                          `json:"quantity"`
+	Choices   []restaurant.MenuModifierChoice `json:"choices,omitempty"`
 }
 type QuoteInput struct {
 	Items       []ItemInput `json:"items"`
@@ -136,14 +139,17 @@ type OrderInput struct {
 	AccessToken     string      `json:"access_token"`
 }
 type Line struct {
-	VariantID   string `json:"variant_id"`
-	ProductName string `json:"product_name"`
-	VariantName string `json:"variant_name"`
-	SKU         string `json:"sku"`
-	Unit        string `json:"unit"`
-	Quantity    string `json:"quantity"`
-	UnitPrice   string `json:"unit_price"`
-	LineTotal   string `json:"line_total"`
+	VariantID       string                          `json:"variant_id"`
+	ProductName     string                          `json:"product_name"`
+	VariantName     string                          `json:"variant_name"`
+	SKU             string                          `json:"sku"`
+	Unit            string                          `json:"unit"`
+	Quantity        string                          `json:"quantity"`
+	UnitPrice       string                          `json:"unit_price"`
+	LineTotal       string                          `json:"line_total"`
+	LineKey         string                          `json:"line_key,omitempty"`
+	SelectedOptions []restaurant.PricedMenuModifier `json:"selected_options,omitempty"`
+	baseUnitPrice   string
 }
 type Quote struct {
 	TableCode   string `json:"table_code,omitempty"`
@@ -228,13 +234,48 @@ func normalizeItems(items []ItemInput) error {
 	seen := map[string]bool{}
 	for index := range items {
 		items[index].VariantID = strings.ToLower(items[index].VariantID)
-		if !uuidPattern.MatchString(items[index].VariantID) || seen[items[index].VariantID] {
+		item := &items[index]
+		if !uuidPattern.MatchString(item.VariantID) || len(item.Choices) > 20 {
 			return ErrInput
 		}
-		seen[items[index].VariantID] = true
+		choices := make([]restaurant.MenuModifierChoice, 0, len(item.Choices))
+		groups := make(map[string]bool, len(item.Choices))
+		for _, choice := range item.Choices {
+			id := strings.ToLower(choice.GroupID)
+			if !uuidPattern.MatchString(id) || groups[id] || len(choice.OptionIDs) < 1 || len(choice.OptionIDs) > 30 {
+				return ErrInput
+			}
+			groups[id] = true
+			options := map[string]bool{}
+			ids := make([]string, 0, len(choice.OptionIDs))
+			for _, raw := range choice.OptionIDs {
+				option := strings.ToLower(raw)
+				if !uuidPattern.MatchString(option) || options[option] {
+					return ErrInput
+				}
+				options[option] = true
+				ids = append(ids, option)
+			}
+			sort.Strings(ids)
+			choices = append(choices, restaurant.MenuModifierChoice{GroupID: id, OptionIDs: ids})
+		}
+		sort.Slice(choices, func(i, j int) bool { return choices[i].GroupID < choices[j].GroupID })
+		item.Choices = choices
+		key := orderLineKey(*item)
+		if seen[key] {
+			return ErrInput
+		}
+		seen[key] = true
 	}
-	sort.Slice(items, func(left, right int) bool { return items[left].VariantID < items[right].VariantID })
+	sort.Slice(items, func(left, right int) bool { return orderLineKey(items[left]) < orderLineKey(items[right]) })
 	return nil
+}
+
+func orderLineKey(item ItemInput) string {
+	if len(item.Choices) == 0 {
+		return item.VariantID
+	}
+	return item.VariantID + ":" + digest(item.Choices)
 }
 func (input *SettingsInput) validate() error {
 	if path := input.CoverImageURL; path != nil && *path != "" && (len(*path) > 300 || !coverImagePattern.MatchString(*path)) {

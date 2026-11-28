@@ -107,6 +107,9 @@ func (service *Service) SettlePrepaidOnlineOrder(ctx context.Context, user, org,
 	if err = writeCheck(ctx, authorization, err); err != nil {
 		return Checkout{}, err
 	}
+	if err = writeCheck(ctx, authorization, addPrepaidModifierTotals(ctx, tx, org, &current)); err != nil {
+		return Checkout{}, err
+	}
 	for _, item := range current.Items {
 		if !item.Saleable {
 			return Checkout{}, ErrConflict

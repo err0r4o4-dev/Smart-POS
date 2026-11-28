@@ -129,7 +129,13 @@ function QueueScreen() {
             >
               {query.data.map((item) => (
                 <tr key={item.order_id}>
-                  <th scope="row">{item.queue_number}</th>
+                  <th scope="row">
+                    <WorkspaceLink
+                      to={`/orders/${encodeURIComponent(item.order_id)}`}
+                    >
+                      {item.queue_number}
+                    </WorkspaceLink>
+                  </th>
                   <td>
                     {item.channel === 'DINE_IN'
                       ? item.table_code

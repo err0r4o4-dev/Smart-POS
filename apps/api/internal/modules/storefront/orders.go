@@ -3,6 +3,7 @@ package storefront
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"smartpos/api/internal/modules/organization"
@@ -43,17 +44,22 @@ func readOrder(ctx context.Context, tx pgx.Tx, org, id string, public bool) (Ord
 	} else if result.Status == "COMPLETED" {
 		result.PaymentStatus = "PAID_AT_STORE"
 	}
-	rows, err := tx.Query(ctx, `SELECT variant_id::text,product_name,variant_name,sku,unit,quantity::text,unit_price::text,line_total::text FROM online_order_items WHERE organization_id=$1 AND order_id=$2 ORDER BY variant_id`, org, id)
+	rows, err := tx.Query(ctx, `SELECT variant_id::text,product_name,variant_name,sku,unit,quantity::text,unit_price::text,line_total::text,modifier_lines FROM online_order_items WHERE organization_id=$1 AND order_id=$2 ORDER BY variant_id`, org, id)
 	if err != nil {
 		return result, err
 	}
 	for rows.Next() {
 		var line Line
-		if err = rows.Scan(&line.VariantID, &line.ProductName, &line.VariantName, &line.SKU, &line.Unit, &line.Quantity, &line.UnitPrice, &line.LineTotal); err != nil {
+		var snapshots []Line
+		if err = rows.Scan(&line.VariantID, &line.ProductName, &line.VariantName, &line.SKU, &line.Unit, &line.Quantity, &line.UnitPrice, &line.LineTotal, &snapshots); err != nil {
 			rows.Close()
 			return result, err
 		}
-		result.Items = append(result.Items, line)
+		if len(snapshots) == 0 {
+			result.Items = append(result.Items, line)
+		} else {
+			result.Items = append(result.Items, snapshots...)
+		}
 	}
 	err = rows.Err()
 	rows.Close()
@@ -121,6 +127,10 @@ func (service *Service) CreateOrder(ctx context.Context, slug, key string, input
 	if quote.ID != input.QuoteID {
 		return Order{}, ErrQuote
 	}
+	snapshots, err := makeOrderItemSnapshots(quote.Items)
+	if err != nil {
+		return Order{}, err
+	}
 	_, err = tx.Exec(ctx, `INSERT INTO online_orders(id,organization_id,branch_id,terminal_id,stock_location_id,customer_name,contact_phone,customer_note,pickup_instructions,store_name,store_phone,estimated_total,access_hash,request_fingerprint,fulfillment,shipping_fee,delivery_address,stock_policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'MENU_ONLY')`, key, org, shop.BranchID, shop.orderTerminalID(), shop.LocationID, input.CustomerName, input.ContactPhone, input.CustomerNote, shop.PickupInstructions, shop.Name, shop.ContactPhone, quote.Total, accessHash(input.AccessToken), fingerprint, input.Fulfillment, quote.ShippingFee, input.DeliveryAddress)
 	if err != nil {
 		return Order{}, dbError(err)
@@ -130,8 +140,12 @@ func (service *Service) CreateOrder(ctx context.Context, slug, key string, input
 			return Order{}, dbError(err)
 		}
 	}
-	for _, line := range quote.Items {
-		_, err = tx.Exec(ctx, `INSERT INTO online_order_items(organization_id,order_id,variant_id,product_name,variant_name,sku,unit,quantity,unit_price,line_total) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, org, key, line.VariantID, line.ProductName, line.VariantName, line.SKU, line.Unit, line.Quantity, line.UnitPrice, line.LineTotal)
+	for _, line := range snapshots {
+		encoded, err := json.Marshal(line.configurations)
+		if err != nil {
+			return Order{}, err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO online_order_items(organization_id,order_id,variant_id,product_name,variant_name,sku,unit,quantity,unit_price,line_total,modifier_total,modifier_lines) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, org, key, line.VariantID, line.ProductName, line.VariantName, line.SKU, line.Unit, line.Quantity, line.UnitPrice, line.LineTotal, line.modifierTotal, encoded)
 		if err != nil {
 			return Order{}, dbError(err)
 		}

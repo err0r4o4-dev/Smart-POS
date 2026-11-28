@@ -33,6 +33,7 @@ import {
   readTableToken,
   storefrontRequest,
   type ShopCatalogPage,
+  type ShopModifierChoice,
   type ShopProduct,
   type ShopSettings,
 } from '../../lib/storefront-api';
@@ -142,13 +143,18 @@ export function ShopCatalog({ slug }: { slug: string }) {
     tableQuery.size ? `?${tableQuery.toString()}` : ''
   }`;
 
-  const addProduct = (product: ShopProduct, quantity: string) => {
-    const succeeded = cart.add(product, quantity);
+  const addProduct = (
+    product: ShopProduct,
+    quantity: string,
+    choices?: ShopModifierChoice[],
+  ) => {
+    const succeeded = cart.add(product, quantity, choices);
     setAddResult((previous) => ({
       productName: product.product_name,
       succeeded,
       sequence: (previous?.sequence ?? 0) + 1,
     }));
+    return succeeded;
   };
   const closeDetails = useCallback(() => {
     setSelected(null);
@@ -413,11 +419,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
               <CatalogProductCard
                 key={`${product.variant_id}:${product.image_url ?? ''}`}
                 product={product}
-                cartQuantity={
-                  cart.items.find(
-                    (item) => item.variant_id === product.variant_id,
-                  )?.quantity ?? '0.000'
-                }
+                cartQuantity={cart.quantityFor(product.variant_id)}
                 isFavorite={favorites.isFavorite(product.variant_id)}
                 onToggleFavorite={() => {
                   favorites.toggle(product.variant_id);
@@ -429,7 +431,9 @@ export function ShopCatalog({ slug }: { slug: string }) {
                       (item) => item.variant_id === product.variant_id,
                     ))
                 }
-                add={(quantity) => addProduct(product, quantity)}
+                add={(quantity) => {
+                  addProduct(product, quantity);
+                }}
                 onShowDetails={(opener) => {
                   detailOpener.current = opener;
                   setSelected(product);
@@ -439,11 +443,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
           </div>
           <MenuItemDialog
             product={selected}
-            cartQuantity={
-              cart.items.find(
-                (item) => item.variant_id === selected?.variant_id,
-              )?.quantity ?? '0.000'
-            }
+            cartQuantity={cart.quantityFor(selected?.variant_id)}
             disabled={
               !store.accepting_orders ||
               (cart.items.length >= 100 &&
@@ -451,9 +451,9 @@ export function ShopCatalog({ slug }: { slug: string }) {
                   (item) => item.variant_id === selected?.variant_id,
                 ))
             }
-            onAdd={(quantity) => {
-              if (selected) addProduct(selected, quantity);
-            }}
+            onAdd={(quantity, choices) =>
+              selected ? addProduct(selected, quantity, choices) : false
+            }
             onClose={closeDetails}
           />
           {cart.items.length > 0 && (
@@ -665,61 +665,78 @@ function CatalogProductCard({
             </p>
           </div>
           <div className="catalog-product-actions">
-            <div className="catalog-quantity">
+            {product.modifier_groups?.length ? (
               <Button
-                aria-label={t('storefront.decreaseQuantityForValue0', {
-                  value0: product.product_name,
-                })}
-                disabled={disabled || !ready || units === null || units <= step}
-                onClick={() => {
-                  if (units !== null) setQuantity(quantityText(units - step));
-                }}
-              >
-                <Minus size={15} aria-hidden="true" />
-              </Button>
-              <label className="catalog-visually-hidden" htmlFor={inputID}>
-                {t('pos.quantity')} {product.product_name}
-              </label>
-              <input
-                id={inputID}
-                type="number"
-                inputMode={whole ? 'numeric' : 'decimal'}
-                min={quantityText(step)}
-                max={quantityText(remaining > 0n ? remaining : 0n)}
-                step={quantityText(step)}
-                value={quantity}
+                className="catalog-add"
                 disabled={disabled || !ready || remaining < step}
-                aria-invalid={!valid && ready && remaining >= step}
-                aria-describedby={
-                  !valid && ready && remaining >= step ? errorID : undefined
-                }
-                onChange={(event) => setQuantity(event.target.value)}
-              />
-              <Button
-                aria-label={t('storefront.increaseQuantityForValue02', {
-                  value0: product.product_name,
-                })}
-                disabled={
-                  disabled ||
-                  !ready ||
-                  units === null ||
-                  units + step > remaining
-                }
-                onClick={() => {
-                  if (units !== null) setQuantity(quantityText(units + step));
-                }}
+                onClick={(event) => onShowDetails(event.currentTarget)}
               >
-                <Plus size={15} aria-hidden="true" />
+                <Plus size={16} aria-hidden="true" />
+                {language === 'th' ? 'เลือกตัวเลือก' : 'Choose options'}
               </Button>
-            </div>
-            <Button
-              className="catalog-add"
-              disabled={disabled || !ready || !valid}
-              onClick={() => add(quantity)}
-            >
-              <ShoppingCart size={16} aria-hidden="true" />
-              {t('storefront.addToCart')}
-            </Button>
+            ) : (
+              <>
+                <div className="catalog-quantity">
+                  <Button
+                    aria-label={t('storefront.decreaseQuantityForValue0', {
+                      value0: product.product_name,
+                    })}
+                    disabled={
+                      disabled || !ready || units === null || units <= step
+                    }
+                    onClick={() => {
+                      if (units !== null)
+                        setQuantity(quantityText(units - step));
+                    }}
+                  >
+                    <Minus size={15} aria-hidden="true" />
+                  </Button>
+                  <label className="catalog-visually-hidden" htmlFor={inputID}>
+                    {t('pos.quantity')} {product.product_name}
+                  </label>
+                  <input
+                    id={inputID}
+                    type="number"
+                    inputMode={whole ? 'numeric' : 'decimal'}
+                    min={quantityText(step)}
+                    max={quantityText(remaining > 0n ? remaining : 0n)}
+                    step={quantityText(step)}
+                    value={quantity}
+                    disabled={disabled || !ready || remaining < step}
+                    aria-invalid={!valid && ready && remaining >= step}
+                    aria-describedby={
+                      !valid && ready && remaining >= step ? errorID : undefined
+                    }
+                    onChange={(event) => setQuantity(event.target.value)}
+                  />
+                  <Button
+                    aria-label={t('storefront.increaseQuantityForValue02', {
+                      value0: product.product_name,
+                    })}
+                    disabled={
+                      disabled ||
+                      !ready ||
+                      units === null ||
+                      units + step > remaining
+                    }
+                    onClick={() => {
+                      if (units !== null)
+                        setQuantity(quantityText(units + step));
+                    }}
+                  >
+                    <Plus size={15} aria-hidden="true" />
+                  </Button>
+                </div>
+                <Button
+                  className="catalog-add"
+                  disabled={disabled || !ready || !valid}
+                  onClick={() => add(quantity)}
+                >
+                  <ShoppingCart size={16} aria-hidden="true" />
+                  {t('storefront.addToCart')}
+                </Button>
+              </>
+            )}
           </div>
         </div>
         {!valid && ready && remaining >= step && (

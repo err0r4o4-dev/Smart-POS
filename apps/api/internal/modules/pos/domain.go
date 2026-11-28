@@ -95,6 +95,7 @@ type CartItem struct {
 	GrossTotal      string  `json:"gross_total"`
 	DiscountTotal   string  `json:"discount_total"`
 	PricingRevision string  `json:"pricing_revision"`
+	ModifierTotal   string  `json:"modifier_total,omitempty"`
 }
 type Cart struct {
 	StockPolicy           string               `json:"stock_policy"`

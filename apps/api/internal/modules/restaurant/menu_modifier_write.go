@@ -20,14 +20,13 @@ type MenuModifierRevision struct {
 	Groups    []MenuModifierGroup
 }
 
-// SaveMenuModifierGroups is an internal command; public activation requires all menu writers to share the revision.
 func (service *Service) SaveMenuModifierGroups(ctx context.Context, user, org, variant, key string, expected int64, changes []MenuModifierGroup) (MenuModifierRevision, error) {
 	key = strings.TrimSpace(key)
 	variant = strings.ToLower(variant)
 	if validateSetupIdempotencyKey(key) != nil || expected < 0 {
 		return MenuModifierRevision{}, ErrInput
 	}
-	auth, err := service.beginOrganizationSetup(ctx, user, org)
+	auth, err := service.beginMenuModifierManagement(ctx, user, org)
 	if err != nil {
 		return MenuModifierRevision{}, err
 	}

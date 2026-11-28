@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -21,6 +22,8 @@ func TestSetupRoutesAreRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, route := range []string{
+		"GET /restaurant/menu/{variantId}/modifiers",
+		"PUT /restaurant/menu/{variantId}/modifiers",
 		"GET /restaurant/availability",
 		"PUT /restaurant/availability",
 		"GET /restaurant/setup",
@@ -35,6 +38,18 @@ func TestSetupRoutesAreRegistered(t *testing.T) {
 		if !seen[route] {
 			t.Fatalf("missing route %s", route)
 		}
+	}
+}
+
+func TestMenuModifierWriteRejectsInvalidRequestBeforeService(t *testing.T) {
+	router := chi.NewRouter()
+	Handler{}.TenantRoutes(router)
+	req := httptest.NewRequest(http.MethodPut, "/restaurant/menu/11111111-1111-4111-8111-111111111111/modifiers", strings.NewReader(`{"revision":0,"groups":[]}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid modifier write status = %d, want 400", res.Code)
 	}
 }
 

@@ -43,6 +43,34 @@ export interface StoreAssistantAnswer {
   intent: 'menu' | 'clarify';
   items: Pick<ShopProduct, 'product_name' | 'variant_name' | 'unit_price'>[];
 }
+export interface ShopModifierOption {
+  id: string;
+  label: string;
+  extra_price: string;
+}
+export interface ShopModifierGroup {
+  id: string;
+  label: string;
+  min_choices: number;
+  max_choices: number;
+  options: ShopModifierOption[];
+}
+export interface ShopModifierChoice {
+  group_id: string;
+  option_ids: string[];
+}
+export interface ShopSelectedOption {
+  group_id: string;
+  group_label: string;
+  option_id: string;
+  option_label: string;
+  extra_price: string;
+}
+export interface ShopItemInput {
+  variant_id: string;
+  quantity: string;
+  choices?: ShopModifierChoice[];
+}
 export interface ShopProduct {
   variant_id: string;
   product_name: string;
@@ -59,6 +87,7 @@ export interface ShopProduct {
   category_id?: string;
   category_name?: string;
   image_url?: string;
+  modifier_groups?: ShopModifierGroup[];
 }
 export interface ShopCategory {
   id: string;
@@ -83,6 +112,8 @@ export interface ShopLine {
   quantity: string;
   unit_price: string;
   line_total: string;
+  line_key?: string;
+  selected_options?: ShopSelectedOption[];
 }
 export interface ShopQuote {
   table_code?: string;
@@ -131,7 +162,7 @@ export interface ShopOrderInput {
   fulfillment?: 'PICKUP' | 'DELIVERY';
   delivery_address?: string;
   table_token?: string;
-  items: { variant_id: string; quantity: string }[];
+  items: ShopItemInput[];
   quote_id: string;
   customer_name: string;
   contact_phone: string;

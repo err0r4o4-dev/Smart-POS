@@ -725,6 +725,15 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		}
 		paymentReconciliationAcceptance(t, ctx, guestSession.Context, multi, owner.ID, state.Organization.ID, seedShop(state, "reconciliation-fixture"), first.Organization.ID, guest.ID)
 	})
+	t.Run("configured dish pricing and prepaid settlement", func(t *testing.T) {
+		input := createInput("MODIFIER_FIXTURE")
+		input.BusinessType = "RESTAURANT"
+		state, problem := multi.Create(ctx, owner.ID, "d671822a-ef57-44b5-a961-d71145256f70", input)
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		verifyStorefrontModifiers(t, ctx, guestSession.Context, multi, owner.ID, guest.ID, state.Organization.ID, second.Organization.ID, seedShop(state, "modifier-fixture"))
+	})
 	t.Run("complete delivery flow", func(t *testing.T) {
 		state, problem := multi.Create(ctx, owner.ID, "5a111111-1111-4111-8111-111111111111", createInput("DELIVERY"))
 		if problem != nil {

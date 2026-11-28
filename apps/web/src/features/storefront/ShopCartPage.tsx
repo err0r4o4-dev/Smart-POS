@@ -38,7 +38,12 @@ import {
   readTableToken,
 } from '../../lib/storefront-api';
 import { ShopError } from './StorefrontPage';
-import { useShopCart, type CartEntry } from './shop-cart';
+import {
+  cartLineInput,
+  cartLineKey,
+  useShopCart,
+  type ConfiguredCartEntry,
+} from './shop-cart';
 import { ShopOrderSteps } from './ShopOrderSteps';
 
 // Page-specific presentation only.
@@ -335,10 +340,7 @@ function CartContents({ slug }: { slug: string }) {
             : diningType === 'delivery'
               ? { fulfillment: 'DELIVERY' }
               : {}),
-          items: cart.items.map(({ variant_id, quantity }) => ({
-            variant_id,
-            quantity,
-          })),
+          items: cart.items.map(cartLineInput),
         },
       }),
     onSuccess: (result) => {
@@ -592,10 +594,7 @@ function CartContents({ slug }: { slug: string }) {
 
     send({
       ...customer,
-      items: cart.items.map(({ variant_id, quantity }) => ({
-        variant_id,
-        quantity,
-      })),
+      items: cart.items.map(cartLineInput),
       quote_id: reviewedQuote.quote_id,
       ...(tableToken
         ? { fulfillment: 'PICKUP', table_token: tableToken }
@@ -696,7 +695,7 @@ function CartContents({ slug }: { slug: string }) {
 
             {reviewedQuote.items.map((item) => (
               <div
-                key={item.variant_id}
+                key={item.line_key ?? item.variant_id}
                 style={{
                   borderBottom: `1px solid ${palette.border}`,
                   padding: '12px 0',
@@ -725,6 +724,13 @@ function CartContents({ slug }: { slug: string }) {
                       {item.variant_name} · {displayQuantity(item.quantity)}{' '}
                       {item.unit}
                     </div>
+                    {item.selected_options?.length ? (
+                      <div className="menu-option-summary">
+                        {item.selected_options
+                          .map((option) => option.option_label)
+                          .join(', ')}
+                      </div>
+                    ) : null}
                   </div>
 
                   <strong
@@ -1038,13 +1044,13 @@ function CartContents({ slug }: { slug: string }) {
               )}
               {cart.items.map((item) => (
                 <CartLineItem
-                  key={item.variant_id}
+                  key={cartLineKey(item)}
                   item={item}
                   busy={busy}
                   onUpdateQuantity={(quantity) => {
                     cart.update(
                       cart.items.map((entry) =>
-                        entry.variant_id === item.variant_id
+                        cartLineKey(entry) === cartLineKey(item)
                           ? { ...entry, quantity }
                           : entry,
                       ),
@@ -1055,7 +1061,7 @@ function CartContents({ slug }: { slug: string }) {
                   onRemove={() => {
                     cart.update(
                       cart.items.filter(
-                        (entry) => entry.variant_id !== item.variant_id,
+                        (entry) => cartLineKey(entry) !== cartLineKey(item),
                       ),
                     );
 
@@ -1415,7 +1421,7 @@ function CartLineItem({
   onUpdateQuantity,
   onRemove,
 }: {
-  item: CartEntry;
+  item: ConfiguredCartEntry;
   busy: boolean;
   onUpdateQuantity: (quantity: string) => void;
   onRemove: () => void;
@@ -1536,6 +1542,11 @@ function CartLineItem({
                   {item.variant_name}
                 </p>
               )}
+            {item.optionLabels?.length ? (
+              <p className="menu-option-summary">
+                {item.optionLabels.join(', ')}
+              </p>
+            ) : null}
 
             <div
               style={{

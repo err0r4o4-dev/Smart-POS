@@ -60,7 +60,7 @@ export function StoreHero({
       className="customer-store-hero"
       aria-labelledby="customer-store-name"
     >
-      <div className="customer-store-cover">
+      <div className="customer-store-cover" data-store-slug={slug}>
         <ShopCoverImage cover={store.cover_image_url ?? entry?.cover_image_url} fallback={cover} />
       </div>
       <div className="customer-store-identity">

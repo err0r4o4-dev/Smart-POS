@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Minus, PackageOpen, Plus, ShoppingCart, X } from 'lucide-react';
 import { useLanguage } from '../../app/language';
-import { moneyText } from '../../lib/pos-api';
-import type { ShopProduct } from '../../lib/storefront-api';
+import { exactDecimal, moneyText } from '../../lib/pos-api';
+import {
+  centsText,
+  estimatedLine,
+  type ShopModifierChoice,
+  type ShopProduct,
+} from '../../lib/storefront-api';
 import { quantityText, useProductQuantity } from './use-product-quantity';
+import './menu-options.css';
 
 type Props = {
   product: ShopProduct | null;
   cartQuantity: string;
   disabled: boolean;
-  onAdd: (quantity: string) => void;
+  onAdd: (quantity: string, choices?: ShopModifierChoice[]) => void | boolean;
   onClose: () => void;
 };
 
@@ -32,9 +38,32 @@ function OpenMenuItemDialog({
   onAdd,
   onClose,
 }: Props & { product: ShopProduct }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [imageFailed, setImageFailed] = useState(false);
+  const [selection, setSelection] = useState<Record<string, string[]>>({});
+  const groups = product.modifier_groups ?? [];
+  const choices = groups.flatMap((group) => {
+    const ids = selection[group.id] ?? [];
+    return ids.length ? [{ group_id: group.id, option_ids: ids }] : [];
+  });
+  const extras = groups.reduce(
+    (total, group) =>
+      total +
+      group.options.reduce(
+        (sum, option) =>
+          sum +
+          (selection[group.id]?.includes(option.id)
+            ? (exactDecimal(option.extra_price) ?? 0n)
+            : 0n),
+        0n,
+      ),
+    0n,
+  );
+  const choicesValid = groups.every((group) => {
+    const count = selection[group.id]?.length ?? 0;
+    return count >= group.min_choices && count <= group.max_choices;
+  });
   const {
     quantity,
     setQuantity,
@@ -50,6 +79,12 @@ function OpenMenuItemDialog({
   const inputId = `${titleId}-quantity`;
   const errorId = `${titleId}-error`;
   const blocked = disabled || !ready || product.is_sold_out === true;
+  const shownPrice = groups.length
+    ? estimatedLine(
+        centsText((exactDecimal(product.unit_price) ?? 0n) + extras),
+        quantity,
+      )
+    : null;
 
   useEffect(() => {
     const element = dialog.current;
@@ -107,8 +142,11 @@ function OpenMenuItemDialog({
           )}
           <h2 id={titleId}>{product.product_name}</h2>
           <p className="customer-menu-variant">{product.variant_name}</p>
-          <strong className="customer-menu-price">
-            ฿{moneyText(product.unit_price)}
+          <strong className="customer-menu-price" aria-live="polite">
+            ฿
+            {shownPrice === null
+              ? moneyText(product.unit_price)
+              : centsText(shownPrice)}
           </strong>
           {product.is_sold_out ? (
             <p className="customer-menu-state">{t('storefront.soldOut')}</p>
@@ -119,6 +157,67 @@ function OpenMenuItemDialog({
               </p>
             )
           )}
+          {groups.map((group) => {
+            const selected = selection[group.id] ?? [];
+            const hintId = `${titleId}-group-${group.id}`;
+            return (
+              <fieldset
+                key={group.id}
+                className="menu-option-group"
+                aria-describedby={hintId}
+              >
+                <legend>{group.label}</legend>
+                <p id={hintId}>
+                  {language === 'th'
+                    ? group.min_choices
+                      ? `เลือก ${group.min_choices}–${group.max_choices} รายการ`
+                      : `ไม่บังคับ · เลือกได้สูงสุด ${group.max_choices} รายการ`
+                    : group.min_choices
+                      ? `Choose ${group.min_choices}–${group.max_choices}`
+                      : `Optional · choose up to ${group.max_choices}`}
+                </p>
+                {group.options.map((option) => {
+                  const checked = selected.includes(option.id);
+                  return (
+                    <label key={option.id} className="menu-option-row">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={
+                          blocked ||
+                          (!checked &&
+                            (group.max_choices === 0 ||
+                              (group.max_choices > 1 &&
+                                selected.length >= group.max_choices)))
+                        }
+                        onChange={() =>
+                          setSelection((current) => ({
+                            ...current,
+                            [group.id]: checked
+                              ? selected.filter((id) => id !== option.id)
+                              : group.max_choices === 1
+                                ? [option.id]
+                                : [...selected, option.id],
+                          }))
+                        }
+                      />
+                      <span>{option.label}</span>
+                      {option.extra_price !== '0.00' && (
+                        <span>+฿{moneyText(option.extra_price)}</span>
+                      )}
+                    </label>
+                  );
+                })}
+                {group.options.length < group.min_choices && (
+                  <p role="status">
+                    {language === 'th'
+                      ? 'ตัวเลือกที่จำเป็นหมดชั่วคราว'
+                      : 'A required option is unavailable'}
+                  </p>
+                )}
+              </fieldset>
+            );
+          })}
           <div className="customer-menu-actions">
             <div className="catalog-quantity">
               <button
@@ -169,10 +268,12 @@ function OpenMenuItemDialog({
             <button
               type="button"
               className="button customer-menu-add"
-              disabled={blocked || !valid}
+              disabled={blocked || !valid || !choicesValid}
               onClick={() => {
-                onAdd(quantity);
-                close();
+                const added = choices.length
+                  ? onAdd(quantity, choices)
+                  : onAdd(quantity);
+                if (added !== false) close();
               }}
             >
               <ShoppingCart size={18} aria-hidden="true" />

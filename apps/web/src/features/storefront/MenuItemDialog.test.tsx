@@ -74,6 +74,34 @@ it('adds the chosen whole quantity and closes', () => {
   expect(onClose).toHaveBeenCalled();
 });
 
+it('requires the configured choice and includes its extra price in the total', () => {
+  const group = '22222222-2222-4222-8222-222222222222';
+  const egg = '33333333-3333-4333-8333-333333333333';
+  const { onAdd } = open({
+    product: {
+      ...product,
+      modifier_groups: [
+        {
+          id: group,
+          label: 'เครื่องเคียง',
+          min_choices: 1,
+          max_choices: 1,
+          options: [{ id: egg, label: 'ไข่ดาว', extra_price: '10.00' }],
+        },
+      ],
+    },
+  });
+  const dialog = within(screen.getByRole('dialog'));
+  const add = dialog.getByRole('button', { name: 'เพิ่มลงตะกร้า' });
+  expect(add).toBeDisabled();
+  fireEvent.click(dialog.getByRole('checkbox', { name: /ไข่ดาว/ }));
+  expect(dialog.getByText('฿75.00')).toBeVisible();
+  fireEvent.click(add);
+  expect(onAdd).toHaveBeenCalledWith('1', [
+    { group_id: group, option_ids: [egg] },
+  ]);
+});
+
 it('closes from the close button without adding', () => {
   const { onAdd, onClose } = open();
   fireEvent.click(screen.getByRole('button', { name: 'ปิดรายละเอียดเมนู' }));

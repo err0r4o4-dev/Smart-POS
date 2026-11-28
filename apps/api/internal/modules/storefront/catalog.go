@@ -9,6 +9,7 @@ import (
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/modules/pos"
 	"smartpos/api/internal/modules/pricing"
+	"smartpos/api/internal/modules/restaurant"
 	"strings"
 )
 
@@ -248,15 +249,49 @@ func quote(ctx context.Context, tx pgx.Tx, org string, shop Settings, items []It
 		return result, err
 	}
 	var total int64
+	quantities := make(map[string]int64, len(items))
+	priceCache := make(map[string]Product, len(items))
 	for _, input := range items {
-		value, err := product(ctx, tx, org, shop, input.VariantID)
-		if err != nil {
-			return result, err
+		value, exists := priceCache[input.VariantID]
+		if !exists {
+			var err error
+			value, err = product(ctx, tx, org, shop, input.VariantID)
+			if err != nil {
+				return result, err
+			}
+			priceCache[input.VariantID] = value
 		}
 		if !value.Published || !value.Saleable {
 			return result, ErrStock
 		}
-		amount, err := pos.EstimateOnlineLine(value.UnitPrice, input.Quantity, value.UnitType)
+		quantity, err := pricing.Decimal(input.Quantity, 3)
+		if err != nil || quantity <= 0 || quantity > pricing.Maximum-quantities[input.VariantID] {
+			return result, ErrInput
+		}
+		quantities[input.VariantID] += quantity
+		price := value.UnitPrice
+		line := Line{VariantID: input.VariantID, ProductName: value.ProductName, VariantName: value.VariantName, SKU: value.SKU, Unit: value.Unit, Quantity: input.Quantity, baseUnitPrice: price}
+		if value.UnitType == "COUNT" || value.UnitType == "PACKAGING" {
+			extras, err := restaurant.PriceMenuModifierSelection(ctx, tx, org, input.VariantID, input.Choices)
+			switch {
+			case errors.Is(err, restaurant.ErrNotFound) && len(input.Choices) == 0:
+			case errors.Is(err, restaurant.ErrConflict), errors.Is(err, restaurant.ErrInput), errors.Is(err, restaurant.ErrNotFound):
+				return result, ErrQuote
+			case err != nil:
+				return result, err
+			}
+			if len(extras.Options) > 0 {
+				base, err := pricing.Decimal(price, 2)
+				if err != nil || extras.ExtraMinor > pricing.Maximum-base {
+					return result, ErrInput
+				}
+				price = money(base + extras.ExtraMinor)
+				line.LineKey, line.SelectedOptions = orderLineKey(input), extras.Options
+			}
+		} else if len(input.Choices) != 0 {
+			return result, ErrInput
+		}
+		amount, err := pos.EstimateOnlineLine(price, input.Quantity, value.UnitType)
 		if err != nil {
 			return result, ErrInput
 		}
@@ -264,7 +299,8 @@ func quote(ctx context.Context, tx pgx.Tx, org string, shop Settings, items []It
 			return result, ErrInput
 		}
 		total += amount
-		result.Items = append(result.Items, Line{VariantID: input.VariantID, ProductName: value.ProductName, VariantName: value.VariantName, SKU: value.SKU, Unit: value.Unit, Quantity: input.Quantity, UnitPrice: value.UnitPrice, LineTotal: money(amount)})
+		line.UnitPrice, line.LineTotal = price, money(amount)
+		result.Items = append(result.Items, line)
 	}
 	if total <= 0 {
 		return result, ErrInput
@@ -289,7 +325,7 @@ func (service *Service) Quote(ctx context.Context, slug string, input QuoteInput
 	if input.validateTableContext() != nil {
 		return Quote{}, ErrInput
 	}
-	tx, org, err := service.public(ctx, slug, false)
+	tx, org, err := service.public(ctx, slug, true)
 	if err != nil {
 		return Quote{}, err
 	}

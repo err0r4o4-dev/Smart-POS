@@ -78,7 +78,13 @@ func applyMenuModifierEdits(current, changes []MenuModifierGroup) ([]MenuModifie
 				options[optionIndexes[i][option.ID]] = option
 			}
 		}
-		if change.MinChoices > len(options) {
+		saleableCount := 0
+		for _, option := range options {
+			if option.Saleable {
+				saleableCount++
+			}
+		}
+		if change.MinChoices > saleableCount {
 			return nil, ErrInput
 		}
 		change.Options = options

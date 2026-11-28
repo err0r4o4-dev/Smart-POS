@@ -162,12 +162,19 @@ export function OrderDetails({
 
       <ul className="shop-order-lines">
         {order.items.map((line) => (
-          <li key={line.variant_id}>
+          <li key={line.line_key ?? line.variant_id}>
             <div>
               <strong>{line.product_name}</strong>
               <p>
                 {line.variant_name} · {line.quantity} {line.unit}
               </p>
+              {line.selected_options?.length ? (
+                <p className="menu-option-summary">
+                  {line.selected_options
+                    .map((option) => option.option_label)
+                    .join(', ')}
+                </p>
+              ) : null}
             </div>
             <span>฿{moneyText(line.line_total)}</span>
           </li>

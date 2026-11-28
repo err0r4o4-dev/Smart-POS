@@ -1,6 +1,13 @@
 # SmartPOS Design Guide
 
-SmartPOS helps customers order food and helps restaurant teams set up their store, serve orders, and run the kitchen. Use the same visual language across these workflows. Give customers room to browse and give staff enough density to scan and act quickly.
+The [public homepage (`/`)](apps/web/src/features/landing/LandingPage.tsx) is the primary visual reference for SmartPOS. Start there when designing or revising a screen. Carry its visual language into customer, account, and staff screens, then adjust the layout and density to suit the task.
+
+## What to take from the homepage
+
+- **Visual hierarchy:** Start with light surfaces, warm cream where emphasis helps, and SmartPOS yellow for the main action. Keep headings clear and secondary text quieter. The homepage hero shows how food imagery can support the message while keeping search prominent.
+- **Alignment and controls:** Follow the spacing and alignment of the homepage header, content container, section headings, and search controls. See [landing styles](apps/web/src/features/landing/landing.css) for the reference composition and mobile behavior.
+- **Customer browsing:** Use the homepage category links and [shop cards](apps/web/src/features/landing/LandingShopCard.tsx) as reference patterns for discovery. Reuse the [public header](apps/web/src/features/landing/LandingHeader.tsx) and shop cards where they fit; the directory already shares those patterns.
+- **Adapt the composition:** Use the homepage hero and food imagery where browsing benefits from them. In forms, checkout, and staff workflows, carry over the same color, type, controls, and section hierarchy while giving fields, totals, tables, and task actions the space they need.
 
 ## Foundations
 
@@ -10,7 +17,7 @@ SmartPOS helps customers order food and helps restaurant teams set up their stor
 - **Surfaces and motion:** Use solid surfaces for prices, totals, tables, and validation. Use borders or shadows to show grouping and depth. Keep blur optional, with a solid fallback, and use short transitions that clarify state changes. Respect reduced motion.
 - **Icons:** Use Lucide. Give icon-only actions an accessible name and pair important status icons with text.
 
-The CSS owns token values; this guide describes how to use them. Reuse an existing token before adding one for a recurring need.
+The homepage sets the visual direction; `tokens.css` owns shared values. Keep homepage-specific styles scoped to the homepage or shared components that use them. Reuse an existing token before adding one for a recurring need.
 
 ## Layout by workspace
 
@@ -31,6 +38,7 @@ Keep the same task, routes, and access rules across sizes. Match layout to the s
 
 ## Review checklist
 
+- Compare the screen with the homepage at the same width. Check that color, headings, spacing, buttons, and cards feel related, and that the hierarchy still fits the task.
 - Inspect the affected flow at `390px` mobile and `1440px` desktop widths. Add a narrower phone, tablet, or widths around a changed breakpoint when the layout calls for them.
 - Check long Thai and mixed-language labels, large values, enlarged text or zoom, and realistic content extremes. Verify wrapping, clipping, horizontal overflow, and access to primary actions.
 - Check keyboard order and focus, touch targets, dialog and sheet behavior, contrast, and the applicable loading, empty, validation, error, and recovery states.

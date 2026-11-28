@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  ArrowRight,
   BadgeCheck,
   Beef,
   CakeSlice,
@@ -262,13 +261,6 @@ export function ShopDirectoryGrid({
           >
             {t('storefront.publishedStores')}
           </h2>
-          {!status && (
-            <p className="sr-only" role="status">
-              {t('storefront.customer.areaListed', {
-                count: visible.length.toLocaleString(language),
-              })}
-            </p>
-          )}
           <div className="shop-discover-toolbar">
             <form
               className="landing-search"
@@ -289,13 +281,19 @@ export function ShopDirectoryGrid({
               />
               <button className="button" type="submit">
                 {t('landing.search')}
-                <ArrowRight size={17} aria-hidden="true" />
               </button>
             </form>
             <ShopCategorySheet {...categoryNavigation}>
               {filters}
             </ShopCategorySheet>
             <div className="shop-discover-view-controls">
+              {!status && (
+                <p className="shop-discover-count" role="status">
+                  {t('storefront.customer.areaListed', {
+                    count: visible.length.toLocaleString(language),
+                  })}
+                </p>
+              )}
               <label className="customer-sort">
                 <span>{t('storefront.customer.sortLabel')}</span>
                 <select

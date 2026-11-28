@@ -197,7 +197,7 @@ it('keeps the customer area independent of auth and organization providers', asy
   expect(
     screen.getByRole('heading', {
       level: 1,
-      name: /ค้นหาร้านอาหาร\s*ในชุมชนของคุณ/,
+      name: 'วันนี้กินอะไรดี?',
     }),
   ).toBeVisible();
   expect(screen.queryByText('สำหรับลูกค้า')).not.toBeInTheDocument();

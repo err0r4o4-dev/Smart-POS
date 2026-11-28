@@ -276,7 +276,7 @@ test('directory loading and recoverable errors fit the mobile container', async 
 });
 
 for (const width of [
-  320, 390, 540, 541, 767, 768, 1023, 1024, 1279, 1280, 1672,
+  320, 360, 390, 639, 640, 767, 768, 1023, 1024, 1279, 1280, 1672,
 ]) {
   test(
     'directory remains usable at ' + width + 'px',
@@ -285,6 +285,9 @@ for (const width of [
       await page.goto('/shop');
       await expect(
         page.getByRole('heading', { name: 'yam', exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'วันนี้กินอะไรดี?' }),
       ).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const sizes = await page.evaluate(() => {
@@ -353,7 +356,8 @@ for (const width of [
         name: 'หมวดอาหาร',
         exact: true,
       });
-      if (width < 1024) await page.locator('.shop-category-trigger').click();
+      const categoryTrigger = page.locator('.shop-category-trigger');
+      if (width < 1024) await categoryTrigger.click();
       await categories
         .getByRole('button', { name: 'เครื่องดื่ม', exact: true })
         .click();
@@ -363,14 +367,23 @@ for (const width of [
       await expect(
         page.getByRole('heading', { name: shops[1].name }),
       ).toBeVisible();
-      if (width < 1024) await page.locator('.shop-category-trigger').click();
+      if (width < 1024) {
+        await expect(categoryTrigger).toHaveAccessibleName(
+          'หมวดอาหาร: เครื่องดื่ม',
+        );
+        await expect(categoryTrigger).toBeFocused();
+        await categoryTrigger.press('Enter');
+        await page.keyboard.press('Escape');
+        await expect(categoryTrigger).toBeFocused();
+        await categoryTrigger.click();
+      }
       await categories
         .getByRole('button', { name: 'ทั้งหมด', exact: true })
         .click();
       await expect(
         page.getByRole('heading', { name: 'yam', exact: true }),
       ).toBeVisible();
-      for (const selector of ['.landing-shop-body', '.landing-hero-copy'])
+      for (const selector of ['.landing-shop-body', '.shop-discovery-copy'])
         for (const element of await page.locator(selector).all())
           expect(
             await element.evaluate(
@@ -388,13 +401,13 @@ for (const width of [
       await page.reload();
       await expect(
         page.getByRole('heading', {
-          name: 'Find restaurants in your community',
+          name: 'What sounds good today?',
         }),
       ).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
-      if ([320, 768, 1672].includes(width)) {
+      if ([360, 390, 768, 1280].includes(width)) {
         await page.screenshot({
           path: testInfo.outputPath(`search-first-${width}.png`),
           fullPage: true,
@@ -458,9 +471,10 @@ for (const width of [320, 768, 1440]) {
   });
 }
 
-test('search, filters, types and language work with keyboard', async ({
+test('search, filters, categories and language work with keyboard', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/shop');
   await expect(
     page.getByRole('heading', { name: 'yam', exact: true }),
@@ -485,17 +499,16 @@ test('search, filters, types and language work with keyboard', async ({
   await expect(page.getByRole('heading', { name: shops[1].name })).toHaveCount(
     0,
   );
-  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('heading', { name: shops[1].name }),
   ).toBeVisible();
-  const cafe = page
-    .getByRole('group', { name: 'ประเภทร้าน', exact: true })
-    .getByRole('button', { name: 'คาเฟ่', exact: true });
-  await cafe.focus();
+  const drinks = page
+    .getByRole('group', { name: 'หมวดอาหาร', exact: true })
+    .getByRole('button', { name: 'เครื่องดื่ม', exact: true });
+  await drinks.focus();
   await page.keyboard.press('Space');
-  await expect(cafe).toHaveAttribute('aria-pressed', 'true');
+  await expect(drinks).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('heading', { name: 'yam', exact: true }),
   ).toHaveCount(0);
@@ -505,7 +518,7 @@ test('search, filters, types and language work with keyboard', async ({
     page.getByRole('searchbox', { name: 'Search stores' }),
   ).toBeVisible();
   await expect(
-    page.getByText('Find a restaurant and start your order.'),
+    page.getByRole('heading', { level: 1, name: 'What sounds good today?' }),
   ).toBeVisible();
 });
 

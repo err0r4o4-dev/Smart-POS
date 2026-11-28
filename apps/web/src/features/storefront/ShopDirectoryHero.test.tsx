@@ -7,7 +7,7 @@ it('shows a standalone directory introduction without a search field', () => {
   renderInEnglish(<ShopDirectoryHero />);
 
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-    'Find restaurants in your community',
+    'What sounds good today?',
   );
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
 });

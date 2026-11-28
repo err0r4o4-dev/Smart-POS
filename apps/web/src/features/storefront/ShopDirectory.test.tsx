@@ -95,7 +95,7 @@ it('searches real shops from the discovery toolbar', async () => {
   expect(
     screen.getByRole('heading', {
       level: 1,
-      name: 'ค้นหาร้านอาหารในชุมชนของคุณ',
+      name: 'วันนี้กินอะไรดี?',
     }),
   ).toBeVisible();
   expect(await screen.findByRole('heading', { name: 'yam' })).toBeVisible();
@@ -206,7 +206,7 @@ it('switches directory controls and reference copy to English', async () => {
   expect(
     screen.getByRole('heading', {
       level: 1,
-      name: 'Find restaurants in your community',
+      name: 'What sounds good today?',
     }),
   ).toBeVisible();
   expect(
@@ -215,7 +215,7 @@ it('switches directory controls and reference copy to English', async () => {
   expect(screen.getByRole('group', { name: 'Food categories' })).toBeVisible();
   expect(
     screen.getByText(
-      'Search by name or food category, then check the menu and pickup or delivery options.',
+      'Find a restaurant by name or cuisine, then check its menu and pickup or delivery options.',
     ),
   ).toBeVisible();
 });

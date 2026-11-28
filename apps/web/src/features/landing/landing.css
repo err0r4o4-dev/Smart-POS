@@ -1,7 +1,6 @@
 .landing-page {
   --landing-section-gap: 13px;
   --landing-grid-gap: clamp(13px, 1.15vw, 20px);
-  --landing-hero-title-size: clamp(1.875rem, 2.64vw, 2.5625rem);
   background: var(--surface);
   overflow-wrap: anywhere;
 }
@@ -160,7 +159,7 @@
 }
 .landing-hero h1 {
   margin-top: 7px;
-  font-size: var(--landing-hero-title-size);
+  font-size: clamp(1.875rem, 2.64vw, 2.5625rem);
   font-weight: 800;
   line-height: 1.25;
   letter-spacing: -0.02em;

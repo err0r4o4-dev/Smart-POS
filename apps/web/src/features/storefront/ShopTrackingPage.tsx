@@ -420,9 +420,16 @@ function TrackingContents({
                     </h3>
                     <ul>
                       {order.data.items.map((line) => (
-                        <li key={line.variant_id}>
+                        <li key={line.line_key ?? line.variant_id}>
                           <span>
                             {line.product_name} × {Number(line.quantity)}
+                            {line.selected_options?.length ? (
+                              <small className="menu-option-summary">
+                                {line.selected_options
+                                  .map((option) => option.option_label)
+                                  .join(', ')}
+                              </small>
+                            ) : null}
                           </span>
                           <span>฿{moneyText(line.line_total)}</span>
                         </li>

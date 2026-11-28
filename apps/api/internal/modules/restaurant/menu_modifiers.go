@@ -10,14 +10,50 @@ import (
 )
 
 type MenuModifierChoice struct {
-	GroupID   string
-	OptionIDs []string
+	GroupID   string   `json:"group_id"`
+	OptionIDs []string `json:"option_ids"`
 }
 
 type PricedMenuModifier struct {
-	GroupID, GroupLabel   string
-	OptionID, OptionLabel string
-	ExtraPrice            string
+	GroupID     string `json:"group_id"`
+	GroupLabel  string `json:"group_label"`
+	OptionID    string `json:"option_id"`
+	OptionLabel string `json:"option_label"`
+	ExtraPrice  string `json:"extra_price"`
+}
+
+type SaleableModifierOption struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	ExtraPrice string `json:"extra_price"`
+}
+
+type SaleableModifierGroup struct {
+	ID         string                   `json:"id"`
+	Label      string                   `json:"label"`
+	MinChoices int                      `json:"min_choices"`
+	MaxChoices int                      `json:"max_choices"`
+	Options    []SaleableModifierOption `json:"options"`
+}
+
+func ReadSaleableModifierGroups(ctx context.Context, tx pgx.Tx, org, variant string) ([]SaleableModifierGroup, error) {
+	groups, err := readMenuModifierGroups(ctx, tx, org, variant)
+	if err != nil {
+		return nil, err
+	}
+	var result []SaleableModifierGroup
+	for _, group := range groups {
+		options := make([]SaleableModifierOption, 0, len(group.options))
+		for _, option := range group.options {
+			if option.saleable {
+				options = append(options, SaleableModifierOption{option.id, option.label, option.extraPrice})
+			}
+		}
+		if group.minChoices > 0 || (group.maxChoices > 0 && len(options) > 0) {
+			result = append(result, SaleableModifierGroup{group.id, group.label, group.minChoices, group.maxChoices, options})
+		}
+	}
+	return result, nil
 }
 
 type MenuModifierPricing struct {

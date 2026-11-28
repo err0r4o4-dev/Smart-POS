@@ -1,3 +1,15 @@
+## Restaurant menu options
+
+- [/] Let owners configure option groups and prices per restaurant menu item.
+- [/] Carry customer selections through cart, quote, order snapshots, and staff views.
+- [?] Verify payment and tenant isolation on an isolated database, exercise desktop/mobile, and obtain independent review. The schema 56 fixture passed the modifier, Owner MFA, and prepaid settlement cases. The full database suite timed out; three refund/logout cases reproduced on HEAD before this change. Customer and Owner screens were exercised in Edge with emulated mobile viewports. The independent review identified a partial return and exchange pricing issue: the sale row combines different configurations, so the existing refund calculation uses a proportional share of the total. Resolve the pricing policy and re-review before release.
+- [/] Follow-up: split sale items by configuration at the original paid price. The sale details page now exposes the return form with separate read and create checks. A fresh isolated schema 56 run verified exact partial return amounts through refund record creation, rejection of excess quantities and foreign-organization reads, and exact exchange credit quotes. The exchange UI, rendered verification of the new return form, and independent review of the full posting and access boundaries are still pending.
+
+## Public storefront category navigation
+
+- [/] Move discovery and menu categories to a desktop sidebar and a mobile bottom sheet. Keep the existing search, filters, and cart flow.
+- [ ] Verify category selection, keyboard focus, and the two storefront layouts with synthetic data.
+
 ## Store menu after sign-in
 
 - [/] Show the owner action after sign-in and let new merchants start setup before MFA; keep MFA for protected reads and writes.

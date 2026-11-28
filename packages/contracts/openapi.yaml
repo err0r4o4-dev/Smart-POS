@@ -18874,6 +18874,54 @@ paths:
         '404': { $ref: '#/components/responses/AuthError' }
         '409': { $ref: '#/components/responses/AuthError' }
         '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/menu/{variantId}/modifiers:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+      - name: variantId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getRestaurantMenuModifiers
+      description: Read the options, including disabled options, and current menu revision for a restaurant item as an active Owner with live MFA.
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/MenuModifierSettings' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
+    put:
+      operationId: saveRestaurantMenuModifiers
+      description: Update the listed groups and options under the supplied menu revision. Omitted IDs create new entries. Disabled options are retained for editing. Requires an active Owner and live MFA.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, groups]
+              properties:
+                revision: { type: integer, format: int64, minimum: 0 }
+                groups:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: '#/components/schemas/ManagedMenuModifierGroup' }
+      responses:
+        '200': { $ref: '#/components/responses/MenuModifierSettings' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
   /api/v1/organizations/{id}/restaurant/availability:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -19348,6 +19396,12 @@ components:
       name: smartpos_session
       description: Development cookie name; production uses __Host-smartpos_session.
   responses:
+    MenuModifierSettings:
+      description: Current restaurant menu option settings.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MenuModifierResponse'
     PaymentSandboxFailure:
       description: Invalid input (400), missing/invalid/expired/revoked session (401), missing current session MFA or permission/Origin/CSRF denied (403), inaccessible test resource (404), payment/refund conflict (409), non-JSON body (415), or unconfigured/unavailable/invalid provider response or request cancellation (503). Postflight authorization denial takes precedence over provider results/errors and returns no data; an external test effect may already exist. Provider payloads and credentials are never echoed.
       content:
@@ -20435,6 +20489,9 @@ components:
         image_url:
           type: string
           description: Optional public image from variant attributes.storefront_image_url; sanitized root-relative path or credential-free HTTPS URL. Missing or invalid images are omitted; no upload subsystem is implied.
+        modifier_groups:
+          type: array
+          items: { $ref: '#/components/schemas/PublicMenuModifierGroup' }
     StorefrontCatalogCategory:
       type: object
       additionalProperties: false
@@ -20520,6 +20577,62 @@ components:
         is_sold_out:
           type: boolean
           description: Staff-controlled temporary sold-out state for the published menu item.
+    PublicMenuModifierGroup:
+      type: object
+      additionalProperties: false
+      required: [id, label, min_choices, max_choices, options]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        min_choices: { type: integer, minimum: 0 }
+        max_choices: { type: integer, minimum: 0 }
+        options:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, label, extra_price]
+            properties:
+              id: { type: string, format: uuid }
+              label: { type: string }
+              extra_price: { $ref: '#/components/schemas/POSMoney' }
+    ManagedMenuModifierGroup:
+      type: object
+      additionalProperties: false
+      required: [label, min_choices, max_choices, options]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string, minLength: 1, maxLength: 200 }
+        min_choices: { type: integer, minimum: 0, maximum: 30 }
+        max_choices: { type: integer, minimum: 0, maximum: 30 }
+        options:
+          type: array
+          maxItems: 30
+          items:
+            type: object
+            additionalProperties: false
+            required: [label, extra_price, saleable]
+            properties:
+              id: { type: string, format: uuid }
+              label: { type: string, minLength: 1, maxLength: 200 }
+              extra_price:
+                type: string
+                pattern: '^[0-9]{1,16}(\.[0-9]{1,2})?$'
+              saleable: { type: boolean }
+    MenuModifierResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [variant_id, revision, groups]
+          properties:
+            variant_id: { type: string, format: uuid }
+            revision: { type: integer, format: int64, minimum: 0 }
+            groups:
+              type: array
+              items: { $ref: '#/components/schemas/ManagedMenuModifierGroup' }
     StorefrontItemInput:
       type: object
       additionalProperties: false
@@ -20532,6 +20645,21 @@ components:
           format: uuid
         quantity:
           $ref: '#/components/schemas/InventoryQuantity'
+        choices:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [group_id, option_ids]
+            properties:
+              group_id: { type: string, format: uuid }
+              option_ids:
+                type: array
+                minItems: 1
+                maxItems: 30
+                uniqueItems: true
+                items: { type: string, format: uuid }
     StorefrontQuoteInput:
       type: object
       additionalProperties: false
@@ -20590,6 +20718,21 @@ components:
           $ref: '#/components/schemas/POSMoney'
         line_total:
           $ref: '#/components/schemas/POSMoney'
+        line_key:
+          type: string
+          description: Stable selection key when options distinguish this line from other lines of the same variant.
+        selected_options: &storefrontSelectedOptions
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [group_id, group_label, option_id, option_label, extra_price]
+            properties:
+              group_id: { type: string, format: uuid }
+              group_label: { type: string }
+              option_id: { type: string, format: uuid }
+              option_label: { type: string }
+              extra_price: { $ref: '#/components/schemas/POSMoney' }
     StorefrontQuote:
       type: object
       additionalProperties: false
@@ -21751,6 +21894,7 @@ components:
                 $ref: '#/components/schemas/ReturnMoney'
               line_total:
                 $ref: '#/components/schemas/ReturnMoney'
+              selected_options: *storefrontSelectedOptions
               returned_quantity:
                 $ref: '#/components/schemas/ReturnQuantity'
               returnable_quantity:
@@ -25561,6 +25705,8 @@ components:
           description: Allocated discount when quoted; empty before cart pricing.
         pricing_revision:
           type: string
+        modifier_total:
+          $ref: '#/components/schemas/POSMoney'
     POSCart:
       type: object
       required:
@@ -25919,6 +26065,7 @@ components:
         unit_price: &a3
           $ref: '#/components/schemas/POSMoney'
         line_total: *a3
+        selected_options: *storefrontSelectedOptions
         gross_total:
           $ref: '#/components/schemas/POSMoney'
         discount_total:

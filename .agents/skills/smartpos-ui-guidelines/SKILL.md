@@ -38,6 +38,32 @@ or change tokens simply because this skill is loaded.
   Do not switch to Apple blue, SF Pro, SF Symbols, or an imported component library
   just to communicate Apple inspiration.
 
+## Compose around the task
+
+Use the closest shipped SmartPOS screen as a reference for controls, type, and
+spacing. Organize the page around what the user needs to find, decide, or do first:
+
+| Surface | Starting composition | What leads |
+| --- | --- | --- |
+| Storefront discovery | Search or category controls followed by comparable results | Shop name, image when available, and filters that help users choose |
+| Staff POS | Compact item list or grid with order lines beside it on wide screens | Item, quantity, price, running total, and the next available action |
+| Management | Page title and task actions above a table, grouped rows, or a form | The records or settings the user came to inspect or change |
+
+Use headings, alignment, spacing, and dividers to group content first. Add a card
+when the item is a distinct, scannable unit, such as a shop in search results. Use
+pills for real selections or statuses, and reserve overlays and extra depth for
+layers that need separation. A hero, gradient, or decorative graphic earns its
+space when it helps the user find, compare, or understand something on that page.
+Skip ornamental badges, icon tiles, and repeated card wrappers that add no such
+value.
+
+Write labels in the user's language. Name the actual action or state; use
+"Search shops" for a search field and "No shops match these filters" when active
+filters yield no results. Use real product fields and approved assets. Omit
+unavailable ratings, counts, and images or use the project's existing fallback.
+Keep search, filter, and checkout controls in place as images, result counts,
+and loading states update. Reserve media space where the result includes an image.
+
 ## Materials and motion
 
 - Prefer solid, readable surfaces for tables, forms, prices, stock quantities,
@@ -55,8 +81,8 @@ or change tokens simply because this skill is loaded.
 
 ## Workflow
 
-1. Identify the user task, workspace, information density, affected states, and
-   Apple-inspired composition appropriate to the requested scope.
+1. Identify the user task, workspace, and affected states. Name what should be
+   visible first and choose a layout that makes it easy to find or act on.
 2. Search UI primitives and domain patterns before creating component variants.
 3. Reuse semantic tokens and Tailwind mappings for colors, typography, radii, and
    depth. Follow existing spacing/layout conventions. Add a token only for a
@@ -64,9 +90,14 @@ or change tokens simply because this skill is loaded.
 4. Prioritize readable prices, quantities, status, totals, and primary actions.
    Operational screens need efficiency, not compulsory landing-page decoration.
 5. Adapt desktop/tablet/mobile structure to content. Check narrow layouts, touch
-   targets, Thai text, tables, dialogs, and persistent action areas.
-6. Verify rendered results when possible. Do not claim pixel fidelity without an
-   actual reference and browser evidence.
+   targets, Thai text, tables, dialogs, and persistent action areas. Tab through
+   the flow to check that sticky headers, cart bars, and overlays leave the
+   focused control visible.
+6. Verify rendered results when possible. Check that the primary content or
+   action is clear at desktop and narrow touch widths, long Thai names wrap, and
+   real empty/error states still tell the user what to do. Remove visual layers
+   that compete with these needs. Do not claim pixel fidelity without an actual
+   reference and browser evidence.
 
 ## Design boundaries
 

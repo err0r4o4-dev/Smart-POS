@@ -71,6 +71,11 @@ func revalidate(ctx context.Context, tx pgx.Tx, org string, item Checkout) error
 	if err := priceCart(ctx, tx, org, &cart, item.Pricing.ApprovalID); err != nil {
 		return err
 	}
+	if item.Method == "ONLINE_STRIPE" {
+		if err := addPrepaidModifierTotals(ctx, tx, org, &cart); err != nil {
+			return err
+		}
+	}
 	if item.Pricing.Loyalty != nil {
 		var err error
 		cart.Pricing, err = pricing.ApplyReward(cart.Pricing, *item.Pricing.Loyalty)

@@ -6,6 +6,11 @@ import { moneyText } from '../../lib/pos-api';
 import type { ShopSettings } from '../../lib/storefront-api';
 import { ShopCoverImage } from './ShopCoverImage';
 import { hasValidRating, shopCoverImage } from './shop-art';
+import {
+  STOREFRONT_PROFILES,
+  enrichDirectoryEntry,
+  enrichShopSettings,
+} from './storefront-profiles';
 import { useShopDirectory } from './useShopDirectory';
 
 export type StoreTab = 'menu' | 'info' | 'reviews';
@@ -20,19 +25,33 @@ const tabLabels = {
 function useDirectoryEntry(slug: string) {
   const directory = useShopDirectory();
   // The hero must survive a missing or malformed directory response.
-  return Array.isArray(directory.data)
-    ? directory.data.find((entry) => entry?.slug === slug)
+  const entry = Array.isArray(directory.data)
+    ? directory.data.find((item) => item?.slug === slug)
+    : undefined;
+  if (entry) return enrichDirectoryEntry(entry);
+  const profile = STOREFRONT_PROFILES[slug];
+  return profile
+    ? {
+        slug,
+        name: slug,
+        accepting_orders: false,
+        category_codes: [...profile.category_codes],
+        average_rating: profile.average_rating,
+        review_count: profile.review_count,
+        cover_image_url: profile.cover_image_url,
+      }
     : undefined;
 }
 
 export function StoreHero({
-  store,
+  store: rawStore,
   slug,
 }: {
   store: ShopSettings;
   slug: string;
 }) {
   const { t, language } = useLanguage();
+  const store = enrichShopSettings(slug, rawStore);
   const entry = useDirectoryEntry(slug);
   const cover = shopCoverImage(store.category_codes ?? entry?.category_codes);
 
@@ -41,7 +60,7 @@ export function StoreHero({
       className="customer-store-hero"
       aria-labelledby="customer-store-name"
     >
-      <div className="customer-store-cover">
+      <div className="customer-store-cover" data-store-slug={slug}>
         <ShopCoverImage cover={store.cover_image_url ?? entry?.cover_image_url} fallback={cover} />
       </div>
       <div className="customer-store-identity">
@@ -137,14 +156,16 @@ export function StoreTabs({
   );
 }
 
-export function StoreInfoPanel({ store }: { store: ShopSettings }) {
+export function StoreInfoPanel({ store: rawStore }: { store: ShopSettings }) {
   const { t, language } = useLanguage();
+  const store = enrichShopSettings(rawStore.slug, rawStore);
   const missing = t('storefront.customer.storeNoInfo');
   const categories = (store.category_codes ?? []).flatMap((code) => {
     const category = foodCategory(code);
     return category ? [t(category.label)] : [];
   });
   const hours = store.opening_hours;
+  const open24Hours = !hours && STOREFRONT_PROFILES[store.slug]?.open24Hours;
   const day =
     hours &&
     Number.isInteger(hours.closed_weekday) &&
@@ -172,22 +193,28 @@ export function StoreInfoPanel({ store }: { store: ShopSettings }) {
             <dd>{categories.join(', ')}</dd>
           </div>
         )}
-        {hours && day && (
+        {(open24Hours || (hours && day)) && (
           <div>
             <dt>
               <Clock size={16} aria-hidden="true" />
               {t('storefront.customer.storeOpeningHours')}
             </dt>
             <dd>
-              <span>
-                {t('storefront.customer.storeLocalHours', {
-                  opens: hours.opens,
-                  closes: hours.closes,
-                })}
-              </span>
-              <span>
-                {t('storefront.customer.storeWeeklyClosure', { day })}
-              </span>
+              {hours && day ? (
+                <>
+                  <span>
+                    {t('storefront.customer.storeLocalHours', {
+                      opens: hours.opens,
+                      closes: hours.closes,
+                    })}
+                  </span>
+                  <span>
+                    {t('storefront.customer.storeWeeklyClosure', { day })}
+                  </span>
+                </>
+              ) : (
+                <span>{t('storefront.customer.storeOpen24Hours')}</span>
+              )}
             </dd>
           </div>
         )}

@@ -2,16 +2,13 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  BadgeCheck,
   ChartLine,
   ClipboardList,
   Flame,
-  Heart,
   Monitor,
   QrCode,
   Search,
   ShoppingBag,
-  Sparkles,
   Star,
   UtensilsCrossed,
   type LucideIcon,
@@ -27,12 +24,12 @@ import { ShopError } from '../storefront/shop-feedback';
 import { useShopFavorites } from '../storefront/shop-favorites';
 import { useShopDirectory } from '../storefront/useShopDirectory';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
+import { LandingFooter } from './LandingFooter';
 import { LandingHeader } from './LandingHeader';
 import { authLink, clearGoogleReturn } from '../auth/auth-destination';
 import { LandingShopCard } from './LandingShopCard';
 import './landing.css';
 
-type Translate = ReturnType<typeof useLanguage>['t'];
 const referenceArt = '/images/home/reference';
 
 const popularSearches: Record<'th' | 'en', string[]> = {
@@ -69,11 +66,6 @@ const merchantFeatures: { label: TranslationKey; icon: LucideIcon }[] = [
   { label: 'landing.merchantReports', icon: ChartLine },
 ];
 
-const shopFilters = [
-  { value: 'all', label: 'landing.recommended', icon: Sparkles },
-  { value: 'open', label: 'landing.openNow', icon: BadgeCheck },
-  { value: 'favorites', label: 'landing.favoriteShops', icon: Heart },
-] as const;
 
 function shopSearch(query: string) {
   return `${paths.shop}?q=${encodeURIComponent(query)}`;
@@ -258,7 +250,7 @@ export function LandingPage() {
           </div>
         </section>
       </main>
-      <LandingFooter t={t} />
+      <LandingFooter />
       <VeloAssistantChat />
     </div>
   );
@@ -361,19 +353,10 @@ function SectionHeading({
 
 function RecommendedShops() {
   const { t } = useLanguage();
-  const [filter, setFilter] =
-    useState<(typeof shopFilters)[number]['value']>('all');
   const directory = useShopDirectory();
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
-  const shops = (directory.data ?? [])
-    .filter((shop) =>
-      filter === 'open'
-        ? shop.accepting_orders
-        : filter === 'favorites'
-          ? saved.isFavorite(shop.slug)
-          : true,
-    )
+  const shops = [...(directory.data ?? [])]
     .sort((a, b) => Number(b.accepting_orders) - Number(a.accepting_orders))
     .slice(0, 4);
 
@@ -403,13 +386,7 @@ function RecommendedShops() {
           <div aria-live="polite">
             {shops.length === 0 ? (
               <p className="landing-shop-empty" role="status">
-                {t(
-                  filter === 'favorites'
-                    ? 'landing.noFavoriteShops'
-                    : filter === 'open'
-                      ? 'landing.noOpenShops'
-                      : 'storefront.noPublishedStoresYet',
-                )}
+                {t('storefront.noPublishedStoresYet')}
               </p>
             ) : (
               <ul
@@ -431,125 +408,5 @@ function RecommendedShops() {
         )}
       </div>
     </section>
-  );
-}
-
-function LandingFooter({ t }: { t: Translate }) {
-  const columns: {
-    title: TranslationKey;
-    links: [TranslationKey, string][];
-  }[] = [
-    {
-      title: 'landing.footerMain',
-      links: [
-        ['landing.navHome', '/'],
-        ['landing.navExplore', paths.shop],
-        ['landing.navCategories', '#landing-categories'],
-      ],
-    },
-    {
-      title: 'landing.footerMerchants',
-      links: [
-        ['landing.footerRegister', '/#for-merchants'],
-        ['landing.footerMerchantGuide', paths.help],
-        ['landing.footerPricing', paths.help],
-      ],
-    },
-    {
-      title: 'landing.footerSupport',
-      links: [
-        ['landing.footerFaq', paths.faq],
-        ['landing.footerContact', paths.help],
-        ['landing.footerReport', paths.help],
-      ],
-    },
-    {
-      title: 'landing.footerTerms',
-      links: [
-        ['landing.footerTermsOfUse', paths.help],
-        ['landing.footerPrivacy', paths.help],
-        ['landing.footerCookies', paths.help],
-      ],
-    },
-  ];
-  return (
-    <footer className="landing-footer">
-      <nav
-        className="landing-container landing-footer-grid"
-        aria-label={t('landing.footerLinks')}
-      >
-        <div className="landing-footer-about">
-          <h2>{t('landing.footerAbout')}</h2>
-          <p>{t('landing.footerAboutDescription')}</p>
-          <small>© 2026 VELOPOS. All rights reserved.</small>
-        </div>
-        {columns.map(({ title, links }) => (
-          <div key={title}>
-            <h2>{t(title)}</h2>
-            <ul>
-              {links.map(([label, to]) => (
-                <li key={label}>
-                  {to.startsWith('#') ? (
-                    <a href={to}>{t(label)}</a>
-                  ) : (
-                    <Link to={to}>{t(label)}</Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        <div className="landing-footer-social">
-          <h2>{t('landing.footerSocial')}</h2>
-          <div className="landing-footer-social-icons">
-            <svg viewBox="0 0 24 24" role="img" aria-label="Facebook">
-              <circle cx="12" cy="12" r="12" fill="currentColor" />
-              <path
-                fill="var(--canvas)"
-                d="M13.8 24v-9h3l.5-3.5h-3.5V9.3c0-1 .3-1.7 1.8-1.7h1.9V4.5c-.3 0-1.5-.2-2.8-.2-2.8 0-4.7 1.7-4.7 4.8v2.4H7V15h3v9z"
-              />
-            </svg>
-            <svg viewBox="0 0 24 24" role="img" aria-label="Instagram">
-              <rect
-                x="2"
-                y="2"
-                width="20"
-                height="20"
-                rx="5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              />
-              <circle
-                cx="12"
-                cy="12"
-                r="4.3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              />
-              <circle cx="17.6" cy="6.4" r="1.4" fill="currentColor" />
-            </svg>
-            <svg viewBox="0 0 24 24" role="img" aria-label="LINE">
-              <circle cx="12" cy="12" r="12" fill="currentColor" />
-              <path
-                fill="var(--canvas)"
-                d="M19 11.3c0-3-3.1-5.3-7-5.3s-7 2.3-7 5.3c0 2.6 2.5 4.8 5.8 5.2l-.3 2.1c0 .3.2.5.6.3 1.7-.8 7.9-4.1 7.9-7.6Z"
-              />
-              <text
-                x="12"
-                y="13"
-                textAnchor="middle"
-                fontSize="4.2"
-                fontWeight="800"
-                fill="currentColor"
-              >
-                LINE
-              </text>
-            </svg>
-          </div>
-        </div>
-      </nav>
-    </footer>
   );
 }

@@ -65,6 +65,8 @@ func endpoint(run func(context.Context, string, string, *http.Request) (any, err
 
 func (handler Handler) TenantRoutes(router chi.Router) {
 	service := handler.Service
+	router.Get("/restaurant/menu/{variantId}/modifiers", endpoint(service.readMenuModifiersHTTP))
+	router.Put("/restaurant/menu/{variantId}/modifiers", endpoint(service.saveMenuModifiersHTTP))
 	router.Get("/restaurant/availability", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {
 		return service.AvailabilitySettings(ctx, user, org)
 	}))

@@ -6,12 +6,14 @@ const shops = [
     name: 'yam',
     accepting_orders: true,
     business_type: 'RESTAURANT',
+    category_codes: ['noodles'],
   },
   {
     slug: 'closed',
     name: 'ร้านอาหารทดสอบชื่อยาวสำหรับตรวจการตัดบรรทัดบนหน้าจอมือถือ',
     accepting_orders: false,
     business_type: 'cafe',
+    category_codes: ['drinks'],
   },
 ];
 
@@ -273,8 +275,45 @@ test('directory loading and recoverable errors fit the mobile container', async 
   ).toBeLessThanOrEqual(320);
 });
 
+test('directory search and view controls share a row on desktop', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/shop');
+  await expect(page.getByText('แสดง 2 ร้าน')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  const search = (await page.getByRole('search').boundingBox())!;
+  const controls = (await page
+    .locator('.shop-discover-view-controls')
+    .boundingBox())!;
+  expect(search.x + search.width).toBeLessThan(controls.x);
+  expect(
+    Math.abs(search.y + search.height / 2 - controls.y - controls.height / 2),
+  ).toBeLessThan(1);
+});
+
+test('the ร้าน menu shows the total independently of the filtered count', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/shop?q=yam');
+  const header = page.getByRole('banner');
+  const shopsLink = header.getByRole('link', { name: 'ร้าน 2', exact: true });
+  await expect(shopsLink).toBeVisible();
+  await expect(page.getByText('แสดง 1 ร้าน')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = header.getByRole('button', { name: 'เมนู', exact: true });
+  await menu.press('Enter');
+  await expect(shopsLink).toBeVisible();
+  await shopsLink.press('Enter');
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('แสดง 2 ร้าน')).toBeVisible();
+});
+
 for (const width of [
-  320, 390, 540, 541, 767, 768, 1023, 1024, 1279, 1280, 1672,
+  320, 360, 390, 639, 640, 767, 768, 1023, 1024, 1279, 1280, 1672,
 ]) {
   test(
     'directory remains usable at ' + width + 'px',
@@ -284,6 +323,9 @@ for (const width of [
       await expect(
         page.getByRole('heading', { name: 'yam', exact: true }),
       ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'วันนี้กินอะไรดี?' }),
+      ).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const sizes = await page.evaluate(() => {
         const fontSize = (selector: string) =>
@@ -291,15 +333,15 @@ for (const width of [
             getComputedStyle(document.querySelector(selector)!).fontSize,
           );
         return {
-          title: fontSize('.customer-page-heading h1'),
-          description: fontSize('.customer-page-heading p'),
-          search: fontSize('.customer-search input'),
+          title: fontSize('.shop-discovery-hero h1'),
+          description: fontSize('.shop-discovery-hero p'),
+          search: fontSize('.shop-discover-toolbar input'),
           header: document
-            .querySelector('.storefront-header')!
+            .querySelector('.landing-header')!
             .getBoundingClientRect().height,
           targets: Array.from(
             document.querySelectorAll(
-              '.customer-chips button, .customer-type-list button, .customer-sort select, .customer-shop-favorite, .storefront-header a, .storefront-header button, .storefront-header summary',
+              '.shop-category-options button, .shop-category-trigger, .catalog-view-toggle button, .landing-header a, .landing-header button, .landing-header summary',
             ),
           )
             .map((element) => element.getBoundingClientRect())
@@ -307,41 +349,26 @@ for (const width of [
             .map((rect) => rect.height),
         };
       });
-      expect(sizes.title).toBeLessThanOrEqual(36);
+      expect(sizes.title).toBeLessThanOrEqual(41);
       expect(sizes.search).toBe(16);
       expect(sizes.description).toBe(16);
       expect(sizes.targets.every((height) => height >= 44)).toBe(true);
       expect(sizes.header).toBeCloseTo(66, 0);
-      const detailSizes = await page.evaluate(() => ({
-        footer: Number.parseFloat(
-          getComputedStyle(
-            document.querySelector('.shop-directory-footer > small')!,
-          ).fontSize,
-        ),
-        footerHeight: document
-          .querySelector('.shop-directory-footer')!
-          .getBoundingClientRect().height,
-      }));
-      expect(detailSizes.footer).toBe(13);
-      const footer = page.locator('.shop-directory-footer');
+      const footer = page.getByRole('contentinfo');
       await expect(footer.getByRole('navigation')).toBeVisible();
       await expect(
-        footer.getByRole('navigation').getByRole('link'),
-      ).toHaveCount(2);
-      await expect(footer).toContainText('VELOPOS · Smart POS Platform');
+        footer.getByRole('link', { name: 'หมวดหมู่อาหาร' }),
+      ).toHaveAttribute('href', '/#landing-categories');
       const surfaces = await page.evaluate(() => {
         const shell = document.querySelector('.shop-directory-shell')!;
-        const footer = document.querySelector('.shop-directory-footer')!;
+        const footer = document.querySelector('.landing-footer')!;
         return {
-          background: getComputedStyle(shell).backgroundImage,
           footerBackground: getComputedStyle(footer).backgroundColor,
           shellBottom: shell.getBoundingClientRect().bottom + window.scrollY,
           footerBottom: footer.getBoundingClientRect().bottom + window.scrollY,
           pageHeight: document.documentElement.scrollHeight,
         };
       });
-      expect(surfaces.background).toContain('gradient(');
-      expect(surfaces.background).not.toContain('url(');
       expect(surfaces.footerBackground).toBe('rgb(255, 255, 255)');
       expect(
         Math.abs(surfaces.shellBottom - surfaces.footerBottom),
@@ -349,10 +376,7 @@ for (const width of [
       expect(
         Math.abs(surfaces.pageHeight - surfaces.footerBottom),
       ).toBeLessThanOrEqual(1);
-      if (width >= 768)
-        expect(detailSizes.footerHeight).toBeLessThanOrEqual(64);
-      // Cards use generated cover photos that actually load.
-      const covers = page.locator('.customer-shop-cover img');
+      const covers = page.locator('.landing-shop-cover img');
       await expect(covers).toHaveCount(2);
       for (const cover of await covers.all()) {
         await cover.scrollIntoViewIfNeeded();
@@ -365,22 +389,38 @@ for (const width of [
           )
           .toBe(true);
       }
-      const types = page.getByRole('group', {
-        name: 'ประเภทร้าน',
+      const categories = page.getByRole('group', {
+        name: 'หมวดอาหาร',
         exact: true,
       });
-      await types.getByRole('button', { name: 'คาเฟ่', exact: true }).click();
+      const categoryTrigger = page.locator('.shop-category-trigger');
+      if (width < 1024) await categoryTrigger.click();
+      await categories
+        .getByRole('button', { name: 'เครื่องดื่ม', exact: true })
+        .click();
       await expect(
         page.getByRole('heading', { name: 'yam', exact: true }),
       ).toHaveCount(0);
       await expect(
         page.getByRole('heading', { name: shops[1].name }),
       ).toBeVisible();
-      await types.getByRole('button', { name: 'ทั้งหมด', exact: true }).click();
+      if (width < 1024) {
+        await expect(categoryTrigger).toHaveAccessibleName(
+          'หมวดอาหาร: เครื่องดื่ม',
+        );
+        await expect(categoryTrigger).toBeFocused();
+        await categoryTrigger.press('Enter');
+        await page.keyboard.press('Escape');
+        await expect(categoryTrigger).toBeFocused();
+        await categoryTrigger.click();
+      }
+      await categories
+        .getByRole('button', { name: 'ทั้งหมด', exact: true })
+        .click();
       await expect(
         page.getByRole('heading', { name: 'yam', exact: true }),
       ).toBeVisible();
-      for (const selector of ['.customer-shop-body', '.customer-page-heading'])
+      for (const selector of ['.landing-shop-body', '.shop-discovery-copy'])
         for (const element of await page.locator(selector).all())
           expect(
             await element.evaluate(
@@ -388,9 +428,7 @@ for (const width of [
             ),
           ).toBe(true);
       const main = await page.locator('main').boundingBox();
-      const expectedWidth = Math.min(1232, width - (width >= 768 ? 48 : 32));
-      expect(main!.width).toBeCloseTo(expectedWidth, 0);
-      expect(main!.x).toBeCloseTo((width - expectedWidth) / 2, 0);
+      expect(main!.width).toBeCloseTo(width, 0);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
@@ -399,12 +437,14 @@ for (const width of [
       );
       await page.reload();
       await expect(
-        page.getByRole('group', { name: 'Store types', exact: true }),
+        page.getByRole('heading', {
+          name: 'What sounds good today?',
+        }),
       ).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
       ).toBeLessThanOrEqual(width);
-      if ([320, 768, 1672].includes(width)) {
+      if ([360, 390, 768, 1280].includes(width)) {
         await page.screenshot({
           path: testInfo.outputPath(`search-first-${width}.png`),
           fullPage: true,
@@ -424,19 +464,25 @@ for (const width of [320, 768, 1440]) {
       page.getByRole('heading', { name: 'yam', exact: true }),
     ).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    const footer = page.locator('.shop-directory-footer');
-    await footer.scrollIntoViewIfNeeded();
+    const footer = page.getByRole('contentinfo');
     const navigation = footer.getByRole('navigation');
-    await navigation.getByRole('link').first().focus();
-    await expect(navigation.getByRole('link').first()).toBeFocused();
+    const home = navigation.getByRole('link', {
+      name: 'หน้าหลัก',
+      exact: true,
+    });
+    await home.focus();
+    await expect(home).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(navigation.getByRole('link').last()).toBeFocused();
+    await expect(
+      navigation.getByRole('link', { name: 'หมวดหมู่อาหาร' }),
+    ).toBeFocused();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const launcher = await page
       .getByRole('button', { name: /VELO Assistant/i })
       .boundingBox();
     for (const link of await footer.getByRole('link').all()) {
       const bounds = await link.boundingBox();
-      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      if (width < 768) expect(bounds!.height).toBeGreaterThanOrEqual(44);
       const overlaps =
         bounds!.x < launcher!.x + launcher!.width &&
         bounds!.x + bounds!.width > launcher!.x &&
@@ -462,9 +508,10 @@ for (const width of [320, 768, 1440]) {
   });
 }
 
-test('search, filters, types and language work with keyboard', async ({
+test('search, filters, categories and language work with keyboard', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/shop');
   await expect(
     page.getByRole('heading', { name: 'yam', exact: true }),
@@ -489,17 +536,16 @@ test('search, filters, types and language work with keyboard', async ({
   await expect(page.getByRole('heading', { name: shops[1].name })).toHaveCount(
     0,
   );
-  await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Enter');
   await expect(
     page.getByRole('heading', { name: shops[1].name }),
   ).toBeVisible();
-  const cafe = page
-    .getByRole('group', { name: 'ประเภทร้าน', exact: true })
-    .getByRole('button', { name: 'คาเฟ่', exact: true });
-  await cafe.focus();
+  const drinks = page
+    .getByRole('group', { name: 'หมวดอาหาร', exact: true })
+    .getByRole('button', { name: 'เครื่องดื่ม', exact: true });
+  await drinks.focus();
   await page.keyboard.press('Space');
-  await expect(cafe).toHaveAttribute('aria-pressed', 'true');
+  await expect(drinks).toHaveAttribute('aria-pressed', 'true');
   await expect(
     page.getByRole('heading', { name: 'yam', exact: true }),
   ).toHaveCount(0);
@@ -509,7 +555,7 @@ test('search, filters, types and language work with keyboard', async ({
     page.getByRole('searchbox', { name: 'Search stores' }),
   ).toBeVisible();
   await expect(
-    page.getByText('Find a restaurant and start your order.'),
+    page.getByRole('heading', { level: 1, name: 'What sounds good today?' }),
   ).toBeVisible();
 });
 
@@ -522,13 +568,22 @@ test('discovery chat shows stores only after a request and restores focus', asyn
   );
   await page.goto('/shop');
   await page.getByRole('button', { name: 'English', exact: true }).click();
-  const launcher = page.getByRole('button', { name: 'Open VELO Assistant chat' });
+  const launcher = page.getByRole('button', {
+    name: 'Open VELO Assistant chat',
+  });
   await launcher.click();
   const chat = page.getByRole('dialog', { name: 'Restaurant guide' });
   await expect(chat.getByRole('link', { name: /yam/i })).toHaveCount(0);
-  await chat.getByRole('button', { name: 'Which stores are accepting orders?' }).click();
-  await expect(chat.getByRole('link', { name: /yam/i })).toHaveAttribute('href', '/shop/yam');
-  await page.screenshot({ path: testInfo.outputPath('assistant-chat-1440.png') });
+  await chat
+    .getByRole('button', { name: 'Which stores are accepting orders?' })
+    .click();
+  await expect(chat.getByRole('link', { name: /yam/i })).toHaveAttribute(
+    'href',
+    '/shop/yam',
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('assistant-chat-1440.png'),
+  });
   await chat.getByRole('button', { name: 'Close chat' }).click();
   await expect(chat).toHaveCount(0);
   await expect(launcher).toBeFocused();

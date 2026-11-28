@@ -153,7 +153,11 @@ export interface POSSale extends SaleSummary {
     | 'quantity'
     | 'unit_price'
     | 'line_total'
-  > & { stock_location_id: string })[];
+  > & {
+    id?: string;
+    stock_location_id: string;
+    selected_options?: { option_label: string }[];
+  })[];
   payment: {
     method: RecordedPaymentMethod;
     amount: string;

@@ -226,6 +226,35 @@ it('combines directory filters and resets pagination when filters change', () =>
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
+it('switches the directory layout without changing the filters or page', () => {
+  const many = Array.from({ length: 10 }, (_, index) => ({
+    slug: `shop-${index}`,
+    name: `Shop ${index}`,
+    accepting_orders: true,
+  }));
+  grid({ directoryMode: true, shops: many }, '/shop?filter=open&page=2');
+  const controls = within(
+    screen.getByRole('group', { name: 'รูปแบบรายการร้าน' }),
+  );
+  const gridView = controls.getByRole('button', { name: 'แสดงแบบตาราง' });
+  const listView = controls.getByRole('button', { name: 'แสดงแบบรายการ' });
+  expect(gridView).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(listView);
+  expect(listView).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    screen.getByRole('button', { name: '2', current: 'page' }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'เปิดรับออเดอร์', pressed: true }),
+  ).toBeVisible();
+  const results = screen.getByRole('list', { name: 'ร้านที่เผยแพร่' });
+  expect(results).toHaveAttribute('data-layout', 'list');
+  fireEvent.click(gridView);
+  expect(gridView).toHaveAttribute('aria-pressed', 'true');
+  expect(results).toHaveAttribute('data-layout', 'grid');
+  expect(headings()).toEqual(['Shop 8', 'Shop 9']);
+});
+
 it('preserves directory URL state when opening a store', () => {
   function Store() {
     const location = useLocation();
@@ -257,3 +286,24 @@ it('preserves directory URL state when opening a store', () => {
     screen.getByText('?q=yam&filter=open&filter=delivery&sort=name&page=2'),
   ).toBeVisible();
 });
+
+it('enriches known pilot store cards with categories and baseline reviews when unrated', () => {
+  grid({
+    shops: [
+      {
+        slug: 'market-sen-soi-ha',
+        name: 'เส้นซอยห้า',
+        accepting_orders: false,
+        category_codes: ['noodles'],
+        average_rating: null,
+        review_count: 0,
+      },
+    ],
+  });
+  const card = within(screen.getByRole('article', { name: 'เส้นซอยห้า' }));
+  expect(card.getByText(/รับออเดอร์/)).toBeVisible();
+  expect(card.getByText('4.7')).toBeVisible();
+  expect(card.getByText('98 รีวิว')).toBeVisible();
+  expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
+});
+

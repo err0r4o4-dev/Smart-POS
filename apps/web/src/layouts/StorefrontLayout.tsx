@@ -10,15 +10,26 @@ import {
 } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { paths } from '../app/routes';
+import { LandingFooter } from '../features/landing/LandingFooter';
 import { LandingHeader } from '../features/landing/LandingHeader';
 import { useShopCart } from '../features/storefront/shop-cart';
 import { CustomerHeader } from '../features/storefront/CustomerHeader';
-import { ShopDiscoveryHeader } from '../features/storefront/ShopDiscoveryHeader';
+import { useShopDirectory } from '../features/storefront/useShopDirectory';
 import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
 import '../features/storefront/catalog.css';
 import '../features/storefront/shop-directory.css';
 import '../features/storefront/shop-customer.css';
 import '../features/storefront/customer.css';
+
+function DirectoryHeader() {
+  const shops = useShopDirectory();
+  return (
+    <LandingHeader
+      variant="directory"
+      shopCount={shops.isSuccess ? shops.data.length : undefined}
+    />
+  );
+}
 
 export function StorefrontLayout() {
   const { t, language } = useLanguage();
@@ -33,7 +44,8 @@ export function StorefrontLayout() {
   const [searchParams] = useSearchParams();
   const directory = !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
-  const discoveryHeader = shopIndex && directory;
+  const catalog = useMatch({ path: `${paths.shop}/:slug`, end: true });
+  const discovery = Boolean(shopIndex) && directory;
   const tableQuery = searchParams.has('table')
     ? `?${searchParams.toString()}`
     : '';
@@ -42,17 +54,16 @@ export function StorefrontLayout() {
     <div
       className={
         'storefront-shell shop-directory-shell' +
-        (slug ? ' shop-store-shell' : directory ? ' shop-discovery-shell' : '')
+        (slug ? ' shop-store-shell' : directory ? ' shop-discovery-shell' : '') +
+        (catalog ? ' shop-catalog-shell' : '')
       }
       data-workspace="customer"
     >
       <a className="skip-link" href="#main-content">
         {t('pos.skipToContent')}
       </a>
-      {discoveryHeader ? (
-        <ShopDiscoveryHeader />
-      ) : directory ? (
-        <LandingHeader variant="directory" />
+      {directory ? (
+        <DirectoryHeader />
       ) : (
         <CustomerHeader
           slug={slug}
@@ -63,7 +74,7 @@ export function StorefrontLayout() {
       <main
         id="main-content"
         className={
-          discoveryHeader
+          discovery
             ? 'storefront-content shop-public-index'
             : 'storefront-content'
         }
@@ -100,20 +111,28 @@ export function StorefrontLayout() {
         )}
         <Outlet />
       </main>
-      <footer className="shop-directory-footer">
-        <small>© {new Date().getFullYear()} VELOPOS · Smart POS Platform</small>
-        <nav
-          aria-label={language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'}
-        >
-          <Link to={paths.help}>
-            {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
-          </Link>
-          <span aria-hidden="true">·</span>
-          <Link to={paths.help}>
-            {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
-          </Link>
-        </nav>
-      </footer>
+      {discovery ? (
+        <LandingFooter directory />
+      ) : (
+        <footer className="shop-directory-footer">
+          <small>
+            © {new Date().getFullYear()} VELOPOS · Smart POS Platform
+          </small>
+          <nav
+            aria-label={
+              language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'
+            }
+          >
+            <Link to={paths.help}>
+              {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to={paths.help}>
+              {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
+            </Link>
+          </nav>
+        </footer>
+      )}
       <VeloAssistantChat
         scope={slug ? { mode: 'store', slug } : { mode: 'discovery' }}
       />

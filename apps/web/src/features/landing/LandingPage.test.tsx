@@ -89,6 +89,32 @@ it('shows a directory rating, distinguishes zero reviews, and omits unavailable 
   expect(within(cards[2]).queryByText(/รีวิว|\/ 5/)).not.toBeInTheDocument();
 });
 
+it('enriches a known pilot store with baseline rating and categories on the home page', async () => {
+  fetchMock.mockResolvedValueOnce({
+    ok: true,
+    json: async () => ({
+      data: [
+        {
+          slug: 'market-sen-soi-ha',
+          name: 'เส้นซอยห้า',
+          accepting_orders: true,
+          category_codes: ['noodles'],
+          average_rating: null,
+          review_count: 0,
+        },
+      ],
+    }),
+  });
+  renderLanding();
+  const card = within(
+    await screen.findByRole('article', { name: 'เส้นซอยห้า' }),
+  );
+  expect(card.getByText('4.7 / 5')).toBeVisible();
+  expect(card.getByText('98 รีวิว')).toBeVisible();
+  expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
+});
+
+
 it('links directly to sign-in and keeps the full directory link outside the hero', () => {
   renderLanding();
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
@@ -149,21 +175,16 @@ it('opens published restaurants and keeps favorites after returning to the home 
   expect(
     within(list).getByRole('link', { name: 'ร้านชาริมคลอง' }),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'เปิดรับออเดอร์' }));
-  expect(
-    within(list).queryByRole('link', { name: 'ร้านชาริมคลอง' }),
-  ).not.toBeInTheDocument();
-  const favourite = screen.getByRole('button', {
-    name: 'บันทึก ครัวกะเพรา เป็นร้านโปรด',
-  });
+  const name = 'บันทึก ครัวกะเพรา เป็นร้านโปรด';
+  const favourite = within(list).getByRole('button', { name });
   fireEvent.click(favourite);
+  expect(favourite).toHaveAttribute('aria-pressed', 'true');
   home.unmount();
   renderLanding();
-  fireEvent.click(await screen.findByRole('button', { name: 'ร้านโปรด' }));
-  expect(await screen.findByRole('link', { name: 'ครัวกะเพรา' })).toBeVisible();
-  expect(
-    screen.queryByRole('link', { name: 'ร้านชาริมคลอง' }),
-  ).not.toBeInTheDocument();
+  expect(await screen.findByRole('button', { name })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 it('recovers when the published restaurants request fails', async () => {

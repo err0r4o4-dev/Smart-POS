@@ -36,6 +36,7 @@ func TestMenuModifierEditsRejectInvalidPatchWithoutPartialResult(t *testing.T) {
 		{"duplicate option", []MenuModifierGroup{{ID: "protein", Options: []MenuModifierOption{{ID: "tofu"}, {ID: "tofu"}}}}, ErrInput},
 		{"excess precision", []MenuModifierGroup{{ID: "protein", Label: "Protein", MaxChoices: 1, Options: []MenuModifierOption{{ID: "tofu", Label: "Tofu", ExtraPrice: "12.345"}}}}, ErrInput},
 		{"minimum exceeds configured choices", []MenuModifierGroup{{ID: "protein", Label: "Protein", MinChoices: 3, MaxChoices: 3}}, ErrInput},
+		{"minimum exceeds enabled choices", []MenuModifierGroup{{ID: "protein", Label: "Protein", MinChoices: 2, MaxChoices: 2, Options: []MenuModifierOption{{ID: "tofu", Label: "Tofu", ExtraPrice: "10.00"}}}}, ErrInput},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if result, err := applyMenuModifierEdits(modifierEditFixture(), tc.patch); result != nil || !errors.Is(err, tc.want) {

@@ -19,6 +19,8 @@ const en = {
   returned: 'Already returned',
   remaining: 'Returnable',
   historical: 'Historical paid amount',
+  paidPerUnit: 'Paid per unit',
+  startReturn: 'Select items to return',
   preview:
     'The server calculates the refund from the original paid snapshot. Review the saved draft before submitting.',
   loading: 'Loading confirmed server data',
@@ -101,6 +103,8 @@ export const returnOperations: Record<'th' | 'en', ReturnsCopy> = {
     returned: 'คืนแล้ว',
     remaining: 'คืนได้อีก',
     historical: 'ยอดชำระเดิม',
+    paidPerUnit: 'ราคาที่จ่ายต่อหน่วย',
+    startReturn: 'เลือกจานที่จะคืน',
     preview:
       'เซิร์ฟเวอร์คำนวณเงินคืนจากยอดชำระเดิม กรุณาตรวจฉบับร่างก่อนส่งอนุมัติ',
     loading: 'กำลังโหลดข้อมูลจากเซิร์ฟเวอร์',

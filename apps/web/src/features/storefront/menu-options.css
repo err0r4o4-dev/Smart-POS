@@ -1,0 +1,40 @@
+.menu-option-group {
+  min-inline-size: 0;
+  margin: 1rem 0;
+  padding: 0 0 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.menu-option-group legend {
+  padding: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.menu-option-group p {
+  margin: 0.25rem 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.menu-option-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.menu-option-row input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.menu-option-summary {
+  display: block;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

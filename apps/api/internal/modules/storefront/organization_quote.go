@@ -66,6 +66,9 @@ func organizationQuote(ctx context.Context, tx pgx.Tx, org string, shop Settings
 	}
 	ids := make([]string, len(items))
 	for index, item := range items {
+		if len(item.Choices) != 0 {
+			return result, ErrInput
+		}
 		ids[index] = item.VariantID
 	}
 	rows, err := tx.Query(ctx, `SELECT variant.id::text,product.name,variant.name,variant.sku,unit.name,unit.unit_type,variant.selling_price::text,

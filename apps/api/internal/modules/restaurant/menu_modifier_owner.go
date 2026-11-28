@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"smartpos/api/internal/modules/menurevision"
+	"smartpos/api/internal/modules/organization"
 )
 
 type MenuModifierOption struct {
@@ -30,7 +31,7 @@ func (service *Service) MenuModifierGroups(ctx context.Context, user, org, varia
 
 // ReadMenuModifierRevision keeps the Owner projection and revision under the same organization lock.
 func (service *Service) ReadMenuModifierRevision(ctx context.Context, user, org, variant string) (MenuModifierRevision, error) {
-	auth, err := service.beginOrganizationSetup(ctx, user, org)
+	auth, err := service.beginMenuModifierManagement(ctx, user, org)
 	if err != nil {
 		return MenuModifierRevision{}, err
 	}
@@ -54,6 +55,18 @@ func (service *Service) ReadMenuModifierRevision(ctx context.Context, user, org,
 		return MenuModifierRevision{}, err
 	}
 	return MenuModifierRevision{Revision: revision, VariantID: variant, Groups: projectMenuModifierGroups(groups)}, nil
+}
+
+func (service *Service) beginMenuModifierManagement(ctx context.Context, user, org string) (*organization.Authorization, error) {
+	auth, err := service.beginOrganizationSetup(ctx, user, org)
+	if err != nil {
+		return nil, err
+	}
+	if auth.Actor.Role != "OWNER" {
+		auth.Tx.Rollback(ctx)
+		return nil, organization.ErrDenied
+	}
+	return auth, nil
 }
 
 func projectMenuModifierGroups(groups []menuModifierGroup) []MenuModifierGroup {

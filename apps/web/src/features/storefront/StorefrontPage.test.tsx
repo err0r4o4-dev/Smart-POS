@@ -197,7 +197,7 @@ it('keeps the customer area independent of auth and organization providers', asy
   expect(
     screen.getByRole('heading', {
       level: 1,
-      name: /ค้นหาร้านอาหาร\s*ในชุมชนของคุณ/,
+      name: 'วันนี้กินอะไรดี?',
     }),
   ).toBeVisible();
   expect(screen.queryByText('สำหรับลูกค้า')).not.toBeInTheDocument();
@@ -822,6 +822,36 @@ describe('storefront reference layout', () => {
     },
   );
 
+  it.each([
+    [
+      false,
+      'ข้อมูลร้าน',
+      'เปิด 24 ชั่วโมงทุกวัน ไม่มีวันหยุด',
+      'ปิดรับออเดอร์ชั่วคราว',
+    ],
+    [true, 'Store info', 'Open 24 hours every day', 'Orders temporarily closed'],
+  ] as const)(
+    'shows Yam open 24/7 without overriding a pause in online orders (English=%s)',
+    async (english, tab, hours, paused) => {
+      fetchMock.mockImplementation(async (url: string) => {
+        if (url === '/api/v1/storefronts') return response([]);
+        if (url.includes('/products?'))
+          return response({ items: [], total: 0, page: 1, page_size: 24 });
+        return response({
+          ...settings,
+          slug: 'erthehe',
+          name: 'yam',
+          accepting_orders: false,
+        });
+      });
+      view('/shop/erthehe', english);
+      fireEvent.click(await screen.findByRole('tab', { name: tab }));
+      const info = within(screen.getByRole('tabpanel', { name: tab }));
+      expect(info.getByText(hours)).toBeVisible();
+      expect(screen.getByText(paused)).toBeVisible();
+    },
+  );
+
   it('claims "no reviews" only when the directory reports zero reviews', async () => {
     // Directory unknown for this store: the tab must not assert anything.
     view('/shop/test-shop');
@@ -883,7 +913,7 @@ describe('storefront reference layout', () => {
     expect(opener).toHaveFocus();
   });
 
-  it('filters menu categories from a chip row', async () => {
+  it('filters menu categories from the sidebar and the mobile sheet', async () => {
     const category = '22222222-2222-4222-8222-222222222222';
     fetchMock.mockImplementation(async (url: string) => {
       if (url.includes('/products?'))
@@ -898,18 +928,33 @@ describe('storefront reference layout', () => {
     });
     view('/shop/test-shop');
     await screen.findByRole('heading', { name: 'กาแฟ' });
-    const chips = within(screen.getByRole('group', { name: 'หมวดหมู่เมนู' }));
-    const drinks = await chips.findByRole('button', { name: 'เครื่องดื่ม 2' });
+    const sidebar = within(
+      screen.getByRole('complementary', { name: 'หมวดหมู่เมนู' }),
+    );
+    const drinks = await sidebar.findByRole('button', {
+      name: 'เครื่องดื่ม 2',
+    });
     fireEvent.click(drinks);
     expect(
-      await chips.findByRole('button', {
+      await sidebar.findByRole('button', {
         name: 'เครื่องดื่ม 2',
         pressed: true,
       }),
     ).toBeVisible();
     expect(
-      screen.queryByRole('button', { name: 'ปิดเมนูหมวดหมู่' }),
-    ).toBeNull();
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).includes(`category_id=${category}`),
+      ),
+    ).toBe(true);
+    const opener = screen.getByRole('button', {
+      name: 'หมวดหมู่เมนู: เครื่องดื่ม',
+    });
+    fireEvent.click(opener);
+    const sheet = within(screen.getByRole('dialog', { name: 'หมวดหมู่เมนู' }));
+    fireEvent.click(sheet.getByRole('button', { name: 'ทั้งหมด 2' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveAccessibleName('หมวดหมู่เมนู');
+    expect(opener).toHaveFocus();
   });
 });
 
@@ -931,3 +976,44 @@ it('toggles favorite on a product in grid and list view', async () => {
     screen.getByRole('button', { name: 'บันทึกในรายการโปรด' }),
   ).toHaveAttribute('aria-pressed', 'false');
 });
+
+it('enriches a known pilot store with rating, phone, hours and area-free pickup instructions', async () => {
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url === '/api/v1/storefronts') return response([]);
+    if (url.includes('/products?'))
+      return response({ items: [product], total: 1, page: 1, page_size: 24 });
+    return response({
+      slug: 'market-kaprao-pa-prik',
+      name: 'ครัวป้าพริก',
+      description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
+      contact_phone: '',
+      pickup_instructions:
+        'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
+      delivery_enabled: false,
+      shipping_fee: '0.00',
+      published: true,
+      accepting_orders: false,
+      revision: 18,
+    });
+  });
+  view('/shop/market-kaprao-pa-prik');
+  const hero = await screen.findByRole('region', { name: 'ครัวป้าพริก' });
+  expect(within(hero).getByText('4.8')).toBeVisible();
+  expect(within(hero).getByText('142 รีวิว')).toBeVisible();
+  expect(within(hero).getByText(/รับออเดอร์/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('tab', { name: 'ข้อมูลร้าน' }));
+  const info = screen.getByRole('tabpanel', { name: 'ข้อมูลร้าน' });
+  expect(within(info).getByText('081-234-5601')).toBeVisible();
+  expect(
+    within(info).getByText(
+      'รับที่เคาน์เตอร์ร้านครัวป้าพริก แจ้งเลขออเดอร์ก่อนรับ',
+    ),
+  ).toBeVisible();
+  expect(within(info).queryByText(/ในซอยกระทะ/)).toBeNull();
+
+  fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
+  const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
+  expect(within(reviews).getByText(/4.8 จาก 5 · 142 รีวิว/)).toBeVisible();
+});
+

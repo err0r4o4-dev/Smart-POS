@@ -98,7 +98,19 @@ func settle(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org
 		return "", dbError(err)
 	}
 	for _, snapshot := range item.Items {
-		_, err = tx.Exec(ctx, `INSERT INTO sale_items(organization_id,sale_id,variant_id,stock_location_id,branch_id,product_name,variant_name,sku,barcode,unit,quantity,unit_price,line_total,discount_total,batch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, org, sale, snapshot.VariantID, value.StockLocationID, item.BranchID, snapshot.ProductName, snapshot.VariantName, snapshot.SKU, snapshot.Barcode, snapshot.Unit, snapshot.Quantity, snapshot.UnitPrice, snapshot.LineTotal, snapshot.DiscountTotal, snapshot.BatchID)
+		// Stock and checkout keep one line per variant; returns use the frozen configuration prices.
+		_, err = tx.Exec(ctx, `INSERT INTO sale_items(organization_id,sale_id,variant_id,stock_location_id,branch_id,product_name,variant_name,sku,barcode,unit,quantity,unit_price,line_total,discount_total,batch_id,configuration_key,selected_options)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+  COALESCE((line->>'quantity')::numeric,$11::numeric),COALESCE((line->>'unit_price')::numeric,$12::numeric),
+  COALESCE((line->>'line_total')::numeric,$13::numeric),$14,$15,
+  CASE WHEN line IS NULL THEN '' ELSE COALESCE(line->>'line_key',$3::uuid::text) END,
+  COALESCE(line->'selected_options','[]'::jsonb)
+ FROM (SELECT (
+  SELECT order_item.modifier_lines FROM pos_checkouts checkout
+  JOIN online_order_items order_item ON order_item.organization_id=checkout.organization_id AND order_item.order_id=checkout.prepaid_order_id
+  WHERE checkout.organization_id=$1 AND checkout.id=$16 AND order_item.variant_id=$3
+ ) AS modifier_lines) source
+ LEFT JOIN LATERAL jsonb_array_elements(source.modifier_lines) AS configured(line) ON true`, org, sale, snapshot.VariantID, value.StockLocationID, item.BranchID, snapshot.ProductName, snapshot.VariantName, snapshot.SKU, snapshot.Barcode, snapshot.Unit, snapshot.Quantity, snapshot.UnitPrice, snapshot.LineTotal, snapshot.DiscountTotal, snapshot.BatchID, item.ID)
 		if err != nil {
 			return "", dbError(err)
 		}

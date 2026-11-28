@@ -31,6 +31,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { SupplyTable } from '../purchasing/SupplyUI';
+import { SaleReturnActions } from '../returns/ReturnsPage';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../../app/AuthProvider';
@@ -1206,10 +1207,17 @@ export function SaleDetailsPage() {
             ]}
           >
             {sale.items.map((item) => (
-              <tr key={item.variant_id}>
+              <tr key={item.id ?? item.variant_id}>
                 <td>
                   <strong>{item.product_name}</strong>
                   <span className="record-secondary">{item.sku}</span>
+                  {Boolean(item.selected_options?.length) && (
+                    <span className="record-secondary">
+                      {item.selected_options
+                        ?.map((option) => option.option_label)
+                        .join(', ')}
+                    </span>
+                  )}
                 </td>
                 <td className="record-number">
                   {item.quantity} {item.unit}
@@ -1269,11 +1277,26 @@ export function SaleDetailsPage() {
               THB
             </p>
           ))}
-          {sale.returns?.map((item) => (
-            <p key={item.id}>
-              {item.number} · {labelCode(item.status)}
-            </p>
-          ))}
+          {sale.stock_policy === 'MENU_ONLY' &&
+          sale.status === 'COMPLETED' &&
+          tenant.can('returns.read') ? (
+            <SaleReturnActions
+              key={JSON.stringify([
+                state.session?.user.id,
+                org,
+                tenant.branchID,
+                sale.id,
+              ])}
+              saleID={sale.id}
+              documents={sale.returns ?? []}
+            />
+          ) : (
+            sale.returns?.map((item) => (
+              <p key={item.id}>
+                {item.number} · {labelCode(item.status)}
+              </p>
+            ))
+          )}
         </Card>
         <Card>
           <div className="no-print sale-receipt-controls">
@@ -1343,11 +1366,18 @@ export function Receipt({
       </p>
       <hr />
       {sale.items.map((item) => (
-        <div className="receipt-item" key={item.variant_id}>
+        <div className="receipt-item" key={item.id ?? item.variant_id}>
           <strong>{item.product_name}</strong>
           <span>
             {item.sku} · {item.variant_name}
           </span>
+          {Boolean(item.selected_options?.length) && (
+            <span>
+              {item.selected_options
+                ?.map((option) => option.option_label)
+                .join(', ')}
+            </span>
+          )}
           <div>
             <span>
               {item.quantity} {item.unit} × {moneyText(item.unit_price)}

@@ -62,7 +62,7 @@ export default function MarketDemo() {
             {thai ? 'สาธิตเท่านั้น · ไม่รับออเดอร์' : 'Demo only · No orders'}
           </span>
           <h2 id="market-demo-title">
-            {thai ? 'ร้านจำลองตลาดสี่ซอย' : 'Si Soi Market demo'}
+            {thai ? 'ตัวอย่างร้านอาหารในระบบ' : 'Sample restaurant directory'}
           </h2>
           <p>
             {thai

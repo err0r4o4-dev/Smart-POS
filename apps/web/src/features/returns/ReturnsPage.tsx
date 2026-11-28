@@ -226,6 +226,67 @@ function ReturnsWorkspace({ refunds }: { refunds: boolean }) {
     </div>
   );
 }
+export function SaleReturnActions({
+  saleID,
+  documents,
+}: {
+  saleID: string;
+  documents: { id: string; number: string; status: string }[];
+}) {
+  const tenant = useOrganization();
+  const { language, labelCode } = useLanguage();
+  const text = copy[language];
+  const command = useReturnsCommand();
+  const [creating, setCreating] = useState(false);
+  const [selected, setSelected] = useState('');
+  const canCreate = tenant.can('returns.create');
+  const sale = useReturnsQuery<ReturnableSale>(
+    canCreate && creating ? `/returns/sales/${saleID}` : '',
+  );
+  return (
+    <section className="returns-page no-print">
+      <h3>{text.returns}</h3>
+      <CatalogError error={command.error} />
+      {canCreate && (
+        <Button
+          type="button"
+          aria-expanded={creating}
+          onClick={() => setCreating(!creating)}
+        >
+          {text.startReturn}
+        </Button>
+      )}
+      {canCreate && creating && (
+        <>
+          {sale.isPending && <Loading>{text.loading}</Loading>}
+          <CatalogError error={sale.error} />
+          {sale.isError && (
+            <Button onClick={() => void sale.refetch()}>{text.retry}</Button>
+          )}
+          {sale.data?.stock_policy === 'MENU_ONLY' && (
+            <ReturnLines
+              sale={sale.data}
+              text={text}
+              command={command}
+              created={(id) => {
+                setCreating(false);
+                setSelected(id);
+              }}
+            />
+          )}
+        </>
+      )}
+      {documents.map((item) => (
+        <p key={item.id}>
+          <Button type="button" onClick={() => setSelected(item.id)}>
+            {item.number} · {labelCode(item.status)}
+          </Button>
+        </p>
+      ))}
+      {selected && <ReturnPanel id={selected} text={text} command={command} />}
+    </section>
+  );
+}
 function ReturnForm({
   text,
   command,
@@ -371,15 +432,21 @@ function ReturnLines({
         const disposition = isMenuOnly
           ? 'NO_STOCK_RETURN'
           : (dispositions[item.id] ?? 'RESTOCK_SELLABLE');
+        const options = item.selected_options
+          ?.map((option) => option.option_label)
+          .join(', ');
+        const lineName = options ? `${item.sku} (${options})` : item.sku;
         return (
           <fieldset key={item.id} className="returns-line">
             <legend>
-              {item.product_name} / {item.sku}
+              {item.product_name} / {lineName}
             </legend>
             <p>
               {text.returned}: {item.returned_quantity} · {text.remaining}:{' '}
-              {item.returnable_quantity} · {text.historical}: {item.line_total}{' '}
+              {item.returnable_quantity} · {text.paidPerUnit}: {item.unit_price}{' '}
               THB
+              {' · '}
+              {text.historical}: {item.line_total} THB
             </p>
             {isTracked && disposition !== 'NO_STOCK_RETURN' && (
               <>
@@ -399,7 +466,7 @@ function ReturnLines({
               </>
             )}
             <div className="tenant-form-grid">
-              <Field label={`${text.quantity} ${item.sku}`}>
+              <Field label={`${text.quantity} ${lineName}`}>
                 <input
                   inputMode="decimal"
                   value={quantities[item.id] ?? ''}

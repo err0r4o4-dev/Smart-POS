@@ -6,6 +6,7 @@ import { ReturnsPage } from './ReturnsPage';
 
 const mocks = vi.hoisted(() => ({
   policy: 'MENU_ONLY' as string | undefined,
+  configured: false,
   paths: [] as string[],
   run: vi.fn(),
   refetch: vi.fn(),
@@ -41,6 +42,22 @@ vi.mock('./returns-hooks', () => ({
               line_total: '20.00',
               stock_location_id: 'loc',
             },
+            ...(mocks.configured
+              ? [
+                  {
+                    id: 'egg-line',
+                    variant_id: 'v',
+                    sku: 'DISH',
+                    product_name: 'Dish',
+                    returnable_quantity: '1.000',
+                    returned_quantity: '0',
+                    line_total: '15.25',
+                    selected_options: [
+                      { option_id: 'egg', option_label: 'Fried egg' },
+                    ],
+                  },
+                ]
+              : []),
           ],
         }
       : path.startsWith('/sales?')
@@ -69,6 +86,7 @@ vi.mock('../quality/BatchPicker', () => ({
 }));
 beforeEach(() => {
   mocks.policy = 'MENU_ONLY';
+  mocks.configured = false;
   mocks.paths = [];
   mocks.run.mockReset();
 });
@@ -82,6 +100,27 @@ function setup() {
     target: { value: 'sale' },
   });
 }
+it('submits the sale line selected by its saved topping', async () => {
+  mocks.configured = true;
+  setup();
+  fireEvent.change(screen.getByLabelText(/จำนวนคืน DISH.*Fried egg/), {
+    target: { value: '1' },
+  });
+  fireEvent.change(screen.getByLabelText('เหตุผลคืนสินค้า / หลักฐานตรวจสภาพ'), {
+    target: { value: 'reason' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'บันทึกฉบับร่างคืนสินค้า' }),
+  );
+  await waitFor(() =>
+    expect(mocks.run).toHaveBeenCalledWith(
+      '/returns',
+      expect.objectContaining({
+        items: [expect.objectContaining({ original_sale_item_id: 'egg-line' })],
+      }),
+    ),
+  );
+});
 it('creates a financial-only menu return without loading stock locations or batch controls', async () => {
   setup();
   expect(mocks.paths.some((path) => path.startsWith('/inventory/'))).toBe(

@@ -604,8 +604,12 @@
   box-shadow: var(--shadow-card);
 }
 .customer-store-cover {
+  position: relative;
   height: clamp(140px, 22vw, 240px);
   background: var(--primary-subtle);
+}
+.customer-store-cover[data-store-slug='erthehe'] {
+  height: var(--discovery-shop-cover-height);
 }
 .customer-store-cover img {
   width: 100%;
@@ -620,6 +624,7 @@
   padding: 0 var(--space-6) var(--space-5);
 }
 .customer-store-logo {
+  position: relative;
   display: grid;
   place-items: center;
   flex-shrink: 0;
@@ -634,6 +639,7 @@
 }
 .customer-store-copy {
   min-width: 0;
+  overflow-wrap: anywhere;
   padding-top: var(--space-3);
 }
 .customer-store-copy h1 {
@@ -734,34 +740,6 @@
   color: var(--text-secondary);
   font-size: var(--font-caption);
 }
-.customer-category-chips {
-  display: flex;
-  gap: var(--space-2);
-  overflow-x: auto;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-.customer-category-chips button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
-  min-height: 44px;
-  padding-inline: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--font-caption);
-  font-weight: 600;
-  cursor: pointer;
-}
-.customer-category-chips button[aria-pressed='true'] {
-  background: var(--primary);
-  border-color: var(--primary);
-}
-.customer-category-chips button:focus-visible,
 .customer-menu-details-link:focus-visible {
   outline: 2px solid var(--primary-strong);
   outline-offset: 2px;
@@ -1185,6 +1163,9 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: var(--space-6);
   }
+}
+
+@media (width < 768px) {
 }
 
 @media (max-width: 599px) {

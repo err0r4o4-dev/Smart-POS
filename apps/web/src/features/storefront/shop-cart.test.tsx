@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useShopCart } from './shop-cart';
+import { cartLineInput, useShopCart } from './shop-cart';
 
 const product = {
   variant_id: '11111111-1111-4111-8111-111111111111',
@@ -18,6 +18,43 @@ const product = {
 };
 beforeEach(() => localStorage.clear());
 afterEach(() => vi.restoreAllMocks());
+
+it('keeps the same dish with and without a topping in separate cart lines', () => {
+  const cart = renderHook(() => useShopCart('configured-dish'));
+  const group = '22222222-2222-4222-8222-222222222222';
+  const egg = '33333333-3333-4333-8333-333333333333';
+  const dish = {
+    ...product,
+    modifier_groups: [
+      {
+        id: group,
+        label: 'Toppings',
+        min_choices: 0,
+        max_choices: 1,
+        options: [{ id: egg, label: 'Fried egg', extra_price: '10.25' }],
+      },
+    ],
+  };
+  const choices = [{ group_id: group, option_ids: [egg] }];
+  act(() => {
+    expect(cart.result.current.add(dish, '2')).toBe(true);
+    expect(cart.result.current.add(dish, '1', choices)).toBe(true);
+    expect(cart.result.current.add(dish, '1', choices)).toBe(true);
+  });
+  expect(
+    cart.result.current.items.map(({ quantity, unit_price }) => [
+      quantity,
+      unit_price,
+    ]),
+  ).toEqual([
+    ['2.000', '19.99'],
+    ['2.000', '30.24'],
+  ]);
+  expect(cart.result.current.items.map(cartLineInput)).toEqual([
+    { variant_id: product.variant_id, quantity: '2.000' },
+    { variant_id: product.variant_id, quantity: '2.000', choices },
+  ]);
+});
 
 it('synchronizes header and catalog snapshots and preserves product image', () => {
   const first = renderHook(() => useShopCart('shared-cart'));

@@ -1,106 +1,55 @@
-import { ArrowRight, Flame, Search } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
 import '../landing/landing.css';
 import './shop-discovery.css';
 
-export function ShopDirectoryHero({
-  suggestions = [],
-}: {
-  suggestions?: readonly string[];
-}) {
+export function ShopDirectoryHero() {
   const { t } = useLanguage();
-  const [params, setParams] = useSearchParams();
-  const query = params.get('q') ?? '';
-
-  function search(value: string) {
-    const next = new URLSearchParams(params);
-    next.delete('type');
-    if (value) next.set('q', value);
-    else next.delete('q');
-    next.delete('page');
-    if (next.toString() !== params.toString()) {
-      setParams(next, { replace: true, preventScrollReset: true });
-    }
-  }
-
-  function showResults() {
-    document.getElementById('storefront-results')?.focus();
-  }
 
   return (
-    <div className="landing-page shop-discovery-hero">
-      <section className="landing-hero" aria-labelledby="shop-discovery-title">
-        <div className="landing-hero-art" aria-hidden="true">
-          <img
-            src="/images/home/reference/hero-meal.webp"
-            alt=""
-            width="807"
-            height="238"
-            fetchPriority="high"
-          />
-        </div>
-        <div className="landing-container landing-hero-inner">
-          <div className="landing-hero-copy">
-            <h1 id="shop-discovery-title">
-              {t('landing.heroTitleLead')}
-              <span className="landing-title-accent">
-                {t('landing.heroTitleAccent')}
-              </span>
-            </h1>
-            <p className="landing-hero-description">
-              {t('landing.heroDescription')}
-            </p>
-            <form
-              className="landing-search"
-              role="search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (query !== query.trim()) search(query.trim());
-                showResults();
-              }}
+    <section
+      className="landing-hero shop-discovery-hero"
+      aria-labelledby="shop-discovery-title"
+    >
+      <div className="landing-hero-art shop-discovery-art" aria-hidden="true">
+        <img
+          src="/images/shop-directory-market-stall.webp"
+          alt=""
+          width="590"
+          height="424"
+          fetchPriority="high"
+        />
+        <svg
+          className="shop-discovery-wave"
+          viewBox="0 0 284 301"
+          preserveAspectRatio="none"
+          focusable="false"
+        >
+          <defs>
+            <clipPath
+              id="shop-discovery-photo-edge"
+              clipPathUnits="objectBoundingBox"
             >
-              <Search size={20} aria-hidden="true" />
-              <input
-                type="search"
-                aria-label={t('storefront.searchStores')}
-                placeholder={t('storefront.customer.searchByName')}
-                value={query}
-                onChange={(event) => search(event.target.value)}
-              />
-              <button className="button" type="submit">
-                {t('landing.search')}
-                <ArrowRight size={17} aria-hidden="true" />
-              </button>
-            </form>
-            <div className="shop-discovery-hero-actions">
-              {suggestions.length > 0 && (
-                <div className="landing-popular">
-                  <span>
-                    <Flame size={15} aria-hidden="true" />
-                    {t('landing.trySearching')}
-                  </span>
-                  <ul>
-                    {suggestions.map((name) => (
-                      <li key={name}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            search(name);
-                            showResults();
-                          }}
-                        >
-                          {name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
+              <path d="M.2 0H1V1H.12C.098 .837 .101 .661 .123 .508C.148 .332 .184 .193 .2 0Z" />
+            </clipPath>
+          </defs>
+          <path
+            className="shop-discovery-wave-gold"
+            d="M250 0H286C263 58 212 100 177 153C146 199 141 252 172 301H116C87 254 86 202 118 157C157 104 224 61 250 0Z"
+          />
+          <path
+            className="shop-discovery-wave-highlight"
+            d="M29 301C34 231 73 184 132 142C88 193 84 251 116 301Z"
+          />
+        </svg>
+      </div>
+      <div className="landing-container landing-hero-inner">
+        <div className="landing-hero-copy shop-discovery-copy">
+          <h1 id="shop-discovery-title">{t('landing.directoryTitle')}</h1>
+          <p className="landing-hero-description">
+            {t('landing.directoryDescription')}
+          </p>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }

@@ -1,7 +1,8 @@
-import { useState, type MouseEvent } from 'react';
-import { ArrowLeft, Menu } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { Menu } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
+import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import { PublicAccountMenu } from '../auth/PublicAccountMenu';
@@ -9,17 +10,18 @@ import './landing.css';
 
 export function LandingHeader({
   variant = 'home',
+  shopCount,
 }: {
   variant?: 'home' | 'directory';
+  shopCount?: number;
 }) {
   const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
   const directory = variant === 'directory';
   const label = t(
     directory ? 'shell.customerStorefrontNavigation' : 'landing.homeNavigation',
   );
-  const backHome = directory ? t('landing.backToHome') : undefined;
-
   return (
     <header className="landing-header">
       <div className="layout-shell landing-header-inner">
@@ -31,13 +33,14 @@ export function LandingHeader({
           <Brand />
         </Link>
         <div className="landing-desktop-navigation">
-          <LandingNavigation backHome={backHome} label={label} />
+          <LandingNavigation label={label} directory={directory} shopCount={shopCount} />
         </div>
         <div className="landing-mobile-language">
           <LanguageSwitcher />
         </div>
         <details
           className="landing-mobile-menu"
+          ref={mobileMenu}
           onToggle={(event) => setMobileMenuOpen(event.currentTarget.open)}
         >
           <summary
@@ -47,7 +50,17 @@ export function LandingHeader({
           >
             <Menu size={22} aria-hidden="true" />
           </summary>
-          <LandingNavigation backHome={backHome} label={label} compactLanguage />
+          <LandingNavigation
+            label={label}
+            directory={directory}
+            shopCount={shopCount}
+            compactLanguage
+            onNavigate={() => {
+              if (!mobileMenu.current) return;
+              mobileMenu.current.open = false;
+              mobileMenu.current.querySelector('summary')?.focus();
+            }}
+          />
         </details>
         <PublicAccountMenu />
       </div>
@@ -56,16 +69,19 @@ export function LandingHeader({
 }
 
 function LandingNavigation({
-  backHome,
   label,
+  directory,
+  shopCount,
   compactLanguage = false,
+  onNavigate,
 }: {
-  backHome?: string;
   label: string;
+  directory: boolean;
+  shopCount?: number;
   compactLanguage?: boolean;
+  onNavigate?: () => void;
 }) {
-  const close = (event: MouseEvent<HTMLElement>) =>
-    event.currentTarget.closest('details')?.removeAttribute('open');
+  const { t, language } = useLanguage();
   return (
     <nav className="landing-navigation" aria-label={label}>
       <div className="landing-nav-actions">

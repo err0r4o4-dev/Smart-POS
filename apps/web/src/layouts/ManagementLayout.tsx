@@ -68,7 +68,11 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
   }[area];
   const rawItems =
     area === 'management'
-      ? navigation
+      ? navigation.filter(
+          (item) =>
+            item.to !== paths.diningTables ||
+            tenant.context?.organization.business_type === 'RESTAURANT',
+        )
       : state.status === 'authenticated'
         ? accountNavigation
         : [

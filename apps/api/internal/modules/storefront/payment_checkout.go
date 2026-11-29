@@ -21,7 +21,7 @@ func (service *Service) CreateCustomerCheckout(ctx context.Context, slug string,
 	if _, err := service.BeginCustomerPayment(ctx, slug, input); err != nil {
 		return CustomerCheckout{}, err
 	}
-	attempt, err := service.prepareCustomerDispatch(ctx, slug, input)
+	attempt, charge, err := service.prepareCustomerDispatch(ctx, slug, input)
 	if err != nil {
 		return CustomerCheckout{}, err
 	}
@@ -30,7 +30,7 @@ func (service *Service) CreateCustomerCheckout(ctx context.Context, slug string,
 	}
 	network, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	session, err := service.CustomerPayments.CreateCustomerCheckout(network, attempt.Charge())
+	session, err := service.CustomerPayments.CreateCustomerCheckout(network, charge)
 	if err != nil {
 		return CustomerCheckout{}, paymentError(err)
 	}
@@ -60,33 +60,42 @@ func (service *Service) RecoverCustomerCheckout(ctx context.Context, slug string
 	return service.recordCustomerObservation(ctx, slug, input, session, "RETRIEVE")
 }
 
-func (service *Service) prepareCustomerDispatch(ctx context.Context, slug string, input TrackingInput) (PaymentAttempt, error) {
+func (service *Service) prepareCustomerDispatch(ctx context.Context, slug string, input TrackingInput) (PaymentAttempt, stripe.CustomerCharge, error) {
 	tx, org, err := service.trackingPaymentTx(ctx, slug, input)
 	if err != nil {
-		return PaymentAttempt{}, err
+		return PaymentAttempt{}, stripe.CustomerCharge{}, err
 	}
 	defer tx.Rollback(ctx)
 	attempt, err := readPayment(ctx, tx, org, input.OrderID)
 	if err != nil {
-		return PaymentAttempt{}, err
+		return PaymentAttempt{}, stripe.CustomerCharge{}, err
 	}
+	charge := attempt.Charge()
 	if attempt.SessionID != nil {
-		return attempt, paymentError(tx.Commit(ctx))
+		return attempt, charge, paymentError(tx.Commit(ctx))
 	}
-	fingerprint, err := service.CustomerPayments.CustomerRequestFingerprint(attempt.Charge())
+	fingerprint, err := service.CustomerPayments.CustomerRequestFingerprint(charge)
 	if err != nil {
-		return PaymentAttempt{}, paymentError(err)
+		return PaymentAttempt{}, stripe.CustomerCharge{}, paymentError(err)
 	}
 	var previous string
 	var withinRetention bool
 	err = tx.QueryRow(ctx, `SELECT request_fingerprint,created_at<=statement_timestamp() AND created_at>statement_timestamp()-interval '23 hours'
  FROM online_payment_dispatches WHERE organization_id=$1 AND order_id=$2`, org, input.OrderID).Scan(&previous, &withinRetention)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return PaymentAttempt{}, paymentError(err)
+		return PaymentAttempt{}, stripe.CustomerCharge{}, paymentError(err)
 	}
 	missing := errors.Is(err, pgx.ErrNoRows)
-	if !missing && (previous != fingerprint || !withinRetention) {
-		return PaymentAttempt{}, ErrConflict
+	if !missing {
+		if !withinRetention {
+			return PaymentAttempt{}, stripe.CustomerCharge{}, ErrConflict
+		}
+		if previous != fingerprint {
+			charge, err = service.matchCustomerDispatch(charge, previous)
+			if err != nil {
+				return PaymentAttempt{}, stripe.CustomerCharge{}, err
+			}
+		}
 	}
 	var eligible bool
 	err = tx.QueryRow(ctx, `SELECT attempt.state='REQUESTED' AND NOT attempt.stock_hold_released
@@ -95,24 +104,20 @@ func (service *Service) prepareCustomerDispatch(ctx context.Context, slug string
  FROM online_payment_attempts attempt JOIN online_orders doc ON doc.organization_id=attempt.organization_id AND doc.id=attempt.order_id
  JOIN storefronts shop ON shop.organization_id=attempt.organization_id WHERE attempt.organization_id=$1 AND attempt.order_id=$2`, org, input.OrderID).Scan(&eligible)
 	if err != nil {
-		return PaymentAttempt{}, paymentError(err)
+		return PaymentAttempt{}, stripe.CustomerCharge{}, paymentError(err)
 	}
 	if !eligible {
-		return PaymentAttempt{}, ErrConflict
+		return PaymentAttempt{}, stripe.CustomerCharge{}, ErrConflict
 	}
 	if missing {
 		if _, err = tx.Exec(ctx, "INSERT INTO online_payment_dispatches(organization_id,order_id,request_fingerprint) VALUES($1,$2,$3)", org, input.OrderID, fingerprint); err != nil {
-			return PaymentAttempt{}, paymentError(err)
+			return PaymentAttempt{}, stripe.CustomerCharge{}, paymentError(err)
 		}
 	}
-	return attempt, paymentError(tx.Commit(ctx))
+	return attempt, charge, paymentError(tx.Commit(ctx))
 }
 
 func (service *Service) checkCustomerDispatchIdentity(ctx context.Context, slug string, input TrackingInput, charge stripe.CustomerCharge) error {
-	fingerprint, err := service.CustomerPayments.CustomerRequestFingerprint(charge)
-	if err != nil {
-		return paymentError(err)
-	}
 	tx, org, err := service.trackingPaymentTx(ctx, slug, input)
 	if err != nil {
 		return err
@@ -126,10 +131,23 @@ func (service *Service) checkCustomerDispatchIdentity(ctx context.Context, slug 
 	if err != nil {
 		return paymentError(err)
 	}
-	if previous != fingerprint {
-		return ErrConflict
+	_, err = service.matchCustomerDispatch(charge, previous)
+	return err
+}
+
+func (service *Service) matchCustomerDispatch(charge stripe.CustomerCharge, previous string) (stripe.CustomerCharge, error) {
+	// A retry must use the exact form recorded before the provider call, including older card-only dispatches.
+	for _, legacy := range []bool{false, true} {
+		charge.LegacyCardOnly = legacy
+		fingerprint, err := service.CustomerPayments.CustomerRequestFingerprint(charge)
+		if err != nil {
+			return stripe.CustomerCharge{}, paymentError(err)
+		}
+		if previous == fingerprint {
+			return charge, nil
+		}
 	}
-	return nil
+	return stripe.CustomerCharge{}, ErrConflict
 }
 
 func (service *Service) recordCustomerObservation(ctx context.Context, slug string, input TrackingInput, session stripe.CustomerSession, source string) (CustomerCheckout, error) {

@@ -6,6 +6,7 @@ export interface ShopSummary {
   slug: string;
   name: string;
   accepting_orders: boolean;
+  customer_checkout_enabled?: boolean;
   cover_image_url?: string;
 }
 export interface ShopDirectoryEntry extends ShopSummary {

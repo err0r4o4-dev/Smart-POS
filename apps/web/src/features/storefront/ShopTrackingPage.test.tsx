@@ -143,6 +143,43 @@ it.each([
   },
 );
 
+it('opens tracking after the automatic checkout return is verified as paid', async () => {
+  sessionStorage.setItem(
+    'shop-payment-return:shop:order',
+    JSON.stringify({
+      slug: 'shop',
+      orderId: 'order',
+      token,
+      savedAt: Date.now(),
+      verifyBeforeTracking: true,
+    }),
+  );
+  let state = 'PROCESSING';
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/payment/recover')
+      ? { attempt: { ...attempt, state } }
+      : { ...order, payment_status: state === 'PAID' ? 'PAID_AT_STORE' : 'UNPAID' },
+  );
+  view('/shop/shop/orders/order?payment_return=1', true);
+  const check = await screen.findByRole('button', {
+    name: 'Check payment status',
+  });
+  await waitFor(() => expect(check).toBeEnabled());
+  expect(request).toHaveBeenCalledWith(
+    '/shop/payment/recover',
+    expect.objectContaining({
+      body: { order_id: 'order', access_token: token },
+    }),
+  );
+  expect(screen.queryByText('WEB-TEST')).not.toBeInTheDocument();
+  expect(request.mock.calls.some(([path]) => path.endsWith('/track'))).toBe(
+    false,
+  );
+  state = 'PAID';
+  fireEvent.click(check);
+  expect(await screen.findByText('WEB-TEST')).toBeVisible();
+});
+
 it('restores the tracking token after checkout returns without its fragment', async () => {
   const first = view();
   fireEvent.click(await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }));

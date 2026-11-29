@@ -141,6 +141,7 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	result.OnlineTerminalID = ""
 	result.BranchID = ""
 	result.LocationID = ""
+	result.CustomerCheckoutEnabled = service.CustomerPayments != nil && service.CustomerPayments.Enabled()
 	return result, nil
 }
 func (service *Service) Settings(ctx context.Context, user, org string) (*Settings, error) {

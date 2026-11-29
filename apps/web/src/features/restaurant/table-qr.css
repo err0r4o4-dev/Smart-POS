@@ -44,3 +44,28 @@
 .table-qr-landing h1 {
   font-size: var(--font-page-mobile);
 }
+
+.table-qr-landing .table-qr-store {
+  max-width: 48rem;
+}
+
+.table-qr-menu {
+  margin-block-start: var(--space-5);
+}
+
+.table-qr-menu ul {
+  padding: 0;
+  list-style: none;
+}
+
+.table-qr-menu li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--border);
+}
+
+.table-qr-menu small {
+  display: block;
+}

@@ -312,13 +312,34 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 			}
 			return strings.TrimSpace(response.Body.String())
 		}
-		if got := scan(org, issued.QRToken, origin, http.StatusOK); got != `{"data":{"code":"T1","name":"Renamed table"}}` {
-			t.Fatal("public scan did not return exactly the expected public table fields")
+		var publicMenu struct {
+			Data struct {
+				Code       string
+				Name       string
+				Restaurant *struct {
+					Name string
+					Menu []map[string]string
+				}
+			}
+		}
+		if err := json.Unmarshal([]byte(scan(org, issued.QRToken, origin, http.StatusOK)), &publicMenu); err != nil {
+			t.Fatal(err)
+		}
+		data := publicMenu.Data
+		if data.Code != "T1" || data.Name != "Renamed table" || data.Restaurant == nil || data.Restaurant.Name != profile.Name || len(data.Restaurant.Menu) == 0 {
+			t.Fatal("valid QR did not return its completed restaurant and table with a menu")
+		}
+		for _, item := range data.Restaurant.Menu {
+			if len(item) != 4 || item["name"] == "" || item["category"] == "" || item["price"] == "" {
+				t.Fatal("QR menu did not use the customer-facing field allowlist")
+			}
 		}
 		scan(other, issued.QRToken, origin, http.StatusNotFound)
 		scan(org, originalQR.QRToken, origin, http.StatusNotFound)
 		scan(org, issued.QRToken, "https://other.example.test", http.StatusForbidden)
-		scan(other, foreign.QRToken, origin, http.StatusOK)
+		if got := scan(other, foreign.QRToken, origin, http.StatusOK); got != `{"data":{"code":"T1","name":"Other restaurant table"}}` {
+			t.Fatal("QR exposed a storefront before its setup was complete")
+		}
 		for _, tc := range []struct {
 			org, otherOrg string
 			own, otherQR  restaurant.IssuedTableQRToken
@@ -353,6 +374,51 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		scan(other, foreign.QRToken, origin, http.StatusNotFound)
 	})
 	verifyBranchlessSettings(t, ctx, guestCtx, organizations, owner, guest, org)
+	t.Run("owner manages tables after setup", func(t *testing.T) {
+		saved, err := service.DiningTables(ctx, owner, org)
+		if err != nil || len(saved) != 1 || saved[0].Code != issued.Code {
+			t.Fatalf("read completed restaurant tables: %v", err)
+		}
+		if _, err = service.DiningTables(guestCtx, guest, org); !errors.Is(err, organization.ErrDenied) {
+			t.Fatalf("non-owner read table settings: %v", err)
+		}
+		public := &storefront.Service{Organization: organizations}
+		added, err := service.SaveDiningTable(ctx, owner, org, restaurant.DiningTableInput{
+			Code: "ADDED", Name: "New table", Seats: 2,
+		})
+		if err != nil || added.IssuedQR == nil {
+			t.Fatalf("add table to completed restaurant: %v", err)
+		}
+		original := saved[0]
+		edit := restaurant.DiningTableInput{Code: original.Code, Name: "Edited name", Seats: 3, Revision: &original.Revision}
+		edited, err := service.SaveDiningTable(ctx, owner, org, edit)
+		if err != nil || edited.IssuedQR != nil {
+			t.Fatalf("edit table without issuing a new QR: %v", err)
+		}
+		if got, err := public.PublicTableQR(ctx, org, issued.QRToken); err != nil || got.Name != edit.Name {
+			t.Fatalf("edit did not preserve original QR: %v", err)
+		}
+		edit.RotateQR = true
+		if _, err = service.SaveDiningTable(ctx, owner, org, edit); !errors.Is(err, restaurant.ErrConflict) {
+			t.Fatalf("stale revision changed the table: %v", err)
+		}
+		edit.Revision = &edited.Table.Revision
+		rotated, err := service.SaveDiningTable(ctx, owner, org, edit)
+		if err != nil || rotated.IssuedQR == nil {
+			t.Fatalf("rotate table QR: %v", err)
+		}
+		if _, err = public.PublicTableQR(ctx, org, issued.QRToken); !errors.Is(err, storefront.ErrNotFound) {
+			t.Fatalf("superseded QR was accepted: %v", err)
+		}
+		for _, token := range []*restaurant.IssuedTableQRToken{rotated.IssuedQR, added.IssuedQR} {
+			if got, err := public.PublicTableQR(ctx, org, token.QRToken); err != nil || got.Code != token.Code {
+				t.Fatalf("current QR did not resolve for its table: %v", err)
+			}
+			if _, err = public.PublicTableQR(ctx, other, token.QRToken); !errors.Is(err, storefront.ErrNotFound) {
+				t.Fatalf("current QR resolved in another restaurant: %v", err)
+			}
+		}
+	})
 	t.Run("availability_settings", func(t *testing.T) {
 		verifyAvailabilitySettings(t, ctx, guestCtx, service, owner, guest, org)
 	})

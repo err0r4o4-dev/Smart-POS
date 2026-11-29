@@ -808,7 +808,7 @@ paths:
     post:
       operationId: createCustomerCheckout
       security: []
-      description: Requires an allowed Origin and tracking token; limited to 20 requests per IP per hour. Provider dispatch is idempotent and recovery may be required after an uncertain response.
+      description: Opens Stripe test Checkout for PromptPay. Requires an allowed Origin and tracking token; limited to 20 requests per IP per hour. Provider dispatch is idempotent and recovery may be required after an uncertain response.
       requestBody:
         required: true
         content:
@@ -1183,7 +1183,7 @@ paths:
     post:
       operationId: resolveRestaurantTableQR
       security: []
-      description: Allowed Origin, shared guest tracking and table QR quota of 120/IP/minute. Resolves a current QR for an active table in the specified active restaurant with table QR enabled. It does not publish the storefront, start a session, or accept an order.
+      description: Allowed Origin, shared guest tracking and table QR quota of 120/IP/minute. Resolves a current QR for an active table in the specified active restaurant with table QR enabled. Returns a read-only menu for a completed dine-in restaurant without publishing it in the shop directory, starting a session, or accepting an order.
       requestBody:
         required: true
         content:
@@ -1213,6 +1213,24 @@ paths:
                     properties:
                       code: { type: string }
                       name: { type: string }
+                      restaurant:
+                        type: object
+                        additionalProperties: false
+                        description: Omitted when the restaurant has not completed setup or dine-in is disabled.
+                        required: [name, menu]
+                        properties:
+                          name: { type: string }
+                          menu:
+                            type: array
+                            items:
+                              type: object
+                              additionalProperties: false
+                              required: [name, variant, category, price]
+                              properties:
+                                name: { type: string }
+                                variant: { type: string }
+                                category: { type: string }
+                                price: { type: string, pattern: '^[0-9]+\.[0-9]{2}$', description: Exact base price in THB. }
         '400':
           description: Invalid JSON body
         '403':
@@ -1487,7 +1505,8 @@ paths:
                           properties:
                             product_name: { type: string }
                             variant_name: { type: string }
-                            unit_price: { type: string, pattern: '^[0-9]+\.[0-9]{2}$' }
+                            unit_price:
+                              { type: string, pattern: '^[0-9]+\.[0-9]{2}$' }
         '400':
           description: Invalid conversation or details not eligible to be forwarded.
         '403':
@@ -18859,7 +18878,8 @@ paths:
                   type: array
                   minItems: 1
                   maxItems: 20
-                  items: { $ref: '#/components/schemas/ManagedMenuModifierGroup' }
+                  items:
+                    { $ref: '#/components/schemas/ManagedMenuModifierGroup' }
       responses:
         '200': { $ref: '#/components/responses/MenuModifierSettings' }
         '400': { $ref: '#/components/responses/InvalidInput' }
@@ -19174,6 +19194,79 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RestaurantSettingsInput'
+  /api/v1/organizations/{id}/restaurant/dining-tables:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    get:
+      operationId: listOrganizationDiningTables
+      security:
+        - sessionCookie: []
+      description: Lists active tables for a completed restaurant. Requires active Owner, organization.update and live MFA. Responses are no-store and never include QR tokens.
+      responses:
+        '200':
+          description: Active tables.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      { $ref: '#/components/schemas/OrganizationDiningTable' }
+        '401': *a1
+        '403': *a1
+        '404': *a1
+        '409': *a1
+        '503': *a1
+    put:
+      operationId: saveOrganizationDiningTable
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      description: Requires active Owner, organization.update and live MFA. Creates when revision is omitted; otherwise edits the same code only if the revision matches. Creation and explicit rotation return a QR token once and enable table scans. Rotation ends the affected table sessions; enabling scans does not restore previously disabled QR codes. No change to order admission. Responses are no-store.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, name, seats]
+              properties:
+                code:
+                  { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }
+                name: { type: string, minLength: 1, maxLength: 100 }
+                seats: { type: integer, minimum: 1, maximum: 100 }
+                revision: { type: string, format: date-time }
+                rotate_qr: { type: boolean }
+      responses:
+        '200':
+          description: Saved table, with a token only if issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [table]
+                    properties:
+                      table:
+                        { $ref: '#/components/schemas/OrganizationDiningTable' }
+                      issued_qr:
+                        {
+                          $ref: '#/components/schemas/RestaurantIssuedTableQRToken',
+                        }
+        '400': *a1
+        '401': *a1
+        '403': *a1
+        '404': *a1
+        '409': *a1
+        '503': *a1
   /api/v1/organizations/{id}/restaurant/tables:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -19635,6 +19728,15 @@ components:
           type: array
           description: Returned only by an authorized table setup mutation that issues or rotates table bearer tokens, including its exact actor-scoped idempotent replay. Omitted from setup reads and audit events. A later rotation invalidates earlier tokens, including tokens in an older replay. Treat these values as secrets; do not log them or persist them in browser storage.
           items: { $ref: '#/components/schemas/RestaurantIssuedTableQRToken' }
+    OrganizationDiningTable:
+      type: object
+      additionalProperties: false
+      required: [code, name, seats, revision]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        seats: { type: integer, minimum: 1, maximum: 100 }
+        revision: { type: string, format: date-time }
     RestaurantIssuedTableQRToken:
       type: object
       additionalProperties: false
@@ -20152,6 +20254,9 @@ components:
         - revision
         - category_codes
       properties:
+        customer_checkout_enabled:
+          type: boolean
+          description: Present in public storefront settings when customer Stripe test Checkout is enabled.
         assistant_enabled:
           type: boolean
           description: Present only when the local storefront assistant pilot is enabled.
@@ -20659,7 +20764,8 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [group_id, group_label, option_id, option_label, extra_price]
+            required:
+              [group_id, group_label, option_id, option_label, extra_price]
             properties:
               group_id: { type: string, format: uuid }
               group_label: { type: string }

@@ -5,8 +5,7 @@ import { Check, Copy, Printer } from 'lucide-react';
 import { QRCodeSVG } from '../../lib/qr-code';
 import { Button, Card } from '../../components/ui/primitives';
 import type { ShopSettings } from '../../lib/storefront-api';
-import { Field, Table } from '../inventory/InventoryUI';
-import { CommandState, QueryState } from './RestaurantUI';
+import { CommandState, Field, QueryState, Table } from './RestaurantUI';
 import {
   useRestaurantCommand,
   useRestaurantQuery,

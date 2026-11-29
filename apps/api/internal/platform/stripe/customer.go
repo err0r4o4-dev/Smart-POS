@@ -45,6 +45,7 @@ type CustomerCharge struct {
 	Slug           string
 	AmountMinor    int64
 	ExpiresAt      time.Time
+	LegacyCardOnly bool
 }
 
 func (charge CustomerCharge) Validate() error {
@@ -114,9 +115,13 @@ func (client *CustomerClient) CustomerRequestFingerprint(charge CustomerCharge) 
 
 func (client *CustomerClient) customerCheckoutForm(charge CustomerCharge) url.Values {
 	returnPath := client.client.origin + "/shop/" + charge.Slug + "/track/" + charge.OrderID
+	method := "promptpay"
+	if charge.LegacyCardOnly {
+		method = "card"
+	}
 	form := url.Values{
 		"mode": {"payment"}, "success_url": {returnPath + "?payment_return=1"}, "cancel_url": {returnPath + "?payment_return=1"},
-		"payment_method_types[0]": {"card"}, "expires_at": {strconv.FormatInt(charge.ExpiresAt.Unix(), 10)},
+		"payment_method_types[0]": {method}, "expires_at": {strconv.FormatInt(charge.ExpiresAt.Unix(), 10)},
 		"line_items[0][price_data][currency]": {"thb"}, "line_items[0][price_data][unit_amount]": {strconv.FormatInt(charge.AmountMinor, 10)},
 		"line_items[0][price_data][product_data][name]": {"SmartPOS test order " + charge.OrderID}, "line_items[0][quantity]": {"1"},
 	}

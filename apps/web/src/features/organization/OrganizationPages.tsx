@@ -7,7 +7,7 @@ import {
   useState,
   type FormEvent,
 } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -589,16 +589,19 @@ function SetupStepFields({
 export function SetupPage() {
   const { state } = useAuth();
   const tenant = useOrganization();
+  const [params] = useSearchParams();
+  const fromDiningTables = params.get('returnTo') === paths.diningTables;
   const scope = JSON.stringify([
     state.session?.user.id ?? null,
     tenant.context?.organization?.id ?? null,
-    tenant.branchID || null,
+    fromDiningTables ? null : tenant.branchID || null,
     tenant.context?.membership.role ?? null,
+    fromDiningTables,
   ]);
-  return <ScopedSetupPage key={scope} />;
+  return <ScopedSetupPage key={scope} fromDiningTables={fromDiningTables} />;
 }
 
-function ScopedSetupPage() {
+function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   const { t, localize } = useLanguage();
   const { state } = useAuth();
   const tenant = useOrganization();
@@ -616,7 +619,6 @@ function ScopedSetupPage() {
   const [rotationUncertain, setRotationUncertain] = useState(false);
   const [serverState, setServerState] = useState<SetupState | null>(null);
   const [issuedTokens, setIssuedTokens] = useState<IssuedTableQRToken[]>([]);
-  const [copyStatus, setCopyStatus] = useState('');
   const [createdContext, setCreatedContext] = useState<{
     organizationID: string;
     branchID: string;
@@ -640,7 +642,14 @@ function ScopedSetupPage() {
   const [isDirty, setIsDirty] = useState(false);
   const orgID =
     tenant.context?.organization?.id ?? createdContext?.organizationID ?? '';
-  const branchID = tenant.branchID || createdContext?.branchID || '';
+  const branchID = fromDiningTables
+    ? ''
+    : tenant.branchID || createdContext?.branchID || '';
+  const completedPath = fromDiningTables
+    ? paths.diningTables
+    : branchID
+      ? paths.dashboard
+      : paths.settings;
   const setupContext = orgID ? { organizationID: orgID, branchID } : null;
   const setupQuery = useQuery({
     queryKey: ['restaurant-setup', state.session?.user.id, orgID, branchID],
@@ -748,9 +757,7 @@ function ScopedSetupPage() {
   )
     return <Navigate to="/account" replace />;
   if (setupQuery.data?.complete === true)
-    return (
-      <Navigate to={branchID ? paths.dashboard : paths.settings} replace />
-    );
+    return <Navigate to={completedPath} replace />;
 
   const localIncomplete = localReadiness(form, t);
   const readinessItems = [
@@ -837,35 +844,6 @@ function ScopedSetupPage() {
       return t('organization.setupChargesInvalid');
     return '';
   };
-  const downloadIssuedTokens = () => {
-    const payload = JSON.stringify(issuedTokens, null, 2);
-    let objectURL: string | null = null;
-    try {
-      objectURL = URL.createObjectURL(
-        new Blob([payload], { type: 'application/json' }),
-      );
-      const link = document.createElement('a');
-      link.href = objectURL;
-      link.download = 'table-qr-secrets.json';
-      link.click();
-      if (activeRef.current) setCopyStatus(t('organization.setupDownloaded'));
-    } catch {
-      if (activeRef.current)
-        setCopyStatus(t('organization.setupDownloadFailed'));
-    } finally {
-      if (objectURL) {
-        const issuedURL = objectURL;
-        setTimeout(() => {
-          try {
-            URL.revokeObjectURL(issuedURL);
-          } catch {
-            if (activeRef.current)
-              setCopyStatus(t('organization.setupDownloadFailed'));
-          }
-        }, 0);
-      }
-    }
-  };
   const saveStep = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
@@ -910,10 +888,9 @@ function ScopedSetupPage() {
           ],
         });
         if (!activeRef.current) return;
-        navigate(
-          branchID ? result.dashboard || paths.dashboard : paths.settings,
-          { replace: true },
-        );
+        navigate((branchID && result.dashboard) || completedPath, {
+          replace: true,
+        });
       } catch (failure) {
         if (!activeRef.current) return;
         if (failure instanceof CompletionRecoveryError) {
@@ -1051,10 +1028,7 @@ function ScopedSetupPage() {
         async (section, key) => {
           if (!activeRef.current)
             throw new Error(t('organization.setupNoContext'));
-          if (section.key === 'tables') {
-            setIssuedTokens([]);
-            setCopyStatus('');
-          }
+          if (section.key === 'tables') setIssuedTokens([]);
           let result: SetupState;
           try {
             result = await saveSetupStep(
@@ -1081,7 +1055,6 @@ function ScopedSetupPage() {
             setIssuedTokens(issued_table_qr_tokens ?? []);
             if (form.services.service_modes.dine_in)
               setSavedTableCount(form.tables.tables.length);
-            setCopyStatus('');
           }
         },
       );
@@ -1373,57 +1346,11 @@ function ScopedSetupPage() {
                       </Button>
                     </>
                   )}
-                  {issuedTokens.length > 0 && (
+                  {step !== 2 && issuedTokens.length > 0 && (
                     <IssuedTableQRCards
                       organizationID={orgID}
                       tokens={issuedTokens}
                     />
-                  )}
-                  {issuedTokens.length > 0 && (
-                    <section aria-labelledby="issued-table-tokens">
-                      <h3 id="issued-table-tokens">
-                        {t('organization.setupIssuedTokens')}
-                      </h3>
-                      <p>{t('organization.setupTokenInstructions')}</p>
-                      <label className="tenant-field setup-field">
-                        <span>{t('organization.setupTableSecret')}</span>
-                        <textarea
-                          readOnly
-                          rows={5}
-                          value={JSON.stringify(issuedTokens, null, 2)}
-                        />
-                      </label>
-                      <div className="tenant-actions">
-                        <Button
-                          className="button-secondary"
-                          onClick={() => {
-                            void (async () => {
-                              try {
-                                await navigator.clipboard.writeText(
-                                  JSON.stringify(issuedTokens, null, 2),
-                                );
-                                if (activeRef.current)
-                                  setCopyStatus(t('organization.setupCopied'));
-                              } catch {
-                                if (activeRef.current)
-                                  setCopyStatus(
-                                    t('organization.setupCopyFailed'),
-                                  );
-                              }
-                            })();
-                          }}
-                        >
-                          {t('organization.setupCopyTokens')}
-                        </Button>
-                        <Button
-                          className="button-secondary"
-                          onClick={downloadIssuedTokens}
-                        >
-                          {t('organization.setupDownloadTokens')}
-                        </Button>
-                      </div>
-                      <p role="status">{localize(copyStatus)}</p>
-                    </section>
                   )}
                   {(error || rotationUncertain) && (
                     <ErrorMessage

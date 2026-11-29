@@ -225,6 +225,7 @@
       "/restaurant/tables",
       "/restaurant/queue",
       "/restaurant/settings",
+      "/settings/tables",
       "/table/:restaurantId"
     ]
   }

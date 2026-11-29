@@ -340,6 +340,12 @@ export const storefront = defineMessages({
       trackingStepPending: 'รอดำเนินการ',
       trackingStepReceived: 'ได้รับคำสั่งซื้อ',
       paymentTitle: 'ชำระเงิน',
+      confirmTestOrder: 'ฉันตรวจสอบรายการและยอดแล้ว และเข้าใจว่าระบบจะเปิดหน้าชำระเงินทดสอบของ Stripe',
+      openingPayment: 'กำลังเปิดหน้าชำระเงิน…',
+      checkingPayment: 'กำลังตรวจสอบผลชำระเงิน…',
+      retryOpeningPayment: 'ลองเปิดหน้าชำระเงินอีกครั้ง',
+      paymentLinkUnavailable:
+        'ยังเปิดหน้าชำระเงินไม่ได้ กรุณาลองอีกครั้งหรือติดต่อร้าน',
       paymentTestMode: 'โหมดทดสอบ',
       paymentTestModeNote:
         'ระบบนี้ใช้การชำระเงินทดสอบ ยังไม่ใช่ PromptPay จริง และจะไม่มีการตัดเงินจริง',
@@ -631,7 +637,8 @@ export const storefront = defineMessages({
       sortName: 'Store name',
       shopFilters: 'Store filters',
       foodCategories: 'Food categories',
-      foodCategoriesHelp: 'Select any categories customers can use to find your store.',
+      foodCategoriesHelp:
+        'Select any categories customers can use to find your store.',
       allCategories: 'All',
       areasTitle: 'Areas and communities',
       discoveryShops: 'Restaurants',
@@ -699,6 +706,12 @@ export const storefront = defineMessages({
       trackingStepPending: 'Pending',
       trackingStepReceived: 'Order received',
       paymentTitle: 'Payment',
+      confirmTestOrder: 'I reviewed the items and total and understand that Stripe test checkout will open.',
+      openingPayment: 'Opening checkout…',
+      checkingPayment: 'Checking payment…',
+      retryOpeningPayment: 'Try opening checkout again',
+      paymentLinkUnavailable:
+        'Checkout is unavailable. Try again or contact the store.',
       paymentTestMode: 'Test mode',
       paymentTestModeNote:
         'This store uses test payments. It is not real PromptPay and no money is charged.',

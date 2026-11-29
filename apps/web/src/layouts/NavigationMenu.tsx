@@ -6,6 +6,7 @@ import {
   House,
   LayoutDashboard,
   Play,
+  QrCode,
   Receipt,
   RotateCcw,
   Settings,
@@ -41,6 +42,7 @@ const pathIcons: Record<string, LucideIcon> = {
   '/receipts': Receipt,
   '/refunds': RotateCcw,
   '/settings': Settings,
+  [paths.diningTables]: QrCode,
   '/help': BookOpen,
 };
 

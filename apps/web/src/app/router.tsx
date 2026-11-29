@@ -9,6 +9,7 @@ import {
   OnlineOrderPage,
   RestaurantPage,
   TableQRPage,
+  DiningTablesPage,
   HelpPage,
   FaqPage,
   SystemPage,
@@ -259,6 +260,7 @@ const routes: RouteObject[] = [
                 element: <OrganizationGate roles={managementRoles} />,
                 children: [
                   { path: paths.settings, element: <SettingsPage /> },
+                  { path: paths.diningTables, element: <DiningTablesPage /> },
                   {
                     path: paths.storefrontSettings,
                     element: <StorefrontSettingsPage />,

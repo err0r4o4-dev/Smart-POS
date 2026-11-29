@@ -68,6 +68,39 @@ test('development override only changes api, web and gateway', () => {
   assert.equal(development.services.web.volumes, undefined);
 });
 
+test('Compose forwards optional Stripe Checkout settings only to the API', () => {
+  const settings = {
+    STRIPE_CUSTOMER_CHECKOUT_ENABLED:
+      '${STRIPE_CUSTOMER_CHECKOUT_ENABLED:-false}',
+    STRIPE_TEST_SECRET_KEY: '${STRIPE_TEST_SECRET_KEY:-}',
+    STRIPE_CUSTOMER_WEBHOOK_SECRET: '${STRIPE_CUSTOMER_WEBHOOK_SECRET:-}',
+  };
+  const example = read('.env.example').split(/\r?\n/u);
+
+  for (const [name, value] of Object.entries(settings)) {
+    assert.equal(base.services.api.environment[name], value, name);
+    assert.ok(
+      example.includes(`${name}=`),
+      `${name} must be blank in the example`,
+    );
+    for (const compose of [base, development]) {
+      for (const [service, config] of Object.entries(compose.services)) {
+        if (service === 'api') continue;
+        assert.equal(
+          config.environment?.[name],
+          undefined,
+          `${service}: ${name}`,
+        );
+        assert.equal(
+          config.build?.args?.[name],
+          undefined,
+          `${service}: ${name}`,
+        );
+      }
+    }
+  }
+});
+
 test('watch syncs web and api source without host dependencies or environment files', () => {
   const webWatch = development.services.web.develop.watch;
   const webSource = webWatch.find((rule) => rule.path === './apps/web');

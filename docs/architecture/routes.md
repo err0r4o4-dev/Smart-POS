@@ -3,7 +3,7 @@
 ## Current VELOPOS route disposition
 
 `apps/web/src/app/router.tsx` defines mounted web pages; the composed Go router
-defines mounted API operations. The 115 entries in `packages/contracts/routes.json`
+defines mounted API operations. The 116 entries in `packages/contracts/routes.json`
 include historical and planned web routes. The count does not describe the
 number of mounted pages. The table below supersedes conflicting older phase
 descriptions for the affected journeys.
@@ -11,7 +11,7 @@ descriptions for the affected journeys.
 | Journey | Disposition | Current surface and boundary |
 | --- | --- | --- |
 | Customer storefront | Active | `/shop`, `/shop/:slug`, `/shop/:slug/cart`, `/shop/:slug/checkout`; private tracking is `/shop/:slug/orders/:orderId` and requires the order access token. |
-| Table QR | Active | `/table/:restaurantId` reads the QR token from the fragment and sends it in the body of `POST /api/v1/storefronts/table-qr/resolve`. It identifies the table without starting an order. |
+| Table QR | Active | `/table/:restaurantId` reads the QR token from the fragment and sends it in the body of `POST /api/v1/storefronts/table-qr/resolve`. A current code identifies the table and shows the menu of its completed dine-in restaurant. The flow does not publish the store in the directory or start an order. |
 | Older tracking links | Compatibility redirect | `/shop/:slug/track/:orderId` forwards to the canonical order page and preserves the search and fragment. It does not bypass order access checks. |
 | Account security | Active | `/security` requires a session and works outside restaurant context. Recovery-code TOTP replacement is wired; manual privileged recovery remains pending. |
 | Owner operations | Active | `/dashboard`, `/orders`, `/orders/:orderId`, `/kitchen`, `/settings` and `/settings/storefront` are mounted under session and organization gates. Order and kitchen pages require `online_orders.read`. |
@@ -171,6 +171,7 @@ Ten Phase 2 Inventory routes above are implemented; /inventory/valuation stays P
 
 ## Restaurant Routes
 
+- `/settings/tables` - Active Owner management for restaurant dining tables after setup, without selecting a branch. New and replacement QR images are downloadable after issuance.
 - `/restaurant/tables` - Implemented table metadata only; dine-in QR ordering and customer token consumer are not enabled
 - `/restaurant/queue` - Implemented authenticated staff/management queue for live paid online orders; uses per-business-period queue sequence, no public board token
 - `/restaurant/settings` - Implemented branch closing-time and timezone settings with half-open daily reporting window; never resets stock

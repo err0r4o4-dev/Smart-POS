@@ -22,6 +22,7 @@ export const paths = {
   account: '/account',
   setup: '/setup',
   settings: '/settings',
+  diningTables: '/settings/tables',
   storefrontSettings: '/settings/storefront',
   paymentSettings: '/settings/payments',
   help: '/help',
@@ -29,6 +30,10 @@ export const paths = {
   forbidden: '/403',
   notFound: '/404',
 } as const;
+
+export const diningTablesSetupPath = `${paths.setup}?${new URLSearchParams({
+  returnTo: paths.diningTables,
+})}`;
 
 export interface NavigationItem {
   to: string;
@@ -63,6 +68,12 @@ const managementItems: NavigationItem[] = [
     label: 'เมนูอาหาร',
     icon: 'dashboard',
     permission: 'catalog.read',
+  },
+  {
+    to: paths.diningTables,
+    label: 'โต๊ะและ QR',
+    icon: 'dashboard',
+    permission: 'organization.update',
   },
   {
     to: paths.sales,
@@ -110,7 +121,13 @@ export const navigationGroups: NavigationGroup[] = [
   {
     id: 'management',
     label: 'จัดการร้าน',
-    paths: [paths.menu, paths.sales, paths.receipts, paths.refunds],
+    paths: [
+      paths.menu,
+      paths.diningTables,
+      paths.sales,
+      paths.receipts,
+      paths.refunds,
+    ],
   },
   {
     id: 'settings',

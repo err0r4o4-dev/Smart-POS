@@ -12,15 +12,15 @@ assert.ok(
   ),
   'Employee and role management must not be part of the active route inventory',
 );
-const expected = [8, 3, 9, 6, 9, 11, 7, 8, 5, 5, 4, 6, 7, 2, 9, 4, 8, 4];
+const expected = [8, 3, 9, 6, 9, 11, 7, 8, 5, 5, 4, 6, 7, 2, 9, 4, 8, 5];
 assert.equal(modules.length, 18);
 assert.deepEqual(
   modules.map((item) => item.routes.length),
   expected,
 );
 const routes = modules.flatMap((item) => item.routes);
-assert.equal(routes.length, 115);
-assert.equal(new Set(routes).size, 115);
+assert.equal(routes.length, 116);
+assert.equal(new Set(routes).size, 116);
 for (const route of [
   '/restaurant/recipes',
   '/restaurant/quick-stock',
@@ -210,6 +210,7 @@ const sandboxPaths = [
 );
 const restaurantPaths = [
   '/availability',
+  '/dining-tables',
   '/menu/{variantId}/modifiers',
   '/settings',
   '/tables',
@@ -583,8 +584,12 @@ assert.deepEqual(Object.keys(tableQR.responses).sort(), [
 ]);
 assert.deepEqual(
   Object.keys(tableQR.responses['200'].content['application/json'].schema.properties.data.properties).sort(),
-  ['code', 'name'],
+  ['code', 'name', 'restaurant'],
 );
+const qrRestaurant = tableQR.responses['200'].content['application/json'].schema.properties.data.properties.restaurant;
+assert.deepEqual(qrRestaurant.required, ['name', 'menu']);
+assert.deepEqual(qrRestaurant.properties.menu.items.required, ['name', 'variant', 'category', 'price']);
+assert.equal(qrRestaurant.properties.menu.items.properties.price.type, 'string');
 const assistantQuestions = storefrontAssistant.requestBody.content['application/json'].schema.properties.questions;
 assert.equal(assistantQuestions.maxItems, 4);
 assert.equal(assistantQuestions.items.maxLength, 240);
@@ -1261,5 +1266,5 @@ for (const name of ['product_id', 'variant_id', 'category_id']) {
   assert.equal(restaurantMenuItem.properties[name].format, 'uuid');
 }
 console.log(
-  'PASS: 18 modules, 115 unique documented routes, owner-only access, Stripe sandbox/storefront/POS contracts and service health wiring',
+  'PASS: 18 modules, 116 unique documented routes, owner-only access, Stripe sandbox/storefront/POS contracts and service health wiring',
 );

@@ -1,0 +1,89 @@
+import { fireEvent, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { expect, it, vi } from 'vitest';
+import { renderInEnglish } from '../../test/render';
+import { DiningTablesPage } from './DiningTablesPage';
+
+const mocks = vi.hoisted(() => ({
+  organization: '11111111-1111-4111-8111-111111111111',
+  request: vi.fn(),
+}));
+vi.mock('../../app/AuthProvider', () => ({
+  useAuth: () => ({
+    state: { session: { user: { id: 'owner' }, csrf_token: 'test' } },
+  }),
+}));
+vi.mock('../../app/OrganizationProvider', () => ({
+  useOrganization: () => ({
+    context: {
+      organization: { id: mocks.organization, business_type: 'RESTAURANT' },
+      membership: { role: 'OWNER' },
+    },
+    branchID: '',
+    can: () => true,
+  }),
+}));
+vi.mock('../../lib/organization-api', () => ({
+  organizationRequest: mocks.request,
+}));
+
+it('edits a table without rotating its QR and downloads a separately issued replacement', async () => {
+  const table = {
+    code: 'T1',
+    name: 'Window',
+    seats: 2,
+    revision: '2026-11-29T05:00:00Z',
+  };
+  const updated = { ...table, name: 'Patio', revision: '2026-11-29T05:01:00Z' };
+  mocks.request
+    .mockResolvedValueOnce([table])
+    .mockResolvedValueOnce({ table: updated })
+    .mockResolvedValueOnce({
+      table: updated,
+      issued_qr: { table_id: 'table-id', code: 'T1', qr_token: 'a'.repeat(64) },
+    })
+    .mockResolvedValueOnce([updated]);
+  const client = new QueryClient();
+  renderInEnglish(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <DiningTablesPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: /edit T1/i }));
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Patio' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save table' }));
+  expect(await screen.findByText('Patio')).toBeVisible();
+  expect(mocks.request).toHaveBeenNthCalledWith(
+    2,
+    '/organizations/' + mocks.organization + '/restaurant/dining-tables',
+    expect.objectContaining({
+      method: 'PUT',
+      csrf: 'test',
+      body: { ...table, name: 'Patio' },
+    }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Replace QR for T1' }));
+  expect(screen.getByText(/old QR/i)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Issue replacement QR' }));
+  expect(
+    await screen.findByRole('link', { name: 'Download QR code for table T1' }),
+  ).toBeVisible();
+  expect(mocks.request).toHaveBeenNthCalledWith(
+    3,
+    expect.any(String),
+    expect.objectContaining({ body: { ...updated, rotate_qr: true } }),
+  );
+  expect(
+    JSON.stringify(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.data),
+    ),
+  ).not.toContain('a'.repeat(64));
+});

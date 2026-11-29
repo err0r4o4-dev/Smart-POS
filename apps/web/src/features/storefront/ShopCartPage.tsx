@@ -7,7 +7,7 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
@@ -45,6 +45,11 @@ import {
   type ConfiguredCartEntry,
 } from './shop-cart';
 import { ShopOrderSteps } from './ShopOrderSteps';
+import {
+  openPaymentPage,
+  requestShopPayment,
+  savePaymentReturn,
+} from './shop-payment';
 
 // Page-specific presentation only.
 // Global header/footer, API, and tracking logic stay unchanged.
@@ -321,8 +326,10 @@ function CartContents({ slug }: { slug: string }) {
 
   const [error, setError] = useState<unknown>(null);
 
+  const queryClient = useQueryClient();
+  const shopSettingsKey = ['storefront', slug, 'settings'];
   const shop = useQuery({
-    queryKey: ['storefront', slug, 'settings'],
+    queryKey: shopSettingsKey,
     queryFn: ({ signal }) =>
       storefrontRequest<ShopSettings & { delivery_enabled?: boolean }>(
         `/${slug}`,
@@ -354,6 +361,62 @@ function CartContents({ slug }: { slug: string }) {
 
   const trackingPath = `/shop/${slug}/orders/${identity.key}#access=${identity.token}`;
 
+  const finishOrder = () => {
+    try {
+      sessionStorage.removeItem(`shop-pending:${slug}`);
+    } catch {
+      // The confirmed order can still be recovered with its original identity.
+    }
+  };
+  const [savedOrder, setSavedOrder] = useState(false);
+  const payment = useMutation({
+    mutationFn: async () => {
+      const { attempt, url } = await requestShopPayment(
+        slug,
+        identity.key,
+        identity.token,
+        'checkout',
+      );
+      if (attempt.state === 'PAID') {
+        finishOrder();
+        navigate(trackingPath, { replace: true });
+        return;
+      }
+      if (!url && attempt.state !== 'PROCESSING') {
+        throw new Error(t('storefront.customer.paymentLinkUnavailable'));
+      }
+      savePaymentReturn(slug, identity.key, identity.token, true);
+      if (url) {
+        openPaymentPage(url);
+      } else {
+        navigate(`/shop/${slug}/orders/${identity.key}?payment_return=1`, {
+          replace: true,
+        });
+      }
+      finishOrder();
+    },
+  });
+
+  const continueAfterOrder = (order: OnlineOrder) => {
+    // Settings can fail to refresh while the order request is in flight.
+    const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
+    if (settings?.status !== 'success') return;
+
+    cart.update([]);
+    setRetryInput(null);
+    setError(null);
+    if (
+      settings.data?.customer_checkout_enabled &&
+      order.payment_status !== 'PAID_AT_STORE'
+    ) {
+      setSavedOrder(true);
+      payment.mutate();
+      return;
+    }
+    finishOrder();
+    navigate(trackingPath, { replace: true });
+  };
+
   const submission = useMutation({
     mutationFn: (input: ShopOrderInput) =>
       storefrontRequest<OnlineOrder>(`/${slug}/orders`, {
@@ -361,17 +424,7 @@ function CartContents({ slug }: { slug: string }) {
         key: identity.key,
       }),
 
-    onSuccess: () => {
-      cart.update([]);
-
-      try {
-        sessionStorage.removeItem(`shop-pending:${slug}`);
-      } catch {
-        setPending(false);
-      }
-
-      navigate(trackingPath, { replace: true });
-    },
+    onSuccess: continueAfterOrder,
 
     onError: (problem) => {
       setError(problem);
@@ -402,23 +455,13 @@ function CartContents({ slug }: { slug: string }) {
         },
       }),
 
-    onSuccess: () => {
-      cart.update([]);
-
-      try {
-        sessionStorage.removeItem(`shop-pending:${slug}`);
-      } catch {
-        setPending(false);
-      }
-
-      navigate(trackingPath, { replace: true });
-    },
+    onSuccess: continueAfterOrder,
 
     onError: (problem) => setError(problem),
   });
 
   const send = (input: ShopOrderInput) => {
-    if (submission.isPending) return;
+    if (submission.isPending || !shop.isSuccess) return;
 
     try {
       sessionStorage.setItem(`shop-pending:${slug}`, JSON.stringify(identity));
@@ -500,7 +543,25 @@ function CartContents({ slug }: { slug: string }) {
   ]);
 
   // Existing pending-order recovery.
+  if (savedOrder) {
+    return (
+      <div className="shop-cart-page">
+        <Card className="shop-checkout">
+          <h1>{t('storefront.customer.paymentTitle')}</h1>
+          {payment.isPending && (
+            <Loading>{t('storefront.customer.openingPayment')}</Loading>
+          )}
+          {payment.error && <ShopError error={payment.error} />}
+          <Button disabled={payment.isPending} onClick={() => payment.mutate()}>
+            {t('storefront.customer.retryOpeningPayment')}
+          </Button>
+        </Card>
+      </div>
+    );
+  }
   if (pending) {
+    const pendingActionsDisabled =
+      submission.isPending || recovery.isPending || !shop.isSuccess;
     return (
       <div className="shop-cart-page">
         <Card className="shop-checkout">
@@ -516,11 +577,18 @@ function CartContents({ slug }: { slug: string }) {
 
           <p>{t('storefront.ifTheNetworkFailsTheOrderMay')}</p>
 
+          {shop.isFetching && !shop.isSuccess ? (
+            <Loading>{t('storefront.loadingSettings')}</Loading>
+          ) : (
+            shop.error && (
+              <ShopError error={shop.error} retry={() => void shop.refetch()} />
+            )
+          )}
           {error != null && <ShopError error={error} />}
 
           <div className="shop-actions">
             <Button
-              disabled={submission.isPending || recovery.isPending}
+              disabled={pendingActionsDisabled}
               onClick={() => recovery.mutate()}
             >
               {t('storefront.checkOrderResult')}
@@ -529,7 +597,7 @@ function CartContents({ slug }: { slug: string }) {
             {retryInput && (
               <Button
                 className="button-secondary"
-                disabled={submission.isPending || recovery.isPending}
+                disabled={pendingActionsDisabled}
                 onClick={() => send(retryInput)}
               >
                 {t('storefront.retryTheSameRequest')}
@@ -573,6 +641,7 @@ function CartContents({ slug }: { slug: string }) {
     !shop.data?.accepting_orders;
   const submitDisabled =
     busy ||
+    !shop.isSuccess ||
     !shop.data?.accepting_orders ||
     (diningType === 'delivery' && !deliveryAddress.trim());
 
@@ -587,6 +656,7 @@ function CartContents({ slug }: { slug: string }) {
       tableToken === null ||
       (diningType === 'delivery' && !deliveryAddress.trim()) ||
       !valid ||
+      !shop.isSuccess ||
       !shop.data?.accepting_orders
     ) {
       return;
@@ -927,7 +997,9 @@ function CartContents({ slug }: { slug: string }) {
                   flexShrink: 0,
                 }}
               />
-              {t('storefront.iUnderstandStockIsReservedAfterSuccessful')}
+              {shop.data?.customer_checkout_enabled
+                ? t('storefront.customer.confirmTestOrder')
+                : t('storefront.iUnderstandStockIsReservedAfterSuccessful')}
             </label>
 
             <p

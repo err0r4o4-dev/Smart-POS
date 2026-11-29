@@ -124,7 +124,7 @@ func TestCustomerCheckoutFrozenTotalsScopedReplayAndPrivateReturn(test *testing.
 			test.Fatal(err)
 		}
 		for field, expected := range map[string]string{
-			"mode": "payment", "payment_method_types[0]": "card",
+			"mode": "payment", "payment_method_types[0]": "promptpay",
 			"line_items[0][price_data][currency]": "thb", "line_items[0][price_data][unit_amount]": "2000",
 			"line_items[0][quantity]": "1", "expires_at": "1800003600",
 			"metadata[smartpos_purpose]": CustomerPurpose, "metadata[organization_id]": customerCharge.OrganizationID,
@@ -145,7 +145,7 @@ func TestCustomerCheckoutFrozenTotalsScopedReplayAndPrivateReturn(test *testing.
 		}
 		for field := range request.Form {
 			if strings.Contains(field, "access") || strings.Contains(field, "customer") || field == "payment_method_types[1]" {
-				test.Fatal("private tracking data, customer contact or an asynchronous method reached Stripe")
+				test.Fatal("private tracking data, customer contact or an extra payment method reached Stripe")
 			}
 		}
 		keys = append(keys, request.Header.Get("Idempotency-Key"))

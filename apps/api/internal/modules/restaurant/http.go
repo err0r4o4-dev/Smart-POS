@@ -65,6 +65,16 @@ func endpoint(run func(context.Context, string, string, *http.Request) (any, err
 
 func (handler Handler) TenantRoutes(router chi.Router) {
 	service := handler.Service
+	router.Get("/restaurant/dining-tables", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {
+		return service.DiningTables(ctx, user, org)
+	}))
+	router.Put("/restaurant/dining-tables", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
+		var input DiningTableInput
+		if err := decode(request, &input); err != nil {
+			return nil, err
+		}
+		return service.SaveDiningTable(ctx, user, org, input)
+	}))
 	router.Get("/restaurant/menu/{variantId}/modifiers", endpoint(service.readMenuModifiersHTTP))
 	router.Put("/restaurant/menu/{variantId}/modifiers", endpoint(service.saveMenuModifiersHTTP))
 	router.Get("/restaurant/availability", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {

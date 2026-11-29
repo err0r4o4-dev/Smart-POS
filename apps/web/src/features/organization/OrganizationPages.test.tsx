@@ -420,6 +420,7 @@ function renderSetup(initialEntries = ['/setup'], english = false) {
           <Route path="/setup" element={<SetupPage />} />
           <Route path="/dashboard" element={<h1>แดชบอร์ด</h1>} />
           <Route path="/settings" element={<h1>Settings</h1>} />
+          <Route path="/settings/tables" element={<h1>Tables and QR</h1>} />
           <Route path="/account" element={<h1>บัญชี</h1>} />
         </Routes>
       </MemoryRouter>
@@ -814,7 +815,7 @@ const issuedTokens = [
   { table_id: 'table-1', code: 'T1', qr_token: 'test-secret-token' },
 ];
 
-it('offers a printable QR after saving a table and removes it on restaurant change', async () => {
+it('shows the issued QR until readiness review or a restaurant change', async () => {
   mocks.context = {
     organization: { id: '11111111-1111-4111-8111-111111111111' },
     membership: { role: 'OWNER' },
@@ -841,13 +842,23 @@ it('offers a printable QR after saving a table and removes it on restaurant chan
   });
   expect(download).toHaveAttribute('download', 'table-T1-qr.svg');
   expect(download).toHaveAttribute('href', image.getAttribute('src'));
+  fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
+  await screen.findByRole('button', { name: 'Recheck readiness' });
+  expect(
+    screen.queryByRole('region', { name: 'Printable table QR codes' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(
+    await screen.findByRole('link', { name: 'Download QR code for table T1' }),
+  ).toHaveAttribute('download', 'table-T1-qr.svg');
   mocks.context = {
     organization: { id: '22222222-2222-4222-8222-222222222222' },
     membership: { role: 'OWNER' },
   };
   view.refreshView();
-  expect(image).not.toBeInTheDocument();
-  expect(download).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('region', { name: 'Printable table QR codes' }),
+  ).not.toBeInTheDocument();
 });
 
 it('does not rotate existing completed tables when advancing without table edits', async () => {
@@ -2033,6 +2044,33 @@ it('completes readiness review once and routes to the existing dashboard', async
         path === '/organizations/org-1/restaurant/setup?branch_id=branch',
     ),
   ).toBe(true);
+});
+
+it('completes restaurant setup without a branch and returns to table management', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockImplementation(async (path: string) => ({
+    ...setupState,
+    current_step: 'review',
+    completed: path.endsWith('/complete'),
+  }));
+  renderSetup(['/setup?returnTo=%2Fsettings%2Ftables'], true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open store' }));
+
+  expect(await screen.findByRole('heading', { name: 'Tables and QR' })).toBeVisible();
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup',
+    expect.anything(),
+  );
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/complete',
+    expect.objectContaining({ body: {} }),
+  );
+  expect(mocks.request.mock.calls.map(([path]) => path)).not.toContain(
+    '/organizations/org-1/restaurant/setup?branch_id=branch',
+  );
 });
 
 it('does not offer setup to an account outside the configured store', () => {

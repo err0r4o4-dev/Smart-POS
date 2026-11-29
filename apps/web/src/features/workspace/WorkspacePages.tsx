@@ -103,6 +103,8 @@ export function ManagementHomePage() {
       items: navigation.filter(
         (item) =>
           group.paths.includes(item.to) &&
+          (item.to !== paths.diningTables ||
+            tenant.context?.organization.business_type === 'RESTAURANT') &&
           canAccess(access, item.permission, item.roles),
       ),
     }))

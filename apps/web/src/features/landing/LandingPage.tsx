@@ -5,6 +5,7 @@ import {
   ChartLine,
   ClipboardList,
   Flame,
+  MapPin,
   Monitor,
   QrCode,
   Search,
@@ -353,6 +354,11 @@ function SectionHeading({
 
 function RecommendedShops() {
   const { t } = useLanguage();
+  const { state } = useAuth();
+  const isAuthenticated = state.status === 'authenticated';
+  const sectionTitle = t(
+    isAuthenticated ? 'landing.recommendedTitle' : 'landing.nearbyTitle',
+  );
   const directory = useShopDirectory();
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
@@ -368,8 +374,8 @@ function RecommendedShops() {
       <div className="landing-container">
         <SectionHeading
           id="landing-shops"
-          icon={Star}
-          title={t('landing.recommendedTitle')}
+          icon={isAuthenticated ? Star : MapPin}
+          title={sectionTitle}
           action={{ to: paths.shop, label: t('landing.viewAllShops') }}
         >
         </SectionHeading>
@@ -391,7 +397,7 @@ function RecommendedShops() {
             ) : (
               <ul
                 className="landing-shops"
-                aria-label={t('landing.recommendedTitle')}
+                aria-label={sectionTitle}
               >
                 {shops.map((shop) => (
                   <li key={shop.slug}>

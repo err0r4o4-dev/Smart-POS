@@ -284,7 +284,14 @@
   padding-top: 32px;
 }
 
-.faq-page-shell .public-faq-page {
+.public-help-page {
+  width: min(100% - 2 * var(--layout-gutter, 24px), 1200px);
+  margin: 0 auto;
+  padding-top: 32px;
+}
+
+.faq-page-shell .public-faq-page,
+.faq-page-shell .public-help-page {
   flex: 1;
   padding-bottom: 64px;
 }

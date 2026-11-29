@@ -1,4 +1,5 @@
 ﻿import qrcode from 'qrcode-generator';
+import { Download, Info, QrCode } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useLanguage } from '../../app/language';
 import { tableQRLink } from '../restaurant/table-qr-link';
@@ -109,10 +110,32 @@ export function IssuedTableQRCards({
   }
 
   return (
-    <section aria-labelledby="issued-table-qr">
-      <h3 id="issued-table-qr">{t('restaurant.tableQRTitle')}</h3>
-      <p>{t('restaurant.tableQRPrintHelp')}</p>
-      {localOnly && <p role="status">{t('restaurant.tableQRLocalOnly')}</p>}
+    <section
+      className="settings-card table-qr-section"
+      aria-labelledby="issued-table-qr"
+    >
+      <div className="settings-card-header table-qr-section-header">
+        <div className="table-qr-section-heading">
+          <span className="settings-card-icon" aria-hidden="true">
+            <QrCode size={18} />
+          </span>
+          <div>
+            <h3 id="issued-table-qr" className="settings-card-title">
+              {t('restaurant.tableQRTitle')}
+            </h3>
+            <p className="settings-card-subtitle">
+              {t('restaurant.tableQRPrintHelp')}
+            </p>
+          </div>
+        </div>
+        <span className="dining-table-count-pill">{cards.length}</span>
+      </div>
+      {localOnly && (
+        <p className="table-qr-local-banner" role="status">
+          <Info size={16} aria-hidden="true" />
+          <span>{t('restaurant.tableQRLocalOnly')}</span>
+        </p>
+      )}
       <ul className="table-qr-cards">
         {cards.map((card) => (
           <li key={card.id} className="table-qr-card">
@@ -120,17 +143,21 @@ export function IssuedTableQRCards({
               src={card.image}
               alt={t('restaurant.tableQRImage', { code: card.code })}
             />
-            <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => void handleDownload(card)}
-              disabled={downloadingID === card.id}
-              aria-label={t('restaurant.tableQRDownloadFor', {
-                code: card.code,
-              })}
-            >
-              {t('restaurant.tableQRDownload')}
-            </button>
+            <div className="table-qr-card-meta">
+              <span className="dining-table-code-badge">{card.code}</span>
+              <button
+                type="button"
+                className="button button-secondary table-qr-download-btn"
+                onClick={() => void handleDownload(card)}
+                disabled={downloadingID === card.id}
+                aria-label={t('restaurant.tableQRDownloadFor', {
+                  code: card.code,
+                })}
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>{t('restaurant.tableQRDownload')}</span>
+              </button>
+            </div>
           </li>
         ))}
       </ul>

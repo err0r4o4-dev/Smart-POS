@@ -1,5 +1,5 @@
-import qrcode from 'qrcode-generator';
-import { useMemo } from 'react';
+﻿import qrcode from 'qrcode-generator';
+import { useMemo, useState } from 'react';
 import { useLanguage } from '../../app/language';
 import { tableQRLink } from '../restaurant/table-qr-link';
 import type { IssuedTableQRToken } from './setup-api';
@@ -12,6 +12,7 @@ function qrSVG(link: string, code: string) {
   const cell = 8;
   const margin = 4 * cell;
   const size = qr.getModuleCount() * cell + margin * 2;
+  const height = size + 40;
   const labelSize = Math.min(
     20,
     Math.floor((size - margin) / Math.max(1, code.length)),
@@ -19,7 +20,42 @@ function qrSVG(link: string, code: string) {
   const escapedCode = code.replace(/[&<>]/g, (char) =>
     char === '&' ? '&amp;' : char === '<' ? '&lt;' : '&gt;',
   );
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size + 40}" width="${size}" height="${size + 40}"><rect width="100%" height="100%" fill="white"/>${qr.createSvgTag(cell, margin)}<text x="${size / 2}" y="${size + 18}" text-anchor="middle" font-family="sans-serif" font-size="${labelSize}" fill="black">${escapedCode}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${height}" width="${size}" height="${height}"><rect width="100%" height="100%" fill="white"/>${qr.createSvgTag(cell, margin)}<text x="${size / 2}" y="${size + 18}" text-anchor="middle" font-family="sans-serif" font-size="${labelSize}" fill="black">${escapedCode}</text></svg>`;
+  return { svg, width: size, height };
+}
+
+async function svgToPNGDataURL(
+  svgDataURL: string,
+  width: number,
+  height: number,
+  scale = 2,
+): Promise<string> {
+  const img = new Image();
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('Failed to load QR SVG image'));
+    img.src = svgDataURL;
+  });
+  const canvas = document.createElement('canvas');
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D context unavailable');
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
+}
+
+function triggerDownload(href: string, filename: string) {
+  const anchor = document.createElement('a');
+  anchor.href = href;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
 }
 
 export function IssuedTableQRCards({
@@ -31,13 +67,25 @@ export function IssuedTableQRCards({
 }) {
   const { t } = useLanguage();
   const { origin, hostname } = window.location;
+  const [downloadingID, setDownloadingID] = useState<string | null>(null);
   const cards = useMemo(
     () =>
       tokens.flatMap((table) => {
         const link = tableQRLink(origin, organizationID, table.qr_token);
         if (!link) return [];
-        const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSVG(link, table.code))}`;
-        return [{ id: table.table_id, code: table.code, image }];
+        const { svg, width, height } = qrSVG(link, table.code);
+        const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        const filename = `table-${table.code.replace(/[^a-z0-9_-]/gi, '-')}-qr.png`;
+        return [
+          {
+            id: table.table_id,
+            code: table.code,
+            image,
+            width,
+            height,
+            filename,
+          },
+        ];
       }),
     [organizationID, origin, tokens],
   );
@@ -45,6 +93,21 @@ export function IssuedTableQRCards({
   const localOnly = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(
     hostname,
   );
+
+  async function handleDownload(card: (typeof cards)[number]) {
+    setDownloadingID(card.id);
+    try {
+      const pngURL = await svgToPNGDataURL(
+        card.image,
+        card.width,
+        card.height,
+      );
+      triggerDownload(pngURL, card.filename);
+    } finally {
+      setDownloadingID((current) => (current === card.id ? null : current));
+    }
+  }
+
   return (
     <section aria-labelledby="issued-table-qr">
       <h3 id="issued-table-qr">{t('restaurant.tableQRTitle')}</h3>
@@ -57,16 +120,17 @@ export function IssuedTableQRCards({
               src={card.image}
               alt={t('restaurant.tableQRImage', { code: card.code })}
             />
-            <a
+            <button
+              type="button"
               className="button button-secondary"
-              href={card.image}
-              download={`table-${card.code.replace(/[^a-z0-9_-]/gi, '-')}-qr.svg`}
+              onClick={() => void handleDownload(card)}
+              disabled={downloadingID === card.id}
               aria-label={t('restaurant.tableQRDownloadFor', {
                 code: card.code,
               })}
             >
               {t('restaurant.tableQRDownload')}
-            </a>
+            </button>
           </li>
         ))}
       </ul>

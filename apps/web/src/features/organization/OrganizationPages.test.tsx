@@ -839,11 +839,12 @@ it('shows the issued QR until readiness review or a restaurant change', async ()
   const image = await screen.findByRole('img', {
     name: 'QR code for table T1',
   });
-  const download = screen.getByRole('link', {
-    name: 'Download QR code for table T1',
-  });
-  expect(download).toHaveAttribute('download', 'table-T1-qr.svg');
-  expect(download).toHaveAttribute('href', image.getAttribute('src'));
+  expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml;/);
+  expect(
+    screen.getByRole('button', {
+      name: 'Download QR code for table T1',
+    }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
   await screen.findByRole('button', { name: 'Recheck readiness' });
   expect(
@@ -851,8 +852,10 @@ it('shows the issued QR until readiness review or a restaurant change', async ()
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(
-    await screen.findByRole('link', { name: 'Download QR code for table T1' }),
-  ).toHaveAttribute('download', 'table-T1-qr.svg');
+    await screen.findByRole('button', {
+      name: 'Download QR code for table T1',
+    }),
+  ).toBeInTheDocument();
   mocks.context = {
     organization: { id: '22222222-2222-4222-8222-222222222222' },
     membership: { role: 'OWNER' },
@@ -932,7 +935,7 @@ it.each(['user', 'organization', 'branch'])(
           .map((query) => query.state.data),
       ),
     ).not.toContain('a'.repeat(64));
-    expect(screen.getByRole('link', { name: /ดาวน์โหลด QR/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /ดาวน์โหลด QR/ })).toBeVisible();
     if (scope === 'user') mocks.userID = 'another-user';
     if (scope === 'organization')
       mocks.context = {

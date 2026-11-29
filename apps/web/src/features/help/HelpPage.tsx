@@ -1,6 +1,8 @@
-﻿import { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useOptionalAuth } from '../../app/AuthProvider';
 import { useLanguage } from '../../app/language';
-import { useLocation } from 'react-router-dom';
+import { paths } from '../../app/routes';
 import type { TranslationKey } from '../../i18n';
 import {
   ArrowRight,
@@ -11,21 +13,27 @@ import {
   CookingPot,
   HelpCircle,
   LifeBuoy,
+  LogIn,
   ReceiptText,
   Search,
   Settings,
+  ShieldCheck,
+  ShoppingBag,
   Store,
+  UserPlus,
   Utensils,
   X,
 } from 'lucide-react';
 import { StandardPageHeader } from '../../components/ui/StandardPage';
 import { merchantGuide } from './help-content';
-import type { CategoryKey, FaqItem } from './faq-content';
+import type { CategoryKey } from './faq-content';
 import './help.css';
+
+type HelpCategoryKey = CategoryKey | 'customer' | 'merchant' | 'policy';
 
 interface GuideItem {
   id: string;
-  category: CategoryKey;
+  category: HelpCategoryKey;
   icon: typeof Store;
   titleKey: TranslationKey;
   bodyKey: TranslationKey;
@@ -33,11 +41,20 @@ interface GuideItem {
   steps?: TranslationKey[];
 }
 
+interface HelpFaqItem {
+  id: string;
+  category: HelpCategoryKey;
+  questionKey: TranslationKey;
+  answerKey: TranslationKey;
+}
+
 export function HelpPage() {
   const { t } = useLanguage();
+  const auth = useOptionalAuth();
+  const isGuest = auth !== null && auth.state.status !== 'authenticated';
   const { hash } = useLocation();
   const [search, setSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<CategoryKey>('all');
+  const [activeCategory, setActiveCategory] = useState<HelpCategoryKey>('all');
   const [openFaqs, setOpenFaqs] = useState<Record<string, boolean>>({});
 
   const toggleFaq = (id: string) => {
@@ -47,106 +64,185 @@ export function HelpPage() {
     }));
   };
 
-  const categories: { key: CategoryKey; label: string }[] = useMemo(
-    () => [
-      { key: 'all', label: t('help.categoryAll') },
-      { key: 'getting-started', label: t('help.categoryGettingStarted') },
-      { key: 'pos', label: t('help.categoryPos') },
-      { key: 'kitchen', label: t('help.categoryKitchen') },
-      { key: 'menu', label: t('help.categoryMenu') },
-      { key: 'faq', label: t('help.categoryFaq') },
-    ],
-    [t],
+  const categories: { key: HelpCategoryKey; label: string }[] = useMemo(
+    () =>
+      isGuest
+        ? [
+            { key: 'all', label: t('help.categoryAll') },
+            { key: 'customer', label: t('help.guestCategoryCustomer') },
+            { key: 'merchant', label: t('help.guestCategoryMerchant') },
+            { key: 'policy', label: t('help.guestCategoryPolicy') },
+            { key: 'faq', label: t('help.categoryFaq') },
+          ]
+        : [
+            { key: 'all', label: t('help.categoryAll') },
+            { key: 'getting-started', label: t('help.categoryGettingStarted') },
+            { key: 'pos', label: t('help.categoryPos') },
+            { key: 'kitchen', label: t('help.categoryKitchen') },
+            { key: 'menu', label: t('help.categoryMenu') },
+            { key: 'faq', label: t('help.categoryFaq') },
+          ],
+    [isGuest, t],
   );
+
+  const selectedCategory: HelpCategoryKey = categories.some(
+    (category) => category.key === activeCategory,
+  )
+    ? activeCategory
+    : 'all';
 
   const guides: GuideItem[] = useMemo(
-    () => [
-      {
-        id: 'setup',
-        category: 'getting-started',
-        icon: Store,
-        titleKey: 'help.setupTitle',
-        bodyKey: merchantGuide.setup.body,
-        steps: ['help.setupStep1', 'help.setupStep2'],
-      },
-      {
-        id: 'orders',
-        category: 'kitchen',
-        icon: CookingPot,
-        titleKey: 'help.ordersTitle',
-        bodyKey: merchantGuide.orders.body,
-        secondaryBodyKey: 'help.statusBody',
-        steps: merchantGuide.orders.steps,
-      },
-      {
-        id: 'pos',
-        category: 'pos',
-        icon: ReceiptText,
-        titleKey: 'help.posGuideTitle',
-        bodyKey: 'help.posGuideBody',
-        steps: ['help.posStep1', 'help.posStep2', 'help.posStep3'],
-      },
-      {
-        id: 'menu',
-        category: 'menu',
-        icon: Utensils,
-        titleKey: 'help.menuTitle',
-        bodyKey: merchantGuide.menu.body,
-        steps: merchantGuide.menu.steps,
-      },
-      {
-        id: 'tracking',
-        category: 'faq',
-        icon: BookOpen,
-        titleKey: 'help.trackingTitle',
-        bodyKey: merchantGuide.tracking.body,
-        secondaryBodyKey: 'help.recoveryBody',
-      },
-    ],
-    [],
+    () =>
+      isGuest
+        ? [
+            {
+              id: 'guest-order',
+              category: 'customer',
+              icon: ShoppingBag,
+              titleKey: 'help.guestOrderTitle',
+              bodyKey: 'help.guestOrderBody',
+              steps: ['help.guestOrderStep1', 'help.guestOrderStep2'],
+            },
+            {
+              id: 'guest-tracking',
+              category: 'customer',
+              icon: Clock,
+              titleKey: 'help.guestTrackTitle',
+              bodyKey: 'help.guestTrackBody',
+              steps: ['help.guestTrackStep1', 'help.guestTrackStep2'],
+            },
+            {
+              id: 'guest-merchant',
+              category: 'merchant',
+              icon: Store,
+              titleKey: 'help.guestMerchantTitle',
+              bodyKey: 'help.guestMerchantBody',
+              steps: ['help.guestMerchantStep1', 'help.guestMerchantStep2'],
+            },
+            {
+              id: 'guest-policy',
+              category: 'policy',
+              icon: ShieldCheck,
+              titleKey: 'help.guestPolicyTitle',
+              bodyKey: 'help.guestPolicyBody',
+              steps: ['help.guestPolicyStep1', 'help.guestPolicyStep2'],
+            },
+          ]
+        : [
+            {
+              id: 'setup',
+              category: 'getting-started',
+              icon: Store,
+              titleKey: 'help.setupTitle',
+              bodyKey: merchantGuide.setup.body,
+              steps: ['help.setupStep1', 'help.setupStep2'],
+            },
+            {
+              id: 'orders',
+              category: 'kitchen',
+              icon: CookingPot,
+              titleKey: 'help.ordersTitle',
+              bodyKey: merchantGuide.orders.body,
+              secondaryBodyKey: 'help.statusBody',
+              steps: merchantGuide.orders.steps,
+            },
+            {
+              id: 'pos',
+              category: 'pos',
+              icon: ReceiptText,
+              titleKey: 'help.posGuideTitle',
+              bodyKey: 'help.posGuideBody',
+              steps: ['help.posStep1', 'help.posStep2', 'help.posStep3'],
+            },
+            {
+              id: 'menu',
+              category: 'menu',
+              icon: Utensils,
+              titleKey: 'help.menuTitle',
+              bodyKey: merchantGuide.menu.body,
+              steps: merchantGuide.menu.steps,
+            },
+            {
+              id: 'tracking',
+              category: 'faq',
+              icon: BookOpen,
+              titleKey: 'help.trackingTitle',
+              bodyKey: merchantGuide.tracking.body,
+              secondaryBodyKey: 'help.recoveryBody',
+            },
+          ],
+    [isGuest],
   );
 
-  const faqs: FaqItem[] = useMemo(
-    () => [
-      {
-        id: 'faq-kitchen',
-        category: 'kitchen',
-        questionKey: 'help.faqKitchenQueueQ',
-        answerKey: merchantGuide.kitchen.body,
-      },
-      {
-        id: 'faq-permission',
-        category: 'getting-started',
-        questionKey: 'help.faqPermissionQ',
-        answerKey: 'help.faqPermissionA',
-      },
-      {
-        id: 'faq-shift',
-        category: 'pos',
-        questionKey: 'help.faqShiftQ',
-        answerKey: 'help.faqShiftA',
-      },
-      {
-        id: 'faq-offline',
-        category: 'faq',
-        questionKey: 'help.faqOfflineQ',
-        answerKey: merchantGuide.offline.body,
-      },
-      {
-        id: 'faq-online-order',
-        category: 'menu',
-        questionKey: 'help.faqOnlineOrderQ',
-        answerKey: 'help.faqOnlineOrderA',
-      },
-    ],
-    [],
+  const faqs: HelpFaqItem[] = useMemo(
+    () =>
+      isGuest
+        ? [
+            {
+              id: 'guest-faq-order',
+              category: 'customer',
+              questionKey: 'help.guestFaqOrderQ',
+              answerKey: 'help.guestFaqOrderA',
+            },
+            {
+              id: 'guest-faq-track',
+              category: 'customer',
+              questionKey: 'help.guestFaqTrackQ',
+              answerKey: 'help.guestFaqTrackA',
+            },
+            {
+              id: 'guest-faq-store',
+              category: 'merchant',
+              questionKey: 'help.guestFaqStoreQ',
+              answerKey: 'help.guestFaqStoreA',
+            },
+            {
+              id: 'guest-faq-support',
+              category: 'faq',
+              questionKey: 'help.guestFaqSupportQ',
+              answerKey: 'help.guestFaqSupportA',
+            },
+          ]
+        : [
+            {
+              id: 'faq-kitchen',
+              category: 'kitchen',
+              questionKey: 'help.faqKitchenQueueQ',
+              answerKey: merchantGuide.kitchen.body,
+            },
+            {
+              id: 'faq-permission',
+              category: 'getting-started',
+              questionKey: 'help.faqPermissionQ',
+              answerKey: 'help.faqPermissionA',
+            },
+            {
+              id: 'faq-shift',
+              category: 'pos',
+              questionKey: 'help.faqShiftQ',
+              answerKey: 'help.faqShiftA',
+            },
+            {
+              id: 'faq-offline',
+              category: 'faq',
+              questionKey: 'help.faqOfflineQ',
+              answerKey: merchantGuide.offline.body,
+            },
+            {
+              id: 'faq-online-order',
+              category: 'menu',
+              questionKey: 'help.faqOnlineOrderQ',
+              answerKey: 'help.faqOnlineOrderA',
+            },
+          ],
+    [isGuest],
   );
 
   const normalizedQuery = search.trim().toLowerCase();
 
   const filteredGuides = useMemo(() => {
     return guides.filter((guide) => {
-      if (activeCategory !== 'all' && guide.category !== activeCategory) {
+      if (selectedCategory !== 'all' && guide.category !== selectedCategory) {
         return false;
       }
       if (!normalizedQuery) return true;
@@ -167,11 +263,11 @@ export function HelpPage() {
         stepText.includes(normalizedQuery)
       );
     });
-  }, [guides, activeCategory, normalizedQuery, t]);
+  }, [guides, selectedCategory, normalizedQuery, t]);
 
   const filteredFaqs = useMemo(() => {
     return faqs.filter((faq) => {
-      if (activeCategory !== 'all' && faq.category !== activeCategory) {
+      if (selectedCategory !== 'all' && faq.category !== selectedCategory) {
         return false;
       }
       if (!normalizedQuery) return true;
@@ -183,17 +279,71 @@ export function HelpPage() {
         question.includes(normalizedQuery) || answer.includes(normalizedQuery)
       );
     });
-  }, [activeCategory, normalizedQuery, t]);
+  }, [faqs, selectedCategory, normalizedQuery, t]);
 
   const totalResultsCount = filteredGuides.length + filteredFaqs.length;
+
+  const quickShortcuts = isGuest
+    ? [
+        {
+          to: paths.shop,
+          icon: Store,
+          titleKey: 'help.guestQuickShop' as const,
+          descKey: 'help.guestQuickShopDesc' as const,
+        },
+        {
+          to: paths.login,
+          icon: LogIn,
+          titleKey: 'help.guestQuickLogin' as const,
+          descKey: 'help.guestQuickLoginDesc' as const,
+        },
+        {
+          to: paths.register,
+          icon: UserPlus,
+          titleKey: 'help.guestQuickRegister' as const,
+          descKey: 'help.guestQuickRegisterDesc' as const,
+        },
+        {
+          to: paths.faq,
+          icon: HelpCircle,
+          titleKey: 'help.guestQuickFaq' as const,
+          descKey: 'help.guestQuickFaqDesc' as const,
+        },
+      ]
+    : [
+        {
+          to: '/pos',
+          icon: ReceiptText,
+          titleKey: 'help.quickPos' as const,
+          descKey: 'help.quickPosDesc' as const,
+        },
+        {
+          to: '/kitchen',
+          icon: CookingPot,
+          titleKey: 'help.quickKitchen' as const,
+          descKey: 'help.quickKitchenDesc' as const,
+        },
+        {
+          to: '/menu',
+          icon: Utensils,
+          titleKey: 'help.quickMenu' as const,
+          descKey: 'help.quickMenuDesc' as const,
+        },
+        {
+          to: '/settings',
+          icon: Settings,
+          titleKey: 'help.quickSettings' as const,
+          descKey: 'help.quickSettingsDesc' as const,
+        },
+      ];
 
   return (
     <div className="help-center">
       <StandardPageHeader
         icon={<BookOpen size={24} />}
         eyebrow={t('help.eyebrow')}
-        title={t('help.title')}
-        description={t('help.description')}
+        title={t(isGuest ? 'help.guestTitle' : 'help.title')}
+        description={t(isGuest ? 'help.guestDescription' : 'help.description')}
         headingTabIndex={-1}
       />
 
@@ -204,10 +354,14 @@ export function HelpPage() {
           <input
             type="search"
             className="help-search-input"
-            placeholder={t('help.searchPlaceholder')}
+            placeholder={t(
+              isGuest ? 'help.guestSearchPlaceholder' : 'help.searchPlaceholder',
+            )}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            aria-label={t('help.searchPlaceholder')}
+            aria-label={t(
+              isGuest ? 'help.guestSearchPlaceholder' : 'help.searchPlaceholder',
+            )}
           />
           {search && (
             <button
@@ -237,9 +391,9 @@ export function HelpPage() {
               key={cat.key}
               type="button"
               role="tab"
-              aria-selected={activeCategory === cat.key}
+              aria-selected={selectedCategory === cat.key}
               className={`help-category-tab ${
-                activeCategory === cat.key ? 'active' : ''
+                selectedCategory === cat.key ? 'active' : ''
               }`}
               onClick={() => setActiveCategory(cat.key)}
             >
@@ -249,64 +403,34 @@ export function HelpPage() {
         </div>
       </section>
 
-      {/* Quick Shortcuts (only when not searching or when on 'all' / relevant tab) */}
-      {!normalizedQuery && activeCategory === 'all' && (
+      {/* Quick Shortcuts (only when not searching and on 'all' tab) */}
+      {!normalizedQuery && selectedCategory === 'all' && (
         <section
           className="help-quick-section"
           aria-labelledby="help-quick-title"
         >
           <h2 id="help-quick-title" className="help-section-title">
             <Store size={20} className="help-icon" aria-hidden="true" />
-            {t('help.quickActionsTitle')}
+            {t(
+              isGuest
+                ? 'help.guestQuickActionsTitle'
+                : 'help.quickActionsTitle',
+            )}
           </h2>
           <div className="help-quick-grid">
-            <a href="/pos" className="help-quick-card">
-              <div className="help-quick-icon-wrap" aria-hidden="true">
-                <ReceiptText size={22} />
-              </div>
-              <h3>{t('help.quickPos')}</h3>
-              <p>{t('help.quickPosDesc')}</p>
-              <span className="help-quick-action-link">
-                <span>{t('help.quickPos')}</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </span>
-            </a>
-
-            <a href="/kitchen" className="help-quick-card">
-              <div className="help-quick-icon-wrap" aria-hidden="true">
-                <CookingPot size={22} />
-              </div>
-              <h3>{t('help.quickKitchen')}</h3>
-              <p>{t('help.quickKitchenDesc')}</p>
-              <span className="help-quick-action-link">
-                <span>{t('help.quickKitchen')}</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </span>
-            </a>
-
-            <a href="/menu" className="help-quick-card">
-              <div className="help-quick-icon-wrap" aria-hidden="true">
-                <Utensils size={22} />
-              </div>
-              <h3>{t('help.quickMenu')}</h3>
-              <p>{t('help.quickMenuDesc')}</p>
-              <span className="help-quick-action-link">
-                <span>{t('help.quickMenu')}</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </span>
-            </a>
-
-            <a href="/settings" className="help-quick-card">
-              <div className="help-quick-icon-wrap" aria-hidden="true">
-                <Settings size={22} />
-              </div>
-              <h3>{t('help.quickSettings')}</h3>
-              <p>{t('help.quickSettingsDesc')}</p>
-              <span className="help-quick-action-link">
-                <span>{t('help.quickSettings')}</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </span>
-            </a>
+            {quickShortcuts.map(({ to, icon: Icon, titleKey, descKey }) => (
+              <Link key={to} to={to} className="help-quick-card">
+                <div className="help-quick-icon-wrap" aria-hidden="true">
+                  <Icon size={22} />
+                </div>
+                <h3>{t(titleKey)}</h3>
+                <p>{t(descKey)}</p>
+                <span className="help-quick-action-link">
+                  <span>{t(titleKey)}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </span>
+              </Link>
+            ))}
           </div>
         </section>
       )}
@@ -418,7 +542,7 @@ export function HelpPage() {
             <h3>{t('help.supportTitle')}</h3>
             <p>{t('help.supportDescription')}</p>
             <p style={{ marginTop: 4, color: 'var(--text-tertiary)' }}>
-              {t('help.supportContact')}
+              {t(isGuest ? 'help.guestSupportContact' : 'help.supportContact')}
             </p>
             <p>
               <a className="underline" href="/images/home/photo-credits.html">

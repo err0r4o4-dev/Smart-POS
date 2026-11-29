@@ -61,7 +61,7 @@ for (const width of [1024, 1440]) {
         ).toHaveAttribute('aria-current', 'page');
         const sidebarBefore = await sidebar.boundingBox();
         const contextBefore = await sidebar
-          .locator('.workspace-context')
+          .locator('.workspace-area-label')
           .boundingBox();
         const noteBefore = await note.boundingBox();
         const menuBounds = await menu.boundingBox();
@@ -83,7 +83,7 @@ for (const width of [1024, 1440]) {
         ).toBeGreaterThan(0);
         expect(await sidebar.boundingBox()).toEqual(sidebarBefore);
         expect(
-          await sidebar.locator('.workspace-context').boundingBox(),
+          await sidebar.locator('.workspace-area-label').boundingBox(),
         ).toEqual(contextBefore);
         expect(await note.boundingBox()).toEqual(noteBefore);
         await expect(page.locator('body')).toHaveJSProperty(

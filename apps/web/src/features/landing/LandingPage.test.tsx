@@ -80,7 +80,7 @@ it('shows a directory rating, distinguishes zero reviews, and omits unavailable 
   });
   renderLanding();
   const cards = within(
-    await screen.findByRole('list', { name: 'ร้านแนะนำ' }),
+    await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' }),
   ).getAllByRole('article');
   expect(within(cards[0]).getByText('4.8 / 5')).toBeVisible();
   expect(within(cards[0]).getByText('126 รีวิว')).toBeVisible();
@@ -153,7 +153,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   ).not.toBeInTheDocument();
   for (const name of [
     'ประเภทอาหาร',
-    'ร้านแนะนำ',
+    'ร้านค้าใกล้เคียง',
     'สั่งอาหารง่าย ๆ ใน 3 ขั้นตอน',
     'มีร้านอาหารเป็นของตัวเอง?',
   ])
@@ -167,7 +167,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
 it('opens published restaurants and keeps favorites after returning to the home page', async () => {
   const home = renderLanding();
   const list = await screen.findByRole('list', {
-    name: 'ร้านแนะนำ',
+    name: 'ร้านค้าใกล้เคียง',
   });
   expect(
     within(list).getByRole('link', { name: 'ครัวกะเพรา' }),
@@ -211,7 +211,7 @@ it('includes an orderable store even when it follows four closed stores', async 
   });
   renderLanding();
 
-  const list = await screen.findByRole('list', { name: 'ร้านแนะนำ' });
+  const list = await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' });
   expect(within(list).getAllByRole('link')).toHaveLength(4);
   expect(within(list).getByRole('link', { name: 'ครัวกะเพรา' })).toBeVisible();
 });
@@ -232,8 +232,8 @@ it('links directly to the directory and food categories without area browsing', 
   const categories = within(
     screen.getByRole('list', { name: 'ประเภทอาหาร' }),
   );
-  expect(categories.getAllByRole('listitem')).toHaveLength(13);
-  expect(categories.getByRole('link', { name: 'ซีฟู้ด' })).toHaveAttribute(
+  expect(categories.getAllByRole('listitem', { hidden: true })).toHaveLength(13);
+  expect(categories.getByText('ซีฟู้ด').closest('a')).toHaveAttribute(
     'href',
     '/shop?category=seafood',
   );
@@ -317,4 +317,13 @@ it('keeps session actions disabled while checking authentication', () => {
   const pending = screen.getAllByRole('button', { name: 'กำลังตรวจสอบ…' });
   expect(pending.length).toBeGreaterThan(0);
   for (const action of pending) expect(action).toBeDisabled();
+});
+
+it('shows recommended stores instead of nearby stores when signed in', async () => {
+  mocks.status = 'authenticated';
+  mockStoreStatus(false, true);
+  renderLanding();
+  expect(await screen.findByRole('heading', { name: 'ร้านแนะนำ' })).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'ร้านค้าใกล้เคียง' })).not.toBeInTheDocument();
+  expect(await screen.findByRole('list', { name: 'ร้านแนะนำ' })).toBeVisible();
 });

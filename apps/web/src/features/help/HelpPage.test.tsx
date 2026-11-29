@@ -1,8 +1,16 @@
 ﻿import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { LanguageProvider, useLanguage } from '../../app/language';
 import { HelpPage } from './HelpPage';
+
+const mocks = vi.hoisted(() => ({
+  auth: null as null | { state: { status: string; session: unknown } },
+}));
+
+vi.mock('../../app/AuthProvider', () => ({
+  useOptionalAuth: () => mocks.auth,
+}));
 
 function HelpHarness() {
   const { setLanguage } = useLanguage();
@@ -18,6 +26,10 @@ function HelpHarness() {
 }
 
 describe('store help', () => {
+  beforeEach(() => {
+    mocks.auth = null;
+  });
+
   it('shows store guidance, switches language and excludes developer instructions', () => {
     localStorage.setItem('smartpos.language', 'th');
     const { container } = render(
@@ -147,5 +159,69 @@ describe('store help', () => {
     expect(
       screen.getByRole('link', { name: /ตั้งค่าร้านค้า/i }),
     ).toHaveAttribute('href', '/settings');
+  });
+});
+
+describe('public guest help', () => {
+  it('shows customer and public help content instead of store shortcuts when not logged in', () => {
+    localStorage.setItem('smartpos.language', 'th');
+    mocks.auth = { state: { status: 'anonymous', session: null } };
+
+    render(
+      <LanguageProvider>
+        <HelpHarness />
+      </LanguageProvider>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'ศูนย์ช่วยเหลือผู้ใช้งาน' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'คู่มือใช้งานร้าน' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: /แคชเชียร์ POS/i }),
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole('link', { name: /สำรวจร้านอาหาร/i }),
+    ).toHaveAttribute('href', '/shop');
+    expect(screen.getByRole('link', { name: /เข้าสู่ระบบ/i })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    expect(screen.getByRole('link', { name: /สมัครสมาชิก/i })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+    expect(
+      screen.getByRole('heading', { name: 'วิธีค้นหาและสั่งอาหารออนไลน์' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'เปิดร้านค้ากับ VELOPOS' }),
+    ).toBeInTheDocument();
+  });
+
+  it('switches to store help when signed in', () => {
+    localStorage.setItem('smartpos.language', 'th');
+    mocks.auth = {
+      state: {
+        status: 'authenticated',
+        session: { user: { id: 'user-1', display_name: 'Owner' } },
+      },
+    };
+
+    render(
+      <LanguageProvider>
+        <HelpHarness />
+      </LanguageProvider>,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'คู่มือใช้งานร้าน' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /แคชเชียร์ POS/i }),
+    ).toHaveAttribute('href', '/pos');
   });
 });

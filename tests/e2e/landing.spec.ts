@@ -51,7 +51,7 @@ for (const width of [
       'ค้นหาร้านอาหารในชุมชนของคุณ',
     );
     await expect(
-      page.getByRole('list', { name: 'ร้านแนะนำ' }).getByRole('listitem'),
+      page.getByRole('list', { name: 'ร้านค้าใกล้เคียง' }).getByRole('listitem'),
     ).toHaveCount(4);
     await expect(
       page.getByRole('navigation', { name: 'Main navigation' }),
@@ -132,7 +132,7 @@ test('filters published stores, keeps favorites, and opens the shop cart selecto
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const list = page.getByRole('list', {
-    name: 'ร้านแนะนำ',
+    name: 'ร้านค้าใกล้เคียง',
   });
   await page.getByRole('button', { name: 'เปิดรับออเดอร์' }).click();
   await expect(

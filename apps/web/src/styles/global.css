@@ -431,6 +431,12 @@ ul {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 }
+.management-shell[data-workspace='account'] {
+  grid-template-columns: 1fr;
+}
+.management-shell[data-workspace='account'] .workspace-main {
+  grid-column: 1;
+}
 .sidebar {
   overflow: hidden;
   background:
@@ -464,6 +470,7 @@ ul {
 }
 .sidebar > a {
   padding-left: 9px;
+  margin-bottom: 24px;
 }
 .workspace-context {
   display: flex;

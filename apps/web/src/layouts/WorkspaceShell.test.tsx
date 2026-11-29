@@ -288,14 +288,8 @@ it('supports ArrowDown/ArrowUp keyboard navigation in the profile dropdown and r
   fireEvent.keyDown(avatarButton, { key: 'ArrowDown' });
 
   const menu = screen.getByRole('menu', { name: 'Your account' });
-  const securityItem = within(menu).getByRole('menuitem', {
-    name: 'Two-step verification',
-  });
   const settingsItem = within(menu).getByRole('menuitem', { name: 'Settings' });
   const signOutItem = within(menu).getByRole('menuitem', { name: 'Sign out' });
-
-  fireEvent.keyDown(menu, { key: 'ArrowDown' });
-  expect(securityItem).toHaveFocus();
 
   fireEvent.keyDown(menu, { key: 'ArrowDown' });
   expect(settingsItem).toHaveFocus();
@@ -313,4 +307,13 @@ it('renders breadcrumb home icon as a link navigating to home page', () => {
   const homeLink = screen.getByRole('link', { name: 'หน้าหลัก' });
   expect(homeLink).toHaveClass('breadcrumb-home');
   expect(homeLink).toHaveAttribute('href', '/');
+});
+
+it('omits the sidebar and workspace context card from the account shell', () => {
+  const { container } = renderShell('account', ['/'], true);
+
+  expect(container.querySelector('aside.sidebar')).toBeNull();
+  expect(container.querySelector('.sidebar-navigation')).toBeNull();
+  expect(container.querySelector('.workspace-context')).toBeNull();
+  expect(screen.queryByText('ยังไม่ได้เลือกสาขา')).not.toBeInTheDocument();
 });

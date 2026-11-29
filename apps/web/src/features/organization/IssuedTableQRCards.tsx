@@ -98,11 +98,7 @@ export function IssuedTableQRCards({
   async function handleDownload(card: (typeof cards)[number]) {
     setDownloadingID(card.id);
     try {
-      const pngURL = await svgToPNGDataURL(
-        card.image,
-        card.width,
-        card.height,
-      );
+      const pngURL = await svgToPNGDataURL(card.image, card.width, card.height);
       triggerDownload(pngURL, card.filename);
     } finally {
       setDownloadingID((current) => (current === card.id ? null : current));

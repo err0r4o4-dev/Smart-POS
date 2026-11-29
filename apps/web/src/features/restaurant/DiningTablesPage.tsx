@@ -284,7 +284,9 @@ function DiningTables({
                           onClick={() => setRotate(table)}
                         >
                           <RotateCcw size={14} aria-hidden="true" />
-                          <span>{t('restaurant.diningTableReplaceAction')}</span>
+                          <span>
+                            {t('restaurant.diningTableReplaceAction')}
+                          </span>
                         </Button>
                       </div>
                     </div>
@@ -292,7 +294,9 @@ function DiningTables({
                       <div className="dining-table-confirm">
                         <p className="dining-table-confirm-text">
                           <AlertTriangle size={16} aria-hidden="true" />
-                          <span>{t('restaurant.diningTableReplaceWarning')}</span>
+                          <span>
+                            {t('restaurant.diningTableReplaceWarning')}
+                          </span>
                         </p>
                         <div className="dining-table-actions">
                           <button

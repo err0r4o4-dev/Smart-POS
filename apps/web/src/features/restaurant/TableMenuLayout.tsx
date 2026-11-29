@@ -1,20 +1,21 @@
 import { useRef, type ReactNode } from 'react';
-import { ShoppingCart, Utensils } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ShoppingCart } from 'lucide-react';
 import { useLanguage } from '../../app/language';
+import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import './table-menu-layout.css';
 
 export function TableMenuLayout({
   children,
-  tableLabel,
   cart,
 }: {
   children: ReactNode;
   tableLabel?: string;
   cart?: { count: number; open: () => void; expanded: boolean };
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const content = useRef<HTMLElement>(null);
   return (
     <div className="table-menu-page">
@@ -66,11 +67,22 @@ export function TableMenuLayout({
       </main>
       <footer className="table-menu-footer">
         <div className="table-menu-footer-inner">
-          <small>VELOPOS · Smart POS Platform</small>
-          <span>
-            <Utensils size={16} aria-hidden="true" />
-            {tableLabel ?? t('restaurant.tableMenuPage')}
-          </span>
+          <small>
+            © {new Date().getFullYear()} VELOPOS · Smart POS Platform
+          </small>
+          <nav
+            aria-label={
+              language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'
+            }
+          >
+            <Link to={paths.help}>
+              {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to={paths.help}>
+              {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

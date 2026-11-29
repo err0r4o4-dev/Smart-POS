@@ -28,22 +28,16 @@
 }
 
 .table-menu-header-inner,
-.table-menu-header-actions,
-.table-menu-footer-inner,
-.table-menu-footer-inner > span {
+.table-menu-header-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
-.table-menu-header-inner,
-.table-menu-footer-inner {
+.table-menu-header-inner {
   justify-content: space-between;
   padding-block: var(--space-3);
-}
-
-.table-menu-header-inner {
   inline-size: min(
     calc(100% - var(--layout-gutter) * 2),
     var(--layout-discovery-max)
@@ -114,9 +108,73 @@
 
 .table-menu-footer {
   border-block-start: 1px solid var(--border);
-  padding-block-end: env(safe-area-inset-bottom);
+  padding-block: 8px max(8px, env(safe-area-inset-bottom));
   color: var(--text-secondary);
-  font-size: var(--font-caption);
+}
+
+.table-menu-footer-inner {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 24px;
+  min-height: 44px;
+}
+
+.table-menu-footer-inner > small {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.table-menu-footer-inner nav {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.table-menu-footer-inner a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.table-menu-footer-inner a:hover {
+  color: var(--primary-strong);
+}
+
+.table-menu-footer-inner a:focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: 4px;
+}
+
+.table-menu-footer-inner nav > span {
+  color: var(--text-tertiary);
+}
+
+@media (max-width: 767px) {
+  .table-menu-footer {
+    padding-block: 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .table-menu-footer-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .table-menu-footer-inner nav {
+    justify-content: flex-start;
+    gap: 0 12px;
+  }
+
+  .table-menu-footer-inner nav > span {
+    display: none;
+  }
 }
 
 @media (max-width: 480px) {

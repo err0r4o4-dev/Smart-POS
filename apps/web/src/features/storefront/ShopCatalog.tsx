@@ -1,7 +1,7 @@
 import { useLanguage } from '../../app/language';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import {
   Heart,
   Info,
@@ -25,6 +25,8 @@ import {
   type StoreTab,
 } from './StoreHero';
 import { Button, Card, Loading, Tag } from '../../components/ui/primitives';
+import { StorefrontLayout } from '../../layouts/StorefrontLayout';
+import { TableOrderCart } from '../restaurant/TableOrderMenu';
 import { exactDecimal, moneyText } from '../../lib/pos-api';
 import { quantityText, useProductQuantity } from './use-product-quantity';
 import {
@@ -39,6 +41,7 @@ import {
 } from '../../lib/storefront-api';
 import { useShopCart } from './shop-cart';
 import { useShopFavorites } from './shop-favorites';
+import { tableCatalogPage, type TableCatalog } from './table-catalog';
 import { ShopError, ShopPagination } from './shop-feedback';
 import {
   ShopCategorySheet,
@@ -104,11 +107,30 @@ const initialFilters = {
   sort: 'name',
 };
 
-export function ShopCatalog({ slug }: { slug: string }) {
+export function ShopCatalog({
+  slug,
+  table,
+}: { slug: string; table?: never } | { table: TableCatalog; slug?: never }) {
   const { t, language } = useLanguage();
 
-  const cart = useShopCart(slug);
-  const favorites = useShopFavorites(slug);
+  const cart = useShopCart(slug, table !== undefined);
+  const savedFavorites = useShopFavorites(slug);
+  const [tableFavorites, setTableFavorites] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const favoriteIds = table ? tableFavorites : savedFavorites.favorites;
+  const toggleFavorite = (id: string) => {
+    if (!table) {
+      savedFavorites.toggle(id);
+      return;
+    }
+    setTableFavorites((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
   const [search, setSearch] = useState('');
   const [submitted, setSubmitted] = useState('');
   const [page, setPage] = useState(1);
@@ -116,6 +138,19 @@ export function ShopCatalog({ slug }: { slug: string }) {
   const [view, setView] = useState<CatalogView>('grid');
   const [tab, setTab] = useState<StoreTab>('menu');
   const [selected, setSelected] = useState<ShopProduct | null>(null);
+  const [showTableCart, setShowTableCart] = useState(false);
+  const catalogRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
+  const closeTableCart = () => {
+    returnFocus.current = true;
+    setShowTableCart(false);
+  };
+  useEffect(() => {
+    if (!showTableCart && returnFocus.current) {
+      returnFocus.current = false;
+      catalogRef.current?.querySelector('h1')?.focus();
+    }
+  }, [showTableCart]);
   const detailOpener = useRef<HTMLButtonElement | null>(null);
   const [addResult, setAddResult] = useState<{
     productName: string;
@@ -124,7 +159,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
   } | null>(null);
 
   const [searchParams] = useSearchParams();
-  const tableToken = readTableToken(searchParams.toString());
+  const tableToken = table ? null : readTableToken(searchParams.toString());
 
   const cartTotal = cart.items.reduce(
     (total, item) =>
@@ -139,7 +174,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
   for (const token of searchParams.getAll('table')) {
     tableQuery.append('table', token);
   }
-  const cartPath = `/shop/${encodeURIComponent(slug)}/cart${
+  const cartPath = `/shop/${encodeURIComponent(slug ?? '')}/cart${
     tableQuery.size ? `?${tableQuery.toString()}` : ''
   }`;
 
@@ -164,11 +199,14 @@ export function ShopCatalog({ slug }: { slug: string }) {
 
   const shop = useQuery({
     queryKey: ['storefront', slug, 'settings'],
-    queryFn: async ({ signal }) =>
-      enrichShopSettings(
-        slug,
-        await storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
-      ),
+    queryFn:
+      slug === undefined
+        ? skipToken
+        : async ({ signal }) =>
+            enrichShopSettings(
+              slug,
+              await storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
+            ),
     retry: false,
   });
   const parameters = new URLSearchParams({
@@ -181,15 +219,21 @@ export function ShopCatalog({ slug }: { slug: string }) {
   const query = parameters.toString();
   const products = useQuery({
     queryKey: ['storefront', slug, 'products', query],
-    queryFn: async ({ signal }) =>
-      enrichShopCatalogPage(
-        slug,
-        await storefrontRequest<ShopCatalogPage>(`/${slug}/products?${query}`, {
-          signal,
-        }),
-        query,
-      ),
-    enabled: !!shop.data,
+    queryFn:
+      slug === undefined
+        ? skipToken
+        : async ({ signal }) =>
+            enrichShopCatalogPage(
+              slug,
+              await storefrontRequest<ShopCatalogPage>(
+                `/${slug}/products?${query}`,
+                {
+                  signal,
+                },
+              ),
+              query,
+            ),
+    enabled: slug !== undefined && !!shop.data,
     placeholderData: (previous) => previous,
     retry: false,
   });
@@ -204,25 +248,41 @@ export function ShopCatalog({ slug }: { slug: string }) {
     setPage(1);
   };
   // Keep category choices in place while the next result page loads.
-  const productPage = products.isPlaceholderData ? undefined : products.data;
-  const rawItems = productPage?.items ?? [];
+  const tablePage = useMemo(
+    () =>
+      table
+        ? tableCatalogPage(table.menu, {
+            search: submitted,
+            category: filters.category,
+            sort: filters.sort,
+            page,
+          })
+        : undefined,
+    [table, submitted, filters.category, filters.sort, page],
+  );
+  const productPage =
+    tablePage ?? (products.isPlaceholderData ? undefined : products.data);
   const items = useMemo(() => {
+    const rawItems = productPage?.items ?? [];
     if (filters.sort !== 'favorites') return rawItems;
     return [...rawItems].sort((a, b) => {
-      const aFav = favorites.isFavorite(a.variant_id) ? 1 : 0;
-      const bFav = favorites.isFavorite(b.variant_id) ? 1 : 0;
+      const aFav = favoriteIds.has(a.variant_id) ? 1 : 0;
+      const bFav = favoriteIds.has(b.variant_id) ? 1 : 0;
       return bFav - aFav;
     });
-  }, [rawItems, filters.sort, favorites]);
-  if (shop.isPending) return <Loading>{t('storefront.loadingStore')}</Loading>;
-  if (shop.error || !shop.data)
+  }, [productPage?.items, filters.sort, favoriteIds]);
+  if (!table && shop.isPending)
+    return <Loading>{t('storefront.loadingStore')}</Loading>;
+  if (!table && (shop.error || !shop.data))
     return <ShopError error={shop.error} retry={() => void shop.refetch()} />;
   const store = shop.data;
-  const categories = products.data?.categories ?? [];
-  const supportsFilters = products.data?.categories !== undefined;
+  const categoryPage = tablePage ?? products.data;
+  const categories = categoryPage?.categories ?? [];
+  const supportsFilters = categoryPage?.categories !== undefined;
   const allCount = supportsFilters
     ? categories.reduce((total, category) => total + category.count, 0)
-    : products.data?.total;
+    : categoryPage?.total;
+  const canAdd = table !== undefined || store?.accepting_orders === true;
   const categoryNavigation = {
     label: t('storefront.customer.menuCategories'),
     categories: [
@@ -237,8 +297,12 @@ export function ShopCatalog({ slug }: { slug: string }) {
     onSelect: (category: string) => changeFilters({ category }),
   };
   const filtered = !!(submitted || filters.category || filters.sort !== 'name');
-  return (
-    <div className="shop-catalog">
+  const viewCartLabel =
+    language === 'th'
+      ? 'ดูรายการที่เลือก (' + cartItemCount + ')'
+      : 'View Order (' + cartItemCount + ')';
+  const content = (
+    <div className="shop-catalog" ref={catalogRef} hidden={showTableCart}>
       <div
         role="status"
         aria-label={t('storefront.addProductResult')}
@@ -255,10 +319,20 @@ export function ShopCatalog({ slug }: { slug: string }) {
           </span>
         )}
       </div>
-      <StoreHero store={store} slug={slug} />
-      <StoreTabs active={tab} onChange={setTab} />
-      {tab === 'info' && <StoreInfoPanel store={store} />}
-      {tab === 'reviews' && <StoreReviewsPanel slug={slug} />}
+      {table ? (
+        <StoreHero table={table} />
+      ) : (
+        store && slug !== undefined && <StoreHero store={store} slug={slug} />
+      )}
+      <StoreTabs
+        active={tab}
+        onChange={setTab}
+        menuOnly={table !== undefined}
+      />
+      {tab === 'info' && store && <StoreInfoPanel store={store} />}
+      {tab === 'reviews' && slug !== undefined && (
+        <StoreReviewsPanel slug={slug} />
+      )}
       <div
         className="catalog-layout customer-catalog-layout"
         id="store-panel-menu"
@@ -393,10 +467,10 @@ export function ShopCatalog({ slug }: { slug: string }) {
               {t('storefront.categoryPriceAndSortingFiltersRequireA')}
             </p>
           )}
-          {(products.isPending || products.isPlaceholderData) && (
+          {!table && (products.isPending || products.isPlaceholderData) && (
             <Loading>{t('storefront.loadingProducts')}</Loading>
           )}
-          {products.error && (
+          {!table && products.error && (
             <ShopError
               error={products.error}
               retry={() => void products.refetch()}
@@ -406,7 +480,15 @@ export function ShopCatalog({ slug }: { slug: string }) {
             <Card className="catalog-empty">
               <PackageOpen size={40} aria-hidden="true" />
               <h2>{t('pos.noProductsFound')}</h2>
-              <p>{t('storefront.tryAnotherSearchOrWaitForThe')}</p>
+              <p>
+                {t(
+                  table
+                    ? filtered
+                      ? 'restaurant.tableQRNoMatches'
+                      : 'restaurant.tableQRMenuEmpty'
+                    : 'storefront.tryAnotherSearchOrWaitForThe',
+                )}
+              </p>
               {filtered && (
                 <Button className="button-secondary" onClick={clear}>
                   {t('storefront.showAllProducts')}
@@ -420,12 +502,11 @@ export function ShopCatalog({ slug }: { slug: string }) {
                 key={`${product.variant_id}:${product.image_url ?? ''}`}
                 product={product}
                 cartQuantity={cart.quantityFor(product.variant_id)}
-                isFavorite={favorites.isFavorite(product.variant_id)}
-                onToggleFavorite={() => {
-                  favorites.toggle(product.variant_id);
-                }}
+                isFavorite={favoriteIds.has(product.variant_id)}
+                onToggleFavorite={() => toggleFavorite(product.variant_id)}
+                showStock={table === undefined}
                 disabled={
-                  !store.accepting_orders ||
+                  !canAdd ||
                   (cart.items.length >= 100 &&
                     !cart.items.some(
                       (item) => item.variant_id === product.variant_id,
@@ -445,7 +526,7 @@ export function ShopCatalog({ slug }: { slug: string }) {
             product={selected}
             cartQuantity={cart.quantityFor(selected?.variant_id)}
             disabled={
-              !store.accepting_orders ||
+              !canAdd ||
               (cart.items.length >= 100 &&
                 !cart.items.some(
                   (item) => item.variant_id === selected?.variant_id,
@@ -477,14 +558,21 @@ export function ShopCatalog({ slug }: { slug: string }) {
                   </strong>
                 </div>
               </div>
-              <Link to={cartPath} className="catalog-floating-cart-btn">
-                <span>
-                  {language === 'th'
-                    ? 'ดูรายการที่เลือก (' + cartItemCount + ')'
-                    : 'View Order (' + cartItemCount + ')'}
-                </span>
-                <ArrowRight size={18} aria-hidden="true" />
-              </Link>
+              {table ? (
+                <button
+                  className="catalog-floating-cart-btn"
+                  type="button"
+                  onClick={() => setShowTableCart(true)}
+                >
+                  <span>{viewCartLabel}</span>
+                  <ArrowRight size={18} aria-hidden="true" />
+                </button>
+              ) : (
+                <Link to={cartPath} className="catalog-floating-cart-btn">
+                  <span>{viewCartLabel}</span>
+                  <ArrowRight size={18} aria-hidden="true" />
+                </Link>
+              )}
             </aside>
           )}
 
@@ -502,6 +590,28 @@ export function ShopCatalog({ slug }: { slug: string }) {
       </div>
     </div>
   );
+  if (!table) return content;
+  return (
+    <StorefrontLayout
+      table={{
+        cartCount: cartItemCount,
+        onViewCart: () => setShowTableCart(true),
+        children: (
+          <>
+            {content}
+            {showTableCart && (
+              <TableOrderCart
+                items={cart.items}
+                update={cart.update}
+                tableLabel={table.label}
+                onBack={closeTableCart}
+              />
+            )}
+          </>
+        ),
+      }}
+    />
+  );
 }
 
 function CatalogProductCard({
@@ -509,6 +619,7 @@ function CatalogProductCard({
   cartQuantity,
   isFavorite = false,
   onToggleFavorite,
+  showStock,
   disabled,
   add,
   onShowDetails,
@@ -517,6 +628,7 @@ function CatalogProductCard({
   cartQuantity: string;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  showStock: boolean;
   disabled: boolean;
   add: (quantity: string) => void;
   onShowDetails: (opener: HTMLButtonElement) => void;
@@ -639,30 +751,32 @@ function CatalogProductCard({
             <strong className="catalog-product-price">
               ฿{moneyText(product.unit_price)}
             </strong>
-            <p className="catalog-product-stock" data-ready={ready}>
-              <span className="catalog-stock-dot" aria-hidden="true" />
-              <span className="catalog-stock-text">
-                {product.is_sold_out
-                  ? t('storefront.soldOut')
-                  : ready
-                    ? language === 'th'
-                      ? 'พร้อมจำหน่าย'
-                      : menuOnly
-                        ? 'Available'
-                        : 'In stock'
-                    : t('storefront.productUnavailableForSale')}
-              </span>
-              <span className="catalog-visually-hidden">
-                {ready && !menuOnly
-                  ? t('storefront.availableValue0Value1', {
-                      value0: quantityText(stock),
-                      value1: product.unit,
-                    })
-                  : !ready
-                    ? t('storefront.productUnavailableForSale')
-                    : null}
-              </span>
-            </p>
+            {showStock && (
+              <p className="catalog-product-stock" data-ready={ready}>
+                <span className="catalog-stock-dot" aria-hidden="true" />
+                <span className="catalog-stock-text">
+                  {product.is_sold_out
+                    ? t('storefront.soldOut')
+                    : ready
+                      ? language === 'th'
+                        ? 'พร้อมจำหน่าย'
+                        : menuOnly
+                          ? 'Available'
+                          : 'In stock'
+                      : t('storefront.productUnavailableForSale')}
+                </span>
+                <span className="catalog-visually-hidden">
+                  {ready && !menuOnly
+                    ? t('storefront.availableValue0Value1', {
+                        value0: quantityText(stock),
+                        value1: product.unit,
+                      })
+                    : !ready
+                      ? t('storefront.productUnavailableForSale')
+                      : null}
+                </span>
+              </p>
+            )}
           </div>
           <div className="catalog-product-actions">
             {product.modifier_groups?.length ? (

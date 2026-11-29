@@ -8,6 +8,25 @@ import {
 } from './storefront-api';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('preserves the Retry-After value on a rate-limited payment request', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'RATE_LIMITED' } }), {
+        status: 429,
+        headers: { 'Retry-After': '37' },
+      }),
+    ),
+  );
+  await expect(
+    storefrontRequest('/shop/payment/checkout', { body: {} }),
+  ).rejects.toMatchObject({
+    status: 429,
+    code: 'RATE_LIMITED',
+    retryAfterSeconds: 37,
+  });
+});
 it('estimates with exact POS HALF_UP rounding, including large decimals', () => {
   expect(estimatedLine('0.01', '0.500')).toBe(1n);
   expect(estimatedLine('12.34', '1.125')).toBe(1388n);

@@ -1,4 +1,4 @@
-import { ApiError } from './api';
+import { ApiError, retryAfter } from './api';
 import { exactDecimal, type StockPolicy } from './pos-api';
 import { responseStoreMode, type StoreMode } from './store-mode';
 
@@ -184,8 +184,9 @@ export class StorefrontError extends ApiError {
     status: number,
     public code: string,
     message: string,
+    retryAfterSeconds?: number,
   ) {
-    super(status, message);
+    super(status, message, retryAfterSeconds);
   }
 }
 export async function storefrontRequest<Result>(
@@ -221,6 +222,7 @@ export async function storefrontRequest<Result>(
       response.status,
       result.error?.code ?? 'UNAVAILABLE',
       result.error?.message ?? 'เชื่อมต่อหน้าร้านไม่ได้ กรุณาลองใหม่',
+      response.status === 429 ? retryAfter(response.headers) : undefined,
     );
   options.storeMode?.(responseStoreMode(response.headers));
   return result.data;

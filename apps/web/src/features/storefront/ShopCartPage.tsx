@@ -369,7 +369,32 @@ function CartContents({ slug }: { slug: string }) {
     }
   };
   const [savedOrder, setSavedOrder] = useState(false);
+  const [paymentRetryAt, setPaymentRetryAt] = useState(0);
+  const [paymentWait, setPaymentWait] = useState(0);
+  useEffect(() => {
+    if (!paymentRetryAt) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(
+        0,
+        Math.ceil((paymentRetryAt - Date.now()) / 1000),
+      );
+      setPaymentWait(remaining);
+      if (!remaining) setPaymentRetryAt(0);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [paymentRetryAt]);
+
   const payment = useMutation({
+    retry: false,
+    onError: (problem) => {
+      if (!(problem instanceof StorefrontError) || problem.status !== 429)
+        return;
+      const seconds = problem.retryAfterSeconds ?? 0;
+      if (seconds > 0) {
+        setPaymentWait(seconds);
+        setPaymentRetryAt(Date.now() + seconds * 1000);
+      }
+    },
     mutationFn: async () => {
       const { attempt, url } = await requestShopPayment(
         slug,
@@ -544,6 +569,8 @@ function CartContents({ slug }: { slug: string }) {
 
   // Existing pending-order recovery.
   if (savedOrder) {
+    const rateLimited =
+      payment.error instanceof StorefrontError && payment.error.status === 429;
     return (
       <div className="shop-cart-page">
         <Card className="shop-checkout">
@@ -551,8 +578,27 @@ function CartContents({ slug }: { slug: string }) {
           {payment.isPending && (
             <Loading>{t('storefront.customer.openingPayment')}</Loading>
           )}
-          {payment.error && <ShopError error={payment.error} />}
-          <Button disabled={payment.isPending} onClick={() => payment.mutate()}>
+          {rateLimited ? (
+            <div className="error-state" role="alert">
+              <p>{t('storefront.customer.paymentRateLimited')}</p>
+              {paymentWait > 0 && (
+                <p role="timer" aria-live="off">
+                  {t('storefront.customer.paymentRetryIn')}{' '}
+                  {Math.floor(paymentWait / 60)}:
+                  {String(paymentWait % 60).padStart(2, '0')}
+                </p>
+              )}
+            </div>
+          ) : (
+            payment.error && <ShopError error={payment.error} />
+          )}
+          <Button
+            disabled={payment.isPending || paymentWait > 0}
+            onClick={() => {
+              if (payment.isPending || Date.now() < paymentRetryAt) return;
+              payment.mutate();
+            }}
+          >
             {t('storefront.customer.retryOpeningPayment')}
           </Button>
         </Card>

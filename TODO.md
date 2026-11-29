@@ -19,6 +19,7 @@
 - [/] Persist Dine-in orders with frozen line prices and table identity, then connect confirmed payment and paid-only kitchen admission. The internal order writer and migration 57 pass Go tests, vet and isolated PostgreSQL checks for tenant isolation, committed retries from separate connections and rollback safety. Independent review, payment evidence and kitchen integration remain open.
 - [?] Expose customer table sessions only after direct restaurant ordering and payment can support published storefronts. `storefront_source_identity` currently requires restaurant storefronts to remain unpublished and closed.
 - [ ] Connect the menu and cart to table sessions, then verify confirmed-payment kitchen admission and customer tracking from a printed QR on mobile.
+- [x] Open the scanned restaurant's food menu and table cart for guests to select dishes and show their list to staff. Verified cart isolation on a QR change, exact totals, and keyboard and touch interaction in Edge with mocked API responses.
 
 ## Retire branch workflows
 

@@ -11,7 +11,7 @@ descriptions for the affected journeys.
 | Journey | Disposition | Current surface and boundary |
 | --- | --- | --- |
 | Customer storefront | Active | `/shop`, `/shop/:slug`, `/shop/:slug/cart`, `/shop/:slug/checkout`; private tracking is `/shop/:slug/orders/:orderId` and requires the order access token. |
-| Table QR | Active | `/table/:restaurantId` reads the QR token from the fragment and sends it in the body of `POST /api/v1/storefronts/table-qr/resolve`. A current code identifies the table and shows the menu of its completed dine-in restaurant. The flow does not publish the store in the directory or start an order. |
+| Table QR | Active | `/table/:restaurantId` reads the QR token from the fragment and sends it in the body of `POST /api/v1/storefronts/table-qr/resolve`. A current code opens the same catalog component as `/shop/:slug` with the resolved restaurant's menu and table label. Selections are kept for the current scan and can be shown to staff. The page does not submit an order or publish the store in the directory. |
 | Older tracking links | Compatibility redirect | `/shop/:slug/track/:orderId` forwards to the canonical order page and preserves the search and fragment. It does not bypass order access checks. |
 | Account security | Active | `/security` requires a session and works outside restaurant context. Recovery-code TOTP replacement is wired; manual privileged recovery remains pending. |
 | Owner operations | Active | `/dashboard`, `/orders`, `/orders/:orderId`, `/kitchen`, `/settings` and `/settings/storefront` are mounted under session and organization gates. Order and kitchen pages require `online_orders.read`. |

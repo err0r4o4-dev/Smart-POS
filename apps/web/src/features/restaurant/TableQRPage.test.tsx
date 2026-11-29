@@ -1,5 +1,7 @@
-import { fireEvent, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState, type PropsWithChildren } from 'react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StorefrontError } from '../../lib/storefront-api';
 import { renderInEnglish } from '../../test/render';
@@ -15,6 +17,10 @@ vi.mock('../../lib/storefront-api', async (importOriginal) => ({
 const restaurantID = '11111111-1111-4111-8111-111111111111';
 const token = 'a'.repeat(64);
 const table = { code: 'T1', name: 'Window' };
+const menu = [
+  { name: 'Basil rice', category: 'Rice', variant: 'Regular', price: '65.50' },
+  { name: 'Basil rice', category: 'Rice', variant: 'Large', price: '85.25' },
+];
 
 function scan(qr = token) {
   renderInEnglish(
@@ -23,11 +29,28 @@ function scan(qr = token) {
         <Route path={tableQRRoute} element={<TableQRPage />} />
       </Routes>
     </MemoryRouter>,
+    { wrapper: QueryWrapper },
   );
+}
+
+function QueryWrapper({ children }: PropsWithChildren) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+function addFood(name: string, variant: string) {
+  const card = screen
+    .getAllByRole('article', { name })
+    .find((element) => within(element).queryByText(variant));
+  if (!card) throw new Error('Menu variant not shown: ' + variant);
+  fireEvent.click(within(card).getByRole('button', { name: 'Add to cart' }));
 }
 
 beforeEach(() => {
   request.mockReset();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
 });
 
 it('opens the scanned restaurant with its table and menu without a shop directory', async () => {
@@ -35,48 +58,188 @@ it('opens the scanned restaurant with its table and menu without a shop director
     ...table,
     restaurant: {
       name: 'Baan Khao',
+      menu: menu.slice(0, 1),
+    },
+  });
+  scan();
+  expect(
+    await screen.findByRole('heading', { name: 'Baan Khao' }),
+  ).toBeVisible();
+  expect(screen.getByText('Window')).toBeVisible();
+  expect(screen.getByText('Basil rice')).toBeVisible();
+  expect(screen.getByText('฿65.50')).toBeVisible();
+  expect(screen.getByRole('tablist')).toBeVisible();
+  const product = screen.getByRole('article', { name: 'Basil rice' });
+  expect(
+    within(product).getByRole('spinbutton', { name: /Basil rice/ }),
+  ).toHaveValue(1);
+  fireEvent.click(
+    within(product).getByRole('button', { name: /details.*Basil rice/i }),
+  );
+  expect(
+    await screen.findByRole('dialog', { name: 'Basil rice' }),
+  ).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledWith(
+    '/table-qr/resolve',
+    expect.objectContaining({
+      body: { organization_id: restaurantID, table_token: token },
+    }),
+  );
+});
+
+it('selects food and reviews the exact table cart without submitting an order', async () => {
+  request.mockResolvedValue({
+    ...table,
+    restaurant: { name: 'Baan Khao', menu },
+  });
+  scan();
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  const regular = screen
+    .getAllByRole('article', { name: 'Basil rice' })
+    .find((element) => within(element).queryByText('Regular'))!;
+  fireEvent.change(within(regular).getByRole('spinbutton'), {
+    target: { value: '2' },
+  });
+  addFood('Basil rice', 'Regular');
+  addFood('Basil rice', 'Large');
+  fireEvent.click(screen.getByRole('button', { name: 'View Order (3)' }));
+  expect(
+    Object.keys(localStorage).some((key) => key.startsWith('shop-cart:')),
+  ).toBe(false);
+
+  expect(screen.getByRole('heading', { name: 'Your cart' })).toHaveFocus();
+  const cart = screen.getByRole('region', { name: 'Your cart' });
+  expect(within(cart).getByText('Dine in · Table T1')).toBeVisible();
+  expect(within(cart).getByText('฿216.25')).toBeVisible();
+  expect(
+    within(cart).getByText(/Show this list to a staff member/),
+  ).toBeVisible();
+  fireEvent.click(
+    within(cart).getByRole('button', {
+      name: 'Decrease quantity for Basil rice (Regular)',
+    }),
+  );
+  expect(within(cart).getByText('฿150.75')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }));
+  expect(screen.getByRole('heading', { name: 'Baan Khao' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'View Order (2)' })).toBeVisible();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the selected table and food when browsing by category, search, and list view', async () => {
+  request.mockResolvedValue({
+    ...table,
+    restaurant: {
+      name: 'Baan Khao',
       menu: [
-        { name: 'Basil rice', category: 'Rice', variant: 'Regular', price: '65.50' },
+        ...menu,
+        {
+          name: 'Thai tea',
+          category: 'Drinks',
+          variant: 'Iced',
+          price: '40.00',
+        },
       ],
     },
   });
   scan();
-  expect(await screen.findByRole('heading', { name: 'Baan Khao' })).toBeVisible();
-  expect(screen.getByText('Window')).toBeVisible();
-  expect(screen.getByText('Basil rice')).toBeVisible();
-  expect(screen.getByText('฿65.50')).toBeVisible();
-  expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(request).toHaveBeenCalledWith(
-    '/table-qr/resolve',
-    expect.objectContaining({ body: { organization_id: restaurantID, table_token: token } }),
+  const categories = await screen.findByRole('complementary', {
+    name: 'Menu categories',
+  });
+  fireEvent.click(within(categories).getByRole('button', { name: /^Drinks/ }));
+  expect(
+    screen.queryByRole('heading', { name: 'Basil rice' }),
+  ).not.toBeInTheDocument();
+  addFood('Thai tea', 'Iced');
+  fireEvent.click(within(categories).getByRole('button', { name: /^All/ }));
+
+  const search = screen.getByRole('searchbox');
+  fireEvent.change(search, { target: { value: ' LARGE ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  expect(screen.queryByText('Regular')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'List view' }));
+  expect(screen.getByRole('button', { name: 'List view' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
   );
+  addFood('Basil rice', 'Large');
+  fireEvent.click(screen.getByRole('button', { name: 'View Order (2)' }));
+
+  const cart = screen.getByRole('region', { name: 'Your cart' });
+  expect(within(cart).getByText('Dine in · Table T1')).toBeVisible();
+  expect(within(cart).getByText('Thai tea')).toBeVisible();
+  expect(within(cart).getByText('฿125.25')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }));
+  expect(screen.getByRole('searchbox')).toHaveValue(' LARGE ');
+  expect(
+    screen.queryByRole('heading', { name: 'Thai tea' }),
+  ).not.toBeInTheDocument();
+});
+
+it('clears the selection when opening a different table QR', async () => {
+  const otherToken = 'b'.repeat(64);
+  request.mockImplementation(
+    (_path: string, { body }: { body: { table_token: string } }) =>
+      Promise.resolve({
+        code: body.table_token === token ? 'T1' : 'T2',
+        name: body.table_token === token ? 'Window' : 'Patio',
+        restaurant: { name: 'Baan Khao', menu },
+      }),
+  );
+  renderInEnglish(
+    <MemoryRouter initialEntries={[`/table/${restaurantID}#${token}`]}>
+      <Link to={`/table/${restaurantID}#${otherToken}`}>Scan patio QR</Link>
+      <Routes>
+        <Route path={tableQRRoute} element={<TableQRPage />} />
+      </Routes>
+    </MemoryRouter>,
+    { wrapper: QueryWrapper },
+  );
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  addFood('Basil rice', 'Regular');
+  expect(screen.getByRole('button', { name: 'View Order (1)' })).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: 'Scan patio QR' }));
+  expect(await screen.findByText('Patio')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /^View Order/ }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByText('Dine in · Table T2')).toBeVisible();
 });
 
 it('keeps an incomplete restaurant at the table-only screen', async () => {
   request.mockResolvedValue(table);
   scan();
   expect(await screen.findByRole('heading', { name: 'Window' })).toBeVisible();
-  expect(screen.queryByRole('heading', { name: 'Menu' })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Menu' }),
+  ).not.toBeInTheDocument();
 });
 
 it('rejects an invalid QR without requesting the menu', async () => {
   scan('invalid');
-  expect(await screen.findByRole('status')).toHaveTextContent('This QR code is unavailable');
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'This QR code is unavailable',
+  );
   expect(request).not.toHaveBeenCalled();
 });
 
 it('shows no restaurant for a rejected QR', async () => {
   request.mockRejectedValue(new StorefrontError(404, 'NOT_FOUND', 'Not found'));
   scan();
-  expect(await screen.findByText(/^This QR code is unavailable/)).toHaveAttribute('role', 'status');
-  expect(screen.queryByRole('heading', { name: 'Menu' })).not.toBeInTheDocument();
+  expect(
+    await screen.findByText(/^This QR code is unavailable/),
+  ).toHaveAttribute('role', 'status');
+  expect(
+    screen.queryByRole('heading', { name: 'Menu' }),
+  ).not.toBeInTheDocument();
 });
 
 it('lets the guest retry a failed scan and explains an empty menu', async () => {
-  request
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValue({ ...table, restaurant: { name: 'Baan Khao', menu: [] } });
+  request.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+    ...table,
+    restaurant: { name: 'Baan Khao', menu: [] },
+  });
   scan();
   expect(await screen.findByRole('alert')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Try loading again' }));

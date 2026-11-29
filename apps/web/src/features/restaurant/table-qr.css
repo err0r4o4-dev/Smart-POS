@@ -45,12 +45,14 @@
   font-size: var(--font-page-mobile);
 }
 
-.table-qr-landing .table-qr-store {
-  max-width: 48rem;
-}
-
 .table-qr-menu {
-  margin-block-start: var(--space-5);
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow-wrap: anywhere;
 }
 
 .table-qr-menu ul {
@@ -68,4 +70,58 @@
 
 .table-qr-menu small {
   display: block;
+}
+
+.table-qr-order-toolbar,
+.table-qr-estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.table-qr-order-toolbar h2 {
+  margin: 0;
+}
+
+.table-qr-context {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.table-qr-menu-action {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.table-qr-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.table-qr-menu .button {
+  min-height: 44px;
+}
+
+.table-qr-stepper .button {
+  min-width: 44px;
+  padding-inline: var(--space-2);
+}
+
+.table-qr-estimate {
+  border-block-start: 1px solid var(--border);
+}
+
+@media (max-width: 30rem) {
+  .table-qr-menu li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 9rem);
+  }
 }

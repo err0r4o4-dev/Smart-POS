@@ -1,8 +1,15 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, renderInEnglish } from '../../test/render';
+import { StorefrontError } from '../../lib/storefront-api';
 import { ShopCartPage } from './ShopCartPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -332,6 +339,59 @@ it('opens payment for the saved order and keeps its identity if payment cannot s
   expect(
     request.mock.calls.filter(([path]) => path.endsWith('/orders')),
   ).toHaveLength(1);
+});
+
+it('waits for the checkout rate limit without resubmitting the order', async () => {
+  const key = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+  const token = 'ab'.repeat(32);
+  sessionStorage.setItem(
+    'shop-pending:test-shop',
+    JSON.stringify({ key, token }),
+  );
+  let checkouts = 0;
+  request.mockImplementation(async (path: string) => {
+    if (path === '/test-shop')
+      return { accepting_orders: true, customer_checkout_enabled: true };
+    if (path === '/test-shop/track')
+      return { id: key, payment_status: 'UNPAID' };
+    if (path === '/test-shop/payment/checkout') {
+      if (++checkouts === 1) {
+        throw new StorefrontError(429, 'RATE_LIMITED', 'Too many requests', 2);
+      }
+      throw new Error('Payment offline');
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  view('', true, '/shop/test-shop/checkout');
+  const check = screen.getByRole('button', { name: 'Check order result' });
+  await waitFor(() => expect(check).toBeEnabled());
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(check);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('0:02');
+    const retry = screen.getByRole('button', {
+      name: 'Try opening checkout again',
+    });
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(retry).toBeEnabled();
+    expect(checkouts).toBe(1);
+    fireEvent.click(retry);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('Payment offline');
+    expect(checkouts).toBe(2);
+    expect(request).toHaveBeenLastCalledWith('/test-shop/payment/checkout', {
+      body: { order_id: key, access_token: token },
+    });
+    expect(
+      request.mock.calls.some(([path]) => path === '/test-shop/orders'),
+    ).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('waits for shop settings before recovering an unpaid order', async () => {

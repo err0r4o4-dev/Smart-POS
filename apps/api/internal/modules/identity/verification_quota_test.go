@@ -49,8 +49,11 @@ func TestVerificationHandlersUseSeparateRecoveryQuotas(t *testing.T) {
 				sql := strings.ToUpper(q.String)
 				if strings.Contains(sql, "INSERT INTO AUTH_RATE_LIMITS") {
 					queries <- sql
-					backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{{Name: []byte("attempts"), DataTypeOID: 23, DataTypeSize: 4, TypeModifier: -1}}})
-					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("1")}})
+					backend.Send(&pgproto3.RowDescription{Fields: []pgproto3.FieldDescription{
+						{Name: []byte("attempts"), DataTypeOID: 23, DataTypeSize: 4, TypeModifier: -1},
+						{Name: []byte("retry_after_seconds"), DataTypeOID: 23, DataTypeSize: 4, TypeModifier: -1},
+					}})
+					backend.Send(&pgproto3.DataRow{Values: [][]byte{[]byte("1"), []byte("60")}})
 				}
 				if strings.HasPrefix(sql, "BEGIN") {
 					status = 'T'
@@ -88,6 +91,9 @@ func TestVerificationHandlersUseSeparateRecoveryQuotas(t *testing.T) {
 				handler.verifyEmail(rec, req)
 			} else {
 				handler.resendEmail(rec, req)
+			}
+			if len(queries) != 2 {
+				t.Fatalf("got %d limiter queries, want 2 (HTTP %d)", len(queries), rec.Code)
 			}
 			for i := 0; i < 2; i++ {
 				query := <-queries

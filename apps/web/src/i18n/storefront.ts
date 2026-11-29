@@ -340,10 +340,14 @@ export const storefront = defineMessages({
       trackingStepPending: 'รอดำเนินการ',
       trackingStepReceived: 'ได้รับคำสั่งซื้อ',
       paymentTitle: 'ชำระเงิน',
-      confirmTestOrder: 'ฉันตรวจสอบรายการและยอดแล้ว และเข้าใจว่าระบบจะเปิดหน้าชำระเงินทดสอบของ Stripe',
+      confirmTestOrder:
+        'ฉันตรวจสอบรายการและยอดแล้ว และเข้าใจว่าระบบจะเปิดหน้าชำระเงินทดสอบของ Stripe',
       openingPayment: 'กำลังเปิดหน้าชำระเงิน…',
       checkingPayment: 'กำลังตรวจสอบผลชำระเงิน…',
       retryOpeningPayment: 'ลองเปิดหน้าชำระเงินอีกครั้ง',
+      paymentRateLimited:
+        'บันทึกคำสั่งซื้อแล้ว แต่มีคำขอเปิดหน้าชำระเงินมากเกินไป กรุณารอแล้วลองเปิดอีกครั้ง',
+      paymentRetryIn: 'ลองอีกครั้งได้ใน',
       paymentLinkUnavailable:
         'ยังเปิดหน้าชำระเงินไม่ได้ กรุณาลองอีกครั้งหรือติดต่อร้าน',
       paymentTestMode: 'โหมดทดสอบ',
@@ -706,10 +710,14 @@ export const storefront = defineMessages({
       trackingStepPending: 'Pending',
       trackingStepReceived: 'Order received',
       paymentTitle: 'Payment',
-      confirmTestOrder: 'I reviewed the items and total and understand that Stripe test checkout will open.',
+      confirmTestOrder:
+        'I reviewed the items and total and understand that Stripe test checkout will open.',
       openingPayment: 'Opening checkout…',
       checkingPayment: 'Checking payment…',
       retryOpeningPayment: 'Try opening checkout again',
+      paymentRateLimited:
+        'Your order is saved. There were too many checkout requests. Wait before trying again.',
+      paymentRetryIn: 'Try again in',
       paymentLinkUnavailable:
         'Checkout is unavailable. Try again or contact the store.',
       paymentTestMode: 'Test mode',

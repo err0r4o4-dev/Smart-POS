@@ -1,4 +1,5 @@
 import { useLanguage } from '../app/language';
+import type { ReactNode } from 'react';
 import {
   Link,
   Outlet,
@@ -20,7 +21,13 @@ import '../features/storefront/shop-directory.css';
 import '../features/storefront/shop-customer.css';
 import '../features/storefront/customer.css';
 
-export function StorefrontLayout() {
+type TableStorefront = {
+  children: ReactNode;
+  cartCount: number;
+  onViewCart: () => void;
+};
+
+export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
   const { t, language } = useLanguage();
 
   const { slug } = useParams();
@@ -31,7 +38,7 @@ export function StorefrontLayout() {
     typeof directorySearch === 'string' &&
     (directorySearch === '' || directorySearch.startsWith('?'));
   const [searchParams] = useSearchParams();
-  const directory = !slug && searchParams.get('view') !== 'cart';
+  const directory = !table && !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
   const catalog = useMatch({ path: `${paths.shop}/:slug`, end: true });
   const discovery = Boolean(shopIndex) && directory;
@@ -43,8 +50,12 @@ export function StorefrontLayout() {
     <div
       className={
         'storefront-shell shop-directory-shell' +
-        (slug ? ' shop-store-shell' : directory ? ' shop-discovery-shell' : '') +
-        (catalog ? ' shop-catalog-shell' : '')
+        (slug || table
+          ? ' shop-store-shell'
+          : directory
+            ? ' shop-discovery-shell'
+            : '') +
+        (catalog || table ? ' shop-catalog-shell' : '')
       }
       data-workspace="customer"
     >
@@ -57,7 +68,8 @@ export function StorefrontLayout() {
         <CustomerHeader
           slug={slug}
           tableQuery={tableQuery}
-          cartCount={cart.items.length}
+          cartCount={table?.cartCount ?? cart.items.length}
+          onViewTableCart={table?.onViewCart}
         />
       )}
       <main
@@ -98,7 +110,7 @@ export function StorefrontLayout() {
                 : 'All stores'}
           </Link>
         )}
-        <Outlet />
+        {table ? table.children : <Outlet />}
       </main>
       {discovery ? (
         <LandingFooter directory />
@@ -122,9 +134,11 @@ export function StorefrontLayout() {
           </nav>
         </footer>
       )}
-      <VeloAssistantChat
-        scope={slug ? { mode: 'store', slug } : { mode: 'discovery' }}
-      />
+      {!table && (
+        <VeloAssistantChat
+          scope={slug ? { mode: 'store', slug } : { mode: 'discovery' }}
+        />
+      )}
     </div>
   );
 }

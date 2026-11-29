@@ -1,4 +1,4 @@
-﻿import { useMemo, useSyncExternalStore } from 'react';
+﻿import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   centsText,
   type ShopItemInput,
@@ -121,7 +121,9 @@ function readCart(value: string): ConfiguredCartEntry[] {
     return [];
   }
 }
-export function useShopCart(slug?: string) {
+export function useShopCart(slug?: string, currentVisitOnly = false) {
+  const [visitItems, setVisitItems] = useState<ConfiguredCartEntry[]>([]);
+  const visitSnapshot = useRef(visitItems);
   const value = useSyncExternalStore(
     (notify) => {
       const changed = (event: Event) => {
@@ -145,8 +147,14 @@ export function useShopCart(slug?: string) {
     () => snapshot(slug),
     () => '[]',
   );
-  const items = useMemo(() => readCart(value), [value]);
+  const storedItems = useMemo(() => readCart(value), [value]);
+  const items = currentVisitOnly ? visitItems : storedItems;
   const update = (next: ConfiguredCartEntry[]) => {
+    if (currentVisitOnly) {
+      visitSnapshot.current = next;
+      setVisitItems(next);
+      return;
+    }
     if (!slug) return;
     const serialized = JSON.stringify(next);
     try {
@@ -176,7 +184,9 @@ export function useShopCart(slug?: string) {
       quantity = '1.000',
       choices: ShopModifierChoice[] = [],
     ) => {
-      const current = readCart(snapshot(slug));
+      const current = currentVisitOnly
+        ? visitSnapshot.current
+        : readCart(snapshot(slug));
       const units = exactDecimal(quantity, 3);
       if (
         units === null ||

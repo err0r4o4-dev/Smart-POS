@@ -860,6 +860,11 @@ paths:
         '429':
           {
             description: Rate limited,
+            headers:
+              {
+                Retry-After:
+                  { $ref: '#/components/headers/PublicWriteRetryAfter' },
+              },
             content:
               {
                 application/json:
@@ -938,6 +943,11 @@ paths:
         '429':
           {
             description: Rate limited,
+            headers:
+              {
+                Retry-After:
+                  { $ref: '#/components/headers/PublicWriteRetryAfter' },
+              },
             content:
               {
                 application/json:
@@ -1016,6 +1026,11 @@ paths:
         '429':
           {
             description: Rate limited,
+            headers:
+              {
+                Retry-After:
+                  { $ref: '#/components/headers/PublicWriteRetryAfter' },
+              },
             content:
               {
                 application/json:
@@ -27717,6 +27732,9 @@ components:
             - 'null'
           format: uuid
   headers:
+    PublicWriteRetryAfter:
+      description: Remaining seconds in the current rate-limit window, rounded up and at least one second.
+      schema: { type: integer, minimum: 1 }
     StoreMode:
       description: Server-configured store selection mode. Older servers may omit this additive header; clients retain multi-store compatibility. No organization identifier or membership grant is included.
       schema: { type: string, enum: [single, multi] }

@@ -11,41 +11,66 @@ export function CustomerHeader({
   slug,
   tableQuery,
   cartCount,
+  onViewTableCart,
 }: {
   slug?: string;
   tableQuery: string;
   cartCount: number;
+  onViewTableCart?: () => void;
 }) {
   const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const storePath = slug ? `${paths.shop}/${encodeURIComponent(slug)}` : '';
+  const cartLabel = t('shell.cartValue0', { value0: cartCount });
+  const cartIcon = (
+    <>
+      <ShoppingCart size={20} aria-hidden="true" />
+      {cartCount > 0 && (
+        <span className="customer-cart-count" aria-hidden="true">
+          {cartCount}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <header className="storefront-header customer-header">
       <div className="layout-shell customer-header-inner">
-        <Link
-          className="customer-brand-link"
-          to={slug ? `${storePath}${tableQuery}` : paths.shop}
-          aria-label={t('landing.onlineStorefront')}
-        >
-          <Brand />
-        </Link>
+        {onViewTableCart ? (
+          <span className="customer-brand-link">
+            <Brand />
+          </span>
+        ) : (
+          <Link
+            className="customer-brand-link"
+            to={slug ? `${storePath}${tableQuery}` : paths.shop}
+            aria-label={t('landing.onlineStorefront')}
+          >
+            <Brand />
+          </Link>
+        )}
         <div className="customer-desktop-navigation">
           <CustomerNavigation />
         </div>
-        {slug && (
-          <Link
+        {onViewTableCart ? (
+          <button
+            type="button"
             className="customer-cart-link"
-            to={`${storePath}/cart${tableQuery}`}
-            aria-label={t('shell.cartValue0', { value0: cartCount })}
+            aria-label={cartLabel}
+            onClick={onViewTableCart}
           >
-            <ShoppingCart size={20} aria-hidden="true" />
-            {cartCount > 0 && (
-              <span className="customer-cart-count" aria-hidden="true">
-                {cartCount}
-              </span>
-            )}
-          </Link>
+            {cartIcon}
+          </button>
+        ) : (
+          slug && (
+            <Link
+              className="customer-cart-link"
+              to={`${storePath}/cart${tableQuery}`}
+              aria-label={cartLabel}
+            >
+              {cartIcon}
+            </Link>
+          )
         )}
         <details
           className="customer-mobile-menu"
@@ -60,7 +85,7 @@ export function CustomerHeader({
           </summary>
           <CustomerNavigation />
         </details>
-        <PublicAccountMenu />
+        {!onViewTableCart && <PublicAccountMenu />}
       </div>
     </header>
   );

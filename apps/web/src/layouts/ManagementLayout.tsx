@@ -11,7 +11,6 @@ import {
   House,
   Menu,
   Search,
-  Store,
   X,
 } from 'lucide-react';
 import {
@@ -115,10 +114,12 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
     location.pathname.startsWith(paths.settings + '/')
       ? t('auth.settings')
       : areaTitle);
+  const showSidebar = area === 'management';
   useEffect(() => {
+    if (!showSidebar) return;
     if (open) dialog.current?.showModal();
     else dialog.current?.close();
-  }, [open]);
+  }, [open, showSidebar]);
   const close = () => {
     setOpen(false);
     menuButton.current?.focus();
@@ -128,48 +129,28 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
       <a className="skip-link" href="#main-content">
         {t('landing.skipToContent')}
       </a>
-      <aside className="sidebar">
-        <NavLink to={homePath} aria-label={`VELO SmartPOS · ${areaTitle}`}>
-          <Brand />
-        </NavLink>
-        <div className="workspace-context">
-          <span className="context-icon">
-            <Store size={18} aria-hidden="true" />
-          </span>
-          <div className="context-copy">
-            <strong>{tenant.context?.organization.name ?? 'SmartPOS'}</strong>
-            <small>
-              {tenant.context?.branches.find(
-                (item) => item.id === tenant.branchID,
-              )?.name ?? t('inventory.noBranchSelected')}
-            </small>
-          </div>
-        </div>
-        {showContextSwitchers && (
-          <ContextSwitchers className="tenant-switchers workspace-context-switchers" />
-        )}
-        <div className="workspace-area-label">
-          <strong>{areaTitle}</strong>
-          {area !== 'management' && (
-            <small>
-              {role
-                ? t('shell.roleValue0', { value0: localize(roleLabels[role]) })
-                : t('shell.noStoreWorkspaceSelected')}
-            </small>
+      {showSidebar && (
+        <aside className="sidebar">
+          <NavLink to={homePath} aria-label={`VELO SmartPOS · ${areaTitle}`}>
+            <Brand />
+          </NavLink>
+          {showContextSwitchers && (
+            <ContextSwitchers className="tenant-switchers workspace-context-switchers" />
           )}
-        </div>
-        <nav
-          className="sidebar-navigation"
-          aria-label={t('shell.mainNavigation')}
-        >
-          <NavigationMenu
-            items={items}
-            access={access}
-            groups={groups}
-            homePath={homePath}
-          />
-        </nav>
-        {area === 'management' ? (
+          <div className="workspace-area-label">
+            <strong>{areaTitle}</strong>
+          </div>
+          <nav
+            className="sidebar-navigation"
+            aria-label={t('shell.mainNavigation')}
+          >
+            <NavigationMenu
+              items={items}
+              access={access}
+              groups={groups}
+              homePath={homePath}
+            />
+          </nav>
           <NavLink
             to={paths.sales}
             className="sidebar-note sidebar-report-card"
@@ -183,14 +164,8 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
             </div>
             <ChevronRight size={16} aria-hidden="true" />
           </NavLink>
-        ) : (
-          <div className="sidebar-note">
-            <strong>{areaTitle}</strong>
-            <p>{t('shell.storeTeamAccountsAreNotOnlineShopper')}</p>
-            <NavLink to="/">{t('shell.homeAndEntrances')}</NavLink>
-          </div>
-        )}
-      </aside>
+        </aside>
+      )}
       <div className="workspace-main">
         <header className="topbar">
           <div className="breadcrumb">
@@ -244,17 +219,19 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
             <HelpDropdown />
             <AccountMenu />
           </div>
-          <button
-            ref={menuButton}
-            type="button"
-            className="icon-button mobile-menu"
-            aria-label={t('shell.openNavigation')}
-            aria-expanded={open}
-            aria-controls="mobile-navigation"
-            onClick={() => setOpen(true)}
-          >
-            <Menu />
-          </button>
+          {showSidebar && (
+            <button
+              ref={menuButton}
+              type="button"
+              className="icon-button mobile-menu"
+              aria-label={t('shell.openNavigation')}
+              aria-expanded={open}
+              aria-controls="mobile-navigation"
+              onClick={() => setOpen(true)}
+            >
+              <Menu />
+            </button>
+          )}
         </header>
         <main id="main-content" className="content">
           <Outlet />
@@ -282,7 +259,7 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
           </footer>
         )}
       </div>
-      {
+      {showSidebar && (
         <dialog
           ref={dialog}
           className="mobile-dialog"
@@ -353,7 +330,7 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
             />
           </nav>
         </dialog>
-      }
+      )}
     </div>
   );
 }

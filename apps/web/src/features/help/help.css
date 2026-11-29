@@ -1,4 +1,4 @@
-﻿/* Help Center Styles - SmartPOS Apple-inspired Warm Gold UI */
+/* Help Center Styles - SmartPOS Apple-inspired Warm Gold UI */
 
 .help-center {
   display: flex;
@@ -273,9 +273,20 @@
 }
 
 /* FAQs Section */
+.faq-page-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
 .public-faq-page {
   width: min(100% - 2 * var(--layout-gutter, 24px), 760px);
   padding-top: 32px;
+}
+
+.faq-page-shell .public-faq-page {
+  flex: 1;
+  padding-bottom: 64px;
 }
 
 .help-faq-section {

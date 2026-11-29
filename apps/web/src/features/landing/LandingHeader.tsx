@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
 import { Menu } from 'lucide-react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
-import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import { PublicAccountMenu } from '../auth/PublicAccountMenu';
@@ -10,7 +9,6 @@ import './landing.css';
 
 export function LandingHeader({
   variant = 'home',
-  shopCount,
 }: {
   variant?: 'home' | 'directory';
   shopCount?: number;
@@ -33,7 +31,7 @@ export function LandingHeader({
           <Brand />
         </Link>
         <div className="landing-desktop-navigation">
-          <LandingNavigation label={label} directory={directory} shopCount={shopCount} />
+          <LandingNavigation label={label} />
         </div>
         <div className="landing-mobile-language">
           <LanguageSwitcher />
@@ -52,14 +50,7 @@ export function LandingHeader({
           </summary>
           <LandingNavigation
             label={label}
-            directory={directory}
-            shopCount={shopCount}
             compactLanguage
-            onNavigate={() => {
-              if (!mobileMenu.current) return;
-              mobileMenu.current.open = false;
-              mobileMenu.current.querySelector('summary')?.focus();
-            }}
           />
         </details>
         <PublicAccountMenu />
@@ -70,18 +61,11 @@ export function LandingHeader({
 
 function LandingNavigation({
   label,
-  directory,
-  shopCount,
   compactLanguage = false,
-  onNavigate,
 }: {
   label: string;
-  directory: boolean;
-  shopCount?: number;
   compactLanguage?: boolean;
-  onNavigate?: () => void;
 }) {
-  const { t, language } = useLanguage();
   return (
     <nav className="landing-navigation" aria-label={label}>
       <div className="landing-nav-actions">

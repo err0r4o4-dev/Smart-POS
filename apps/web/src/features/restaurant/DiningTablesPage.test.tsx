@@ -75,7 +75,9 @@ it('edits a table without rotating its QR and downloads a separately issued repl
   expect(screen.getByText(/old QR/i)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Issue replacement QR' }));
   expect(
-    await screen.findByRole('link', { name: 'Download QR code for table T1' }),
+    await screen.findByRole('button', {
+      name: 'Download QR code for table T1',
+    }),
   ).toBeVisible();
   expect(mocks.request).toHaveBeenNthCalledWith(
     3,
@@ -138,7 +140,7 @@ it('adds a table without a manual code input and displays the server-generated c
     }),
   );
   expect(
-    await screen.findByRole('link', {
+    await screen.findByRole('button', {
       name: 'Download QR code for table TABLE_3',
     }),
   ).toBeVisible();

@@ -19265,7 +19265,7 @@ paths:
         - sessionCookie: []
       parameters:
         - $ref: '#/components/parameters/CSRF'
-      description: Requires active Owner, organization.update and live MFA. Creates when revision is omitted; otherwise edits the same code only if the revision matches. Creation and explicit rotation return a QR token once and enable table scans. Rotation ends the affected table sessions; enabling scans does not restore previously disabled QR codes. No change to order admission. Responses are no-store.
+      description: Requires active Owner, organization.update and live MFA. Creates when revision is omitted (auto-generating TABLE_<N> when code is omitted); otherwise edits the same code only if the revision matches. Creation and explicit rotation return a QR token once and enable table scans. Rotation ends the affected table sessions; enabling scans does not restore previously disabled QR codes. No change to order admission. Responses are no-store.
       requestBody:
         required: true
         content:
@@ -19273,7 +19273,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [code, name, seats]
+              required: [name, seats]
               properties:
                 code:
                   { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$' }

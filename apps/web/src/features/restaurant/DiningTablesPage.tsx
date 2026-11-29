@@ -17,9 +17,9 @@ import '../organization/settings.css';
 import './dining-tables.css';
 
 type Table = { code: string; name: string; seats: number; revision: string };
-type Draft = Omit<Table, 'revision'> & { revision?: string };
+type Draft = { code?: string; name: string; seats: number; revision?: string };
 type SavedTable = { table: Table; issued_qr?: IssuedTableQRToken };
-const empty: Draft = { code: '', name: '', seats: 2 };
+const empty: Draft = { name: '', seats: 2 };
 
 export function DiningTablesPage() {
   const { state } = useAuth();
@@ -111,7 +111,7 @@ function DiningTables({
         [
           ...(tables ?? []).filter((table) => table.code !== result.table.code),
           result.table,
-        ].sort((a, b) => a.code.localeCompare(b.code)),
+        ].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })),
       );
       const returnedQR = result.issued_qr;
       if (returnedQR) setIssued((items) => [...items, returnedQR]);
@@ -137,11 +137,16 @@ function DiningTables({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void save({
-      ...draft,
-      code: draft.code.trim().toUpperCase(),
-      name: draft.name.trim(),
-    });
+    const trimmedName = draft.name.trim();
+    if (draft.revision && draft.code) {
+      void save({
+        ...draft,
+        code: draft.code.trim().toUpperCase(),
+        name: trimmedName,
+      });
+      return;
+    }
+    void save({ name: trimmedName, seats: draft.seats });
   }
 
   return (
@@ -255,18 +260,11 @@ function DiningTables({
               )}
             </h2>
             <fieldset disabled={pending || !!error || Boolean(rotate)}>
-              <label className="settings-field-group">
-                {t('restaurant.tableCode')}
-                <input
-                  className="settings-input"
-                  required
-                  maxLength={40}
-                  pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,39}"
-                  value={draft.code}
-                  readOnly={!!draft.revision}
-                  onChange={(e) => setDraft({ ...draft, code: e.target.value })}
-                />
-              </label>
+              {draft.revision && draft.code && (
+                <p className="settings-help">
+                  {t('restaurant.tableCode')}: <strong>{draft.code}</strong>
+                </p>
+              )}
               <label className="settings-field-group">
                 {t('restaurant.name')}
                 <input

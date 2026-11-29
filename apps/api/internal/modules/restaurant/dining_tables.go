@@ -3,6 +3,7 @@ package restaurant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -63,7 +64,10 @@ func (service *Service) DiningTables(ctx context.Context, user, org string) ([]D
 	}
 	defer auth.Tx.Rollback(ctx)
 	rows, err := auth.Tx.Query(ctx, `SELECT code,name,seats,updated_at AS revision
-		FROM restaurant_dining_tables WHERE organization_id=$1 AND status='ACTIVE' ORDER BY code`, org)
+		FROM restaurant_dining_tables WHERE organization_id=$1 AND status='ACTIVE'
+		ORDER BY CASE WHEN code ~ '^TABLE_[0-9]{1,9}$' THEN 0 ELSE 1 END,
+		CASE WHEN code ~ '^TABLE_[0-9]{1,9}$' THEN substring(code FROM '^TABLE_([0-9]+)$')::bigint END,
+		code`, org)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -77,12 +81,20 @@ func (service *Service) DiningTables(ctx context.Context, user, org string) ([]D
 	return tables, nil
 }
 
-func (service *Service) SaveDiningTable(ctx context.Context, user, org string, input DiningTableInput) (SavedDiningTable, error) {
+func validateDiningTableInput(input *DiningTableInput) error {
 	input.Code = strings.ToUpper(strings.TrimSpace(input.Code))
 	input.Name = strings.TrimSpace(input.Name)
-	if !codePattern.MatchString(input.Code) || input.Name == "" || utf8.RuneCountInString(input.Name) > 100 ||
+	if (input.Code != "" && !codePattern.MatchString(input.Code)) || (input.Revision != nil && input.Code == "") ||
+		input.Name == "" || utf8.RuneCountInString(input.Name) > 100 ||
 		input.Seats < 1 || input.Seats > 100 || (input.RotateQR && input.Revision == nil) {
-		return SavedDiningTable{}, ErrInput
+		return ErrInput
+	}
+	return nil
+}
+
+func (service *Service) SaveDiningTable(ctx context.Context, user, org string, input DiningTableInput) (SavedDiningTable, error) {
+	if err := validateDiningTableInput(&input); err != nil {
+		return SavedDiningTable{}, err
 	}
 	auth, qrEnabled, err := service.beginDiningTables(ctx, user, org)
 	if err != nil {
@@ -100,6 +112,18 @@ func (service *Service) SaveDiningTable(ctx context.Context, user, org string, i
 		}
 	}
 	if input.Revision == nil {
+		if input.Code == "" {
+			var locked int
+			if err = tx.QueryRow(ctx, "SELECT 1 FROM restaurant_profiles WHERE organization_id=$1 FOR UPDATE", org).Scan(&locked); err != nil {
+				return SavedDiningTable{}, dbError(err)
+			}
+			var nextNum int64
+			if err = tx.QueryRow(ctx, `SELECT COALESCE(MAX(substring(code FROM '^TABLE_([0-9]+)$')::bigint), 0) + 1
+				FROM restaurant_dining_tables WHERE organization_id=$1 AND code ~ '^TABLE_[0-9]{1,9}$'`, org).Scan(&nextNum); err != nil {
+				return SavedDiningTable{}, dbError(err)
+			}
+			input.Code = fmt.Sprintf("TABLE_%d", nextNum)
+		}
 		var zone string
 		if err = tx.QueryRow(ctx, `SELECT id::text FROM restaurant_dining_zones
 			WHERE organization_id=$1 AND status='ACTIVE' ORDER BY code LIMIT 1`, org).Scan(&zone); errors.Is(err, pgx.ErrNoRows) {

@@ -69,3 +69,24 @@ func appendCatalogMenuChange(ctx context.Context, auth *organization.Authorizati
 	}
 	return err
 }
+
+func syncRestaurantMenuCategory(ctx context.Context, tx pgx.Tx, org string, categoryID *string) error {
+	if categoryID == nil || *categoryID == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO restaurant_menu_categories(organization_id,category_id)
+	 SELECT p.organization_id,$2
+	 FROM restaurant_profiles p
+	 WHERE p.organization_id=$1
+	 ON CONFLICT DO NOTHING`, org, *categoryID)
+	return databaseError(err)
+}
+
+func syncRestaurantMenuItem(ctx context.Context, tx pgx.Tx, org, productID, variantID string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO restaurant_menu_items(organization_id,product_id,variant_id)
+	 SELECT p.organization_id,$2,$3
+	 FROM restaurant_profiles p
+	 WHERE p.organization_id=$1
+	 ON CONFLICT DO NOTHING`, org, productID, variantID)
+	return databaseError(err)
+}

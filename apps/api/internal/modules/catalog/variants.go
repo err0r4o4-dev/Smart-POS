@@ -99,6 +99,11 @@ func saveVariant(ctx context.Context, authorization *organization.Authorization,
 	if err != nil {
 		return item, err
 	}
+	if id == "" {
+		if err = syncRestaurantMenuItem(ctx, tx, org, product, item.ID); err != nil {
+			return Variant{}, err
+		}
+	}
 	if err = authorization.Recheck(ctx); err != nil {
 		return Variant{}, err
 	}

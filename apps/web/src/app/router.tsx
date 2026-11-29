@@ -45,6 +45,7 @@ import {
   useParams,
   type RouteObject,
 } from 'react-router-dom';
+import { HelpRouteLayout } from '../layouts/HelpRouteLayout';
 import { RoleWorkspaceLayout } from '../layouts/RoleWorkspaceLayout';
 import { StorefrontLayout } from '../layouts/StorefrontLayout';
 import {
@@ -141,7 +142,7 @@ const routes: RouteObject[] = [
     children: [
       { path: paths.setup, element: <SetupPage /> },
       {
-        element: <RoleWorkspaceLayout />,
+        element: <HelpRouteLayout />,
         children: [
           {
             path: paths.help,
@@ -152,6 +153,11 @@ const routes: RouteObject[] = [
               </>
             ),
           },
+        ],
+      },
+      {
+        element: <RoleWorkspaceLayout />,
+        children: [
           {
             element: <RequireSession />,
             children: [

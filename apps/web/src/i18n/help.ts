@@ -86,6 +86,65 @@ export const help = defineMessages({
       'ทีมสนับสนุนพร้อมช่วยเหลือและตอบคำถามในการใช้งานระบบร้านค้าของคุณ',
     supportHours: 'เวลาทำการ: ทุกวัน 08:00 - 22:00 น.',
     supportContact: 'ติดต่อผู้ดูแลระบบร้านค้า หรือสอบถามผ่านอีเมลฝ่ายช่วยเหลือ',
+    guestTitle: 'ศูนย์ช่วยเหลือผู้ใช้งาน',
+    guestDescription:
+      'ข้อมูลการใช้งานสำหรับลูกค้า การสั่งอาหาร ติดตามออเดอร์ การเปิดร้านค้า และข้อกำหนดบริการ',
+    guestSearchPlaceholder:
+      'ค้นหาหัวข้อช่วยเหลือ เช่น สั่งอาหาร, ติดตามออเดอร์, เปิดร้าน, นโยบาย...',
+    guestCategoryCustomer: 'สั่งอาหารและติดตาม',
+    guestCategoryMerchant: 'สำหรับร้านค้าใหม่',
+    guestCategoryPolicy: 'ข้อกำหนดและนโยบาย',
+    guestQuickActionsTitle: 'ลิงก์แนะนำสำหรับผู้ใช้งาน',
+    guestQuickShop: 'สำรวจร้านอาหาร',
+    guestQuickShopDesc: 'เลือกดูร้านค้าและเมนูที่เปิดรับออเดอร์',
+    guestQuickLogin: 'เข้าสู่ระบบ',
+    guestQuickLoginDesc: 'จัดการบัญชี ประวัติสั่งซื้อ หรือเข้าระบบร้านค้า',
+    guestQuickRegister: 'สมัครสมาชิก',
+    guestQuickRegisterDesc: 'สร้างบัญชีเพื่อสั่งอาหารหรือเริ่มต้นเปิดร้าน',
+    guestQuickFaq: 'คำถามพบบ่อย',
+    guestQuickFaqDesc: 'ดูคำตอบปัญหาการใช้งานที่พบบ่อย',
+    guestOrderTitle: 'วิธีค้นหาและสั่งอาหารออนไลน์',
+    guestOrderBody:
+      'เลือกร้านอาหารใกล้คุณจากหน้าร้านค้า ตรวจสอบเมนูและตัวเลือกการรับสินค้าหรือจัดส่ง แล้วส่งคำสั่งซื้อได้ทันที',
+    guestOrderStep1:
+      'ค้นหาร้าน: เลือกดูจากหน้าแรกหรือกรองตามประเภทอาหารที่ต้องการ',
+    guestOrderStep2:
+      'ยืนยันออเดอร์: ตรวจสอบรายการอาหาร ยอดรวม และวิธีรับอาหารก่อนกดสั่งซื้อ',
+    guestTrackTitle: 'การติดตามคำสั่งซื้อและการชำระเงิน',
+    guestTrackBody:
+      'หลังทำรายการสั่งซื้อ ระบบจะมีหน้าติดตามสถานะคำสั่งซื้อให้ตรวจสอบความคืบหน้า โปรดเก็บลิงก์ติดตามไว้เป็นส่วนตัว',
+    guestTrackStep1:
+      'ตรวจสอบการชำระเงิน: รอให้การชำระเงินยืนยันสำเร็จก่อนร้านเริ่มเตรียมอาหาร',
+    guestTrackStep2:
+      'ติดตามสถานะ: ดูสถานะกำลังเตรียมอาหารและพร้อมรับได้จากลิงก์ติดตามออเดอร์',
+    guestMerchantTitle: 'เปิดร้านค้ากับ VELOPOS',
+    guestMerchantBody:
+      'เจ้าของร้านอาหารสามารถสมัครบัญชีและตั้งค่าหน้าร้านเพื่อเปิดรับออเดอร์ออนไลน์พร้อมระบบจัดการร้านในที่เดียว',
+    guestMerchantStep1:
+      'สร้างบัญชีและยืนยันอีเมล: สมัครสมาชิกและยืนยันตัวตนเพื่อเริ่มต้นตั้งค่าร้าน',
+    guestMerchantStep2:
+      'ตั้งค่าร้านค้า: เพิ่มข้อมูลร้าน สาขา เวลาเปิดปิด และรายการเมนูพร้อมขาย',
+    guestPolicyTitle: 'ข้อกำหนดการใช้งานและความเป็นส่วนตัว',
+    guestPolicyBody:
+      'VELOPOS จัดเก็บและใช้ข้อมูลบัญชีและคำสั่งซื้อเท่าที่จำเป็นต่อการให้บริการ การชำระเงิน และการดูแลความปลอดภัยของระบบ',
+    guestPolicyStep1:
+      'นโยบายคุกกี้: ระบบใช้คุกกี้ที่จำเป็นเพื่อรักษาสถานะการเข้าสู่ระบบและการตั้งค่าภาษา',
+    guestPolicyStep2:
+      'การคุ้มครองข้อมูล: ข้อมูลคำสั่งซื้อและลิงก์ติดตามถูกจำกัดสิทธิ์การเข้าถึงเฉพาะผู้เกี่ยวข้อง',
+    guestFaqOrderQ: 'สั่งอาหารออนไลน์ต้องเข้าสู่ระบบก่อนหรือไม่?',
+    guestFaqOrderA:
+      'คุณสามารถเลือกดูร้านค้าและเมนูอาหารได้ทันที หากต้องการเข้าถึงประวัติคำสั่งซื้อหรือจัดการร้านค้าสามารถเข้าสู่ระบบหรือสมัครสมาชิกได้ตลอดเวลา',
+    guestFaqTrackQ: 'จะติดตามสถานะคำสั่งซื้อหลังสั่งอาหารได้อย่างไร?',
+    guestFaqTrackA:
+      'หลังยืนยันคำสั่งซื้อสำเร็จ ระบบจะแสดงหน้าติดตามออเดอร์พร้อมลิงก์เฉพาะสำหรับคำสั่งซื้อนั้น เพื่อดูสถานะจากร้านค้าแบบเรียลไทม์',
+    guestFaqStoreQ: 'หากต้องการเปิดร้านค้ากับ VELOPOS ต้องเริ่มต้นอย่างไร?',
+    guestFaqStoreA:
+      'กดสมัครสมาชิกและยืนยันอีเมล จากนั้นเลือกเมนูเริ่มต้นสร้างร้านค้าเพื่อกรอกข้อมูลสาขาและเผยแพร่หน้าร้านออนไลน์',
+    guestFaqSupportQ: 'หากพบปัญหาเกี่ยวกับคำสั่งซื้อหรือการใช้งานควรติดต่อช่องทางใด?',
+    guestFaqSupportA:
+      'สามารถติดต่อร้านค้าโดยตรงผ่านข้อมูลติดต่อในหน้าร้านนั้น หรือติดต่อทีมสนับสนุน VELOPOS ในช่วงเวลาทำการ 08:00 - 22:00 น.',
+    guestSupportContact:
+      'หากมีข้อสงสัยเกี่ยวกับการสั่งอาหาร การติดตามออเดอร์ หรือการเปิดร้านค้า สามารถติดต่อทีมงานได้ในเวลาทำการ',
   },
   en: {
     title: 'Store help',
@@ -176,5 +235,64 @@ export const help = defineMessages({
     supportHours: 'Operating hours: Daily 08:00 - 22:00',
     supportContact:
       'Contact your store administrator or reach out via our support channel.',
+    guestTitle: 'Help Center',
+    guestDescription:
+      'Information for customers and visitors on ordering food, tracking orders, opening a store, and service policies.',
+    guestSearchPlaceholder:
+      'Search help topics (e.g. ordering, tracking, open a store, privacy)...',
+    guestCategoryCustomer: 'Ordering & Tracking',
+    guestCategoryMerchant: 'Opening a Store',
+    guestCategoryPolicy: 'Terms & Policies',
+    guestQuickActionsTitle: 'Popular public links',
+    guestQuickShop: 'Explore Stores',
+    guestQuickShopDesc: 'Browse restaurants and menus accepting orders',
+    guestQuickLogin: 'Sign In',
+    guestQuickLoginDesc: 'Access your account, orders, or store workspace',
+    guestQuickRegister: 'Create Account',
+    guestQuickRegisterDesc: 'Sign up to order food or register a restaurant',
+    guestQuickFaq: 'FAQ',
+    guestQuickFaqDesc: 'Browse answers to common questions',
+    guestOrderTitle: 'How to browse and order online',
+    guestOrderBody:
+      'Find a restaurant in the directory, review its menu and pickup or delivery options, and submit your order.',
+    guestOrderStep1:
+      'Find a store: Browse from the home page or filter by food category.',
+    guestOrderStep2:
+      'Confirm order: Check your items, total amount, and fulfillment option before submitting.',
+    guestTrackTitle: 'Order tracking and payment',
+    guestTrackBody:
+      'After placing an order, you can follow preparation progress on your tracking page. Keep your tracking link private.',
+    guestTrackStep1:
+      'Payment confirmation: Confirmed payment is required before kitchen preparation begins.',
+    guestTrackStep2:
+      'Live status: Follow preparing and ready updates from your order tracking link.',
+    guestMerchantTitle: 'Open a store with VELOPOS',
+    guestMerchantBody:
+      'Restaurant owners can create an account and set up an online storefront alongside point-of-sale and order tools.',
+    guestMerchantStep1:
+      'Sign up and verify: Register an account and verify your email address.',
+    guestMerchantStep2:
+      'Configure your store: Add branch details, opening hours, and publishable menu items.',
+    guestPolicyTitle: 'Terms of use and privacy',
+    guestPolicyBody:
+      'VELOPOS uses account and order information only as needed to process orders, provide tracking, and keep accounts secure.',
+    guestPolicyStep1:
+      'Cookie policy: Essential cookies are used to maintain your session and language preference.',
+    guestPolicyStep2:
+      'Data protection: Order records and tracking links are protected against unauthorized access.',
+    guestFaqOrderQ: 'Do I need to sign in before browsing stores?',
+    guestFaqOrderA:
+      'You can browse published stores and menus right away. Sign in or create an account anytime to manage your profile or open a store.',
+    guestFaqTrackQ: 'How can I track my order after checkout?',
+    guestFaqTrackA:
+      'Once your order is submitted, use the dedicated order tracking page and keep its link private to follow status updates from the store.',
+    guestFaqStoreQ: 'How do I get started opening a store on VELOPOS?',
+    guestFaqStoreA:
+      'Create an account, verify your email address, and go to store setup to configure your branch and online menu.',
+    guestFaqSupportQ: 'Who should I contact if there is an issue with an order?',
+    guestFaqSupportA:
+      'Reach out to the restaurant using the contact details on its storefront page, or contact VELOPOS support during operating hours (08:00 - 22:00).',
+    guestSupportContact:
+      'For questions about ordering, tracking, or starting a store, contact our support team during operating hours.',
   },
 });

@@ -52,7 +52,7 @@ export class ApiError extends Error {
   }
 }
 
-function retryAfter(headers?: Headers): number | undefined {
+export function retryAfter(headers?: Headers): number | undefined {
   const value = headers?.get('Retry-After')?.trim();
   if (!value) return undefined;
   const seconds = /^\d+$/.test(value)

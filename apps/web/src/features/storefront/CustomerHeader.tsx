@@ -19,6 +19,17 @@ export function CustomerHeader({
   const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const storePath = slug ? `${paths.shop}/${encodeURIComponent(slug)}` : '';
+  const cartLabel = t('shell.cartValue0', { value0: cartCount });
+  const cartIcon = (
+    <>
+      <ShoppingCart size={20} aria-hidden="true" />
+      {cartCount > 0 && (
+        <span className="customer-cart-count" aria-hidden="true">
+          {cartCount}
+        </span>
+      )}
+    </>
+  );
 
   return (
     <header className="storefront-header customer-header">
@@ -37,14 +48,9 @@ export function CustomerHeader({
           <Link
             className="customer-cart-link"
             to={`${storePath}/cart${tableQuery}`}
-            aria-label={t('shell.cartValue0', { value0: cartCount })}
+            aria-label={cartLabel}
           >
-            <ShoppingCart size={20} aria-hidden="true" />
-            {cartCount > 0 && (
-              <span className="customer-cart-count" aria-hidden="true">
-                {cartCount}
-              </span>
-            )}
+            {cartIcon}
           </Link>
         )}
         <details

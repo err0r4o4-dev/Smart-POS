@@ -54,6 +54,53 @@ func TestCustomerCheckoutProviderFailuresAreBoundedSanitizedAndNotRetried(test *
 			if strings.Contains(err.Error(), "private") || strings.Contains(err.Error(), "@") {
 				test.Fatal("upstream error exposed customer data or a credential")
 			}
+			reason, status := CustomerCheckoutDiagnostic(err)
+			wantReason := "http_response"
+			if item.status == http.StatusOK {
+				wantReason = "response_decode"
+			}
+			if reason != wantReason || status != item.status {
+				test.Fatalf("diagnostic = %q/%d, want %q/%d", reason, status, wantReason, item.status)
+			}
+		})
+	}
+}
+
+func TestCustomerCheckoutDistinguishesRejectedSessionFromProviderConflict(test *testing.T) {
+	for _, item := range []struct {
+		name  string
+		field string
+		value any
+		want  string
+	}{
+		{"expiry mismatch", "expires_at", customerCharge.ExpiresAt.Unix() + 1, "session_expiry"},
+		{"missing URL", "url", "", "session_url_missing"},
+		{"invalid path escape", "url", "https://checkout.stripe.com/c/pay/%private-checkout-url", "session_url_parse"},
+		{"non-HTTPS URL", "url", "http://checkout.stripe.com/c/pay/" + testSessionID, "session_url_scheme"},
+		{"custom host", "url", "https://example.test/private-checkout-url", "session_url_host"},
+		{"unexpected port", "url", "https://checkout.stripe.com:443/c/pay/" + testSessionID, "session_url_port"},
+		{"URL credentials", "url", "https://private-checkout-url@checkout.stripe.com/c/pay/" + testSessionID, "session_url_credentials"},
+		{"different checkout path with matching ID", "url", "https://checkout.stripe.com/pay/" + testSessionID, "session_url_checkout_path"},
+		{"wrong session ID", "url", "https://checkout.stripe.com/c/pay/cs_test_other", "session_url_session_mismatch"},
+		{"wrong session ID on alternate path", "url", "https://checkout.stripe.com/pay/c/cs_test_other", "session_url_session_mismatch"},
+		{"encoded separator on alternate path", "url", "https://checkout.stripe.com/pay%2Fc/" + testSessionID, "session_url_checkout_path"},
+	} {
+		test.Run(item.name, func(test *testing.T) {
+			client := customerClient(test, func(*http.Request) (*http.Response, error) {
+				session := customerSessionObject()
+				session[item.field] = item.value
+				return stripeResponse(session), nil
+			}, true)
+			session, err := client.CreateCustomerCheckout(context.Background(), customerCharge)
+			if !errors.Is(err, ErrConflict) || session.ID != "" {
+				test.Fatalf("expected classified conflict and no session, got %v", err)
+			}
+			if reason, status := CustomerCheckoutDiagnostic(err); reason != item.want || status != http.StatusOK {
+				test.Fatalf("diagnostic = %q/%d, want %q/200", reason, status, item.want)
+			}
+			if strings.Contains(err.Error(), "private-checkout-url") {
+				test.Fatal("provider URL leaked through the error")
+			}
 		})
 	}
 }
@@ -81,11 +128,23 @@ func customerSessionObject() map[string]any {
 }
 
 func TestCustomerCheckoutAcceptsProviderURLFragment(test *testing.T) {
-	client := customerClient(test, func(*http.Request) (*http.Response, error) {
-		return stripeResponse(customerSessionObject()), nil
-	}, true)
-	if _, err := client.CreateCustomerCheckout(context.Background(), customerCharge); err != nil {
-		test.Fatalf("test Checkout on the exact provider host must accept its fragment: %v", err)
+	for _, path := range []string{"/c/pay/", "/pay/c/"} {
+		test.Run(path, func(test *testing.T) {
+			wantURL := "https://checkout.stripe.com" + path + testSessionID + "#provider%2Ffragment"
+			client := customerClient(test, func(*http.Request) (*http.Response, error) {
+				session := customerSessionObject()
+				session["url"] = wantURL
+				return stripeResponse(session), nil
+			}, true)
+			session, err := client.CreateCustomerCheckout(context.Background(), customerCharge)
+			if err != nil {
+				reason, status := CustomerCheckoutDiagnostic(err)
+				test.Fatalf("valid Checkout URL rejected: %s/%d: %v", reason, status, err)
+			}
+			if session.URL != wantURL {
+				test.Fatal("Checkout URL or provider fragment was changed")
+			}
+		})
 	}
 }
 
@@ -124,7 +183,7 @@ func TestCustomerCheckoutFrozenTotalsScopedReplayAndPrivateReturn(test *testing.
 			test.Fatal(err)
 		}
 		for field, expected := range map[string]string{
-			"mode": "payment", "payment_method_types[0]": "card",
+			"mode": "payment", "payment_method_types[0]": "promptpay",
 			"line_items[0][price_data][currency]": "thb", "line_items[0][price_data][unit_amount]": "2000",
 			"line_items[0][quantity]": "1", "expires_at": "1800003600",
 			"metadata[smartpos_purpose]": CustomerPurpose, "metadata[organization_id]": customerCharge.OrganizationID,
@@ -145,7 +204,7 @@ func TestCustomerCheckoutFrozenTotalsScopedReplayAndPrivateReturn(test *testing.
 		}
 		for field := range request.Form {
 			if strings.Contains(field, "access") || strings.Contains(field, "customer") || field == "payment_method_types[1]" {
-				test.Fatal("private tracking data, customer contact or an asynchronous method reached Stripe")
+				test.Fatal("private tracking data, customer contact or an extra payment method reached Stripe")
 			}
 		}
 		keys = append(keys, request.Header.Get("Idempotency-Key"))

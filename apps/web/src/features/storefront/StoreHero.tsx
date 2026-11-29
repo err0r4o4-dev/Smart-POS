@@ -22,8 +22,9 @@ const tabLabels = {
 } as const;
 
 /** The public directory entry carries the business type and verified rating. */
-function useDirectoryEntry(slug: string) {
-  const directory = useShopDirectory();
+function useDirectoryEntry(slug?: string) {
+  const directory = useShopDirectory(slug !== undefined);
+  if (slug === undefined) return undefined;
   // The hero must survive a missing or malformed directory response.
   const entry = Array.isArray(directory.data)
     ? directory.data.find((item) => item?.slug === slug)
@@ -43,17 +44,25 @@ function useDirectoryEntry(slug: string) {
     : undefined;
 }
 
-export function StoreHero({
-  store: rawStore,
-  slug,
-}: {
-  store: ShopSettings;
-  slug: string;
-}) {
+export function StoreHero(
+  props:
+    | { store: ShopSettings; slug: string }
+    | {
+        table: {
+          name: string;
+          label: string;
+          tableName?: string;
+          cover_image_url?: string;
+        };
+      },
+) {
   const { t, language } = useLanguage();
-  const store = enrichShopSettings(slug, rawStore);
+  const slug = 'slug' in props ? props.slug : undefined;
+  const store =
+    'store' in props ? enrichShopSettings(props.slug, props.store) : undefined;
+  const table = 'table' in props ? props.table : undefined;
   const entry = useDirectoryEntry(slug);
-  const cover = shopCoverImage(store.category_codes ?? entry?.category_codes);
+  const cover = shopCoverImage(store?.category_codes ?? entry?.category_codes);
 
   return (
     <section
@@ -61,15 +70,25 @@ export function StoreHero({
       aria-labelledby="customer-store-name"
     >
       <div className="customer-store-cover" data-store-slug={slug}>
-        <ShopCoverImage cover={store.cover_image_url ?? entry?.cover_image_url} fallback={cover} />
+        <ShopCoverImage
+          cover={
+            table?.cover_image_url ??
+            store?.cover_image_url ??
+            entry?.cover_image_url
+          }
+          fallback={cover}
+        />
       </div>
       <div className="customer-store-identity">
         <span className="customer-store-logo" aria-hidden="true">
           <Store size={34} strokeWidth={1.6} />
         </span>
         <div className="customer-store-copy">
-          <h1 id="customer-store-name">{store.name}</h1>
-          {store.description && <p>{store.description}</p>}
+          <h1 id="customer-store-name" tabIndex={table ? -1 : undefined}>
+            {table?.name ?? store?.name}
+          </h1>
+          {table?.tableName && <p>{table.tableName}</p>}
+          {store?.description && <p>{store.description}</p>}
           <div className="customer-store-meta">
             {entry && hasValidRating(entry) && (
               <span className="customer-shop-rating">
@@ -82,18 +101,6 @@ export function StoreHero({
                 </span>
               </span>
             )}
-            <span
-              className={
-                store.accepting_orders
-                  ? 'customer-store-status is-open'
-                  : 'customer-store-status'
-              }
-            >
-              <span className="customer-status-dot" aria-hidden="true" />
-              {store.accepting_orders
-                ? t('storefront.acceptingOrders')
-                : t('storefront.notAcceptingOrders')}
-            </span>
           </div>
         </div>
       </div>
@@ -104,13 +111,16 @@ export function StoreHero({
 export function StoreTabs({
   active,
   onChange,
+  menuOnly = false,
 }: {
   active: StoreTab;
   onChange: (tab: StoreTab) => void;
+  menuOnly?: boolean;
 }) {
   const { t } = useLanguage();
   const refs = useRef<Partial<Record<StoreTab, HTMLButtonElement | null>>>({});
 
+  const available = menuOnly ? tabs.slice(0, 1) : tabs;
   const move = (event: KeyboardEvent<HTMLButtonElement>, tab: StoreTab) => {
     const offset =
       event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
@@ -118,14 +128,15 @@ export function StoreTabs({
       event.key === 'Home'
         ? 0
         : event.key === 'End'
-          ? tabs.length - 1
+          ? available.length - 1
           : offset
-            ? (tabs.indexOf(tab) + offset + tabs.length) % tabs.length
+            ? (available.indexOf(tab) + offset + available.length) %
+              available.length
             : -1;
     if (index < 0) return;
     event.preventDefault();
-    onChange(tabs[index]);
-    refs.current[tabs[index]]?.focus();
+    onChange(available[index]);
+    refs.current[available[index]]?.focus();
   };
 
   return (
@@ -134,7 +145,7 @@ export function StoreTabs({
       role="tablist"
       aria-label={t('storefront.customer.storeTabs')}
     >
-      {tabs.map((tab) => (
+      {available.map((tab) => (
         <button
           key={tab}
           ref={(element) => {

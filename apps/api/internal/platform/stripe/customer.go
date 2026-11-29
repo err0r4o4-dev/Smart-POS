@@ -45,6 +45,7 @@ type CustomerCharge struct {
 	Slug           string
 	AmountMinor    int64
 	ExpiresAt      time.Time
+	LegacyCardOnly bool
 }
 
 func (charge CustomerCharge) Validate() error {
@@ -69,35 +70,93 @@ type CustomerSession struct {
 	Metadata      map[string]string `json:"metadata"`
 }
 
+type checkoutDiagnostic struct {
+	cause  error
+	reason string
+	status int
+}
+
+func (err checkoutDiagnostic) Error() string { return err.cause.Error() }
+func (err checkoutDiagnostic) Unwrap() error { return err.cause }
+
+// CustomerCheckoutDiagnostic returns only internal labels and the HTTP status, never provider payloads.
+func CustomerCheckoutDiagnostic(err error) (string, int) {
+	var diagnostic checkoutDiagnostic
+	if errors.As(err, &diagnostic) {
+		return diagnostic.reason, diagnostic.status
+	}
+	return "", 0
+}
+
 func (session CustomerSession) Validate(charge CustomerCharge, expected string) error {
+	_, err := session.validate(charge, expected)
+	return err
+}
+
+func (session CustomerSession) validate(charge CustomerCharge, expected string) (string, error) {
 	if err := charge.Validate(); err != nil {
-		return err
+		return "charge_input", err
 	}
 	if session.Metadata["smartpos_purpose"] != CustomerPurpose || session.Metadata["organization_id"] != charge.OrganizationID || session.Metadata["order_id"] != charge.OrderID {
-		return ErrNotFound
+		return "session_metadata", ErrNotFound
 	}
-	if session.Object != "checkout.session" || session.LiveMode == nil || *session.LiveMode || session.Mode != "payment" || !sessionPattern.MatchString(session.ID) || (expected != "" && expected != session.ID) || session.AmountMinor != charge.AmountMinor || session.Currency != "thb" || session.ExpiresAt != charge.ExpiresAt.Unix() {
-		return ErrConflict
+	if session.Object != "checkout.session" || session.LiveMode == nil || *session.LiveMode || session.Mode != "payment" || !sessionPattern.MatchString(session.ID) || (expected != "" && expected != session.ID) {
+		return "session_identity", ErrConflict
+	}
+	if session.AmountMinor != charge.AmountMinor || session.Currency != "thb" {
+		return "session_amount_currency", ErrConflict
+	}
+	if session.ExpiresAt != charge.ExpiresAt.Unix() {
+		return "session_expiry", ErrConflict
 	}
 	if session.Status != "open" && session.Status != "complete" && session.Status != "expired" {
-		return ErrConflict
+		return "session_state", ErrConflict
 	}
 	if session.PaymentStatus != "paid" && session.PaymentStatus != "unpaid" {
-		return ErrConflict
+		return "session_payment_state", ErrConflict
 	}
 	if session.PaymentIntent != "" && !intentPattern.MatchString(session.PaymentIntent) {
-		return ErrConflict
+		return "session_payment_intent", ErrConflict
 	}
 	if session.PaymentStatus == "paid" && (session.Status != "complete" || !intentPattern.MatchString(session.PaymentIntent)) {
-		return ErrConflict
+		return "session_payment_intent", ErrConflict
 	}
 	if session.URL != "" || session.Status == "open" {
-		parsed, err := url.Parse(session.URL)
-		if err != nil || parsed.Scheme != "https" || parsed.Host != "checkout.stripe.com" || parsed.User != nil || parsed.Path != "/c/pay/"+session.ID {
-			return ErrConflict
+		if reason := customerCheckoutURLRejection(session.URL, session.ID); reason != "" {
+			return reason, ErrConflict
 		}
 	}
-	return nil
+	return "", nil
+}
+
+func customerCheckoutURLRejection(raw, sessionID string) string {
+	if raw == "" {
+		return "session_url_missing"
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "session_url_parse"
+	}
+	const checkoutHost = "checkout.stripe.com"
+	switch {
+	case parsed.Scheme != "https":
+		return "session_url_scheme"
+	case parsed.Hostname() != checkoutHost:
+		return "session_url_host"
+	case parsed.Host != checkoutHost:
+		return "session_url_port"
+	case parsed.User != nil:
+		return "session_url_credentials"
+	}
+	path := parsed.EscapedPath()
+	switch {
+	case path == "/c/pay/"+sessionID || path == "/pay/c/"+sessionID:
+		return ""
+	case strings.HasPrefix(path, "/c/pay/") || strings.HasPrefix(path, "/pay/c/"):
+		return "session_url_session_mismatch"
+	default:
+		return "session_url_checkout_path"
+	}
 }
 
 func (client *CustomerClient) CustomerRequestFingerprint(charge CustomerCharge) (string, error) {
@@ -114,9 +173,13 @@ func (client *CustomerClient) CustomerRequestFingerprint(charge CustomerCharge) 
 
 func (client *CustomerClient) customerCheckoutForm(charge CustomerCharge) url.Values {
 	returnPath := client.client.origin + "/shop/" + charge.Slug + "/track/" + charge.OrderID
+	method := "promptpay"
+	if charge.LegacyCardOnly {
+		method = "card"
+	}
 	form := url.Values{
 		"mode": {"payment"}, "success_url": {returnPath + "?payment_return=1"}, "cancel_url": {returnPath + "?payment_return=1"},
-		"payment_method_types[0]": {"card"}, "expires_at": {strconv.FormatInt(charge.ExpiresAt.Unix(), 10)},
+		"payment_method_types[0]": {method}, "expires_at": {strconv.FormatInt(charge.ExpiresAt.Unix(), 10)},
 		"line_items[0][price_data][currency]": {"thb"}, "line_items[0][price_data][unit_amount]": {strconv.FormatInt(charge.AmountMinor, 10)},
 		"line_items[0][price_data][product_data][name]": {"SmartPOS test order " + charge.OrderID}, "line_items[0][quantity]": {"1"},
 	}
@@ -140,11 +203,18 @@ func (client *CustomerClient) CreateCustomerCheckout(ctx context.Context, charge
 	}
 	form := client.customerCheckoutForm(charge)
 	var session CustomerSession
-	if err := client.client.request(ctx, http.MethodPost, "/checkout/sessions", customerCheckoutKey(charge), form, &session); err != nil {
-		return CustomerSession{}, err
+	status, err := client.client.requestWithStatus(ctx, http.MethodPost, "/checkout/sessions", customerCheckoutKey(charge), form, &session)
+	if err != nil {
+		reason := "no_http_response"
+		if status >= 200 && status < 300 {
+			reason = "response_decode"
+		} else if status != 0 {
+			reason = "http_response"
+		}
+		return CustomerSession{}, checkoutDiagnostic{cause: err, reason: reason, status: status}
 	}
-	if err := session.Validate(charge, ""); err != nil {
-		return CustomerSession{}, err
+	if reason, err := session.validate(charge, ""); err != nil {
+		return CustomerSession{}, checkoutDiagnostic{cause: err, reason: reason, status: status}
 	}
 	return session, nil
 }

@@ -92,9 +92,6 @@ export function ManagementHomePage() {
   if (!tenant.context) return null;
   const role = tenant.context.membership.role;
   if (!isManagementRole(role)) return <Navigate to={paths.forbidden} replace />;
-  const branchName =
-    tenant.context.branches.find((branch) => branch.id === tenant.branchID)
-      ?.name ?? t('workspace.mainBranch');
   const access = {
     authenticated: true as const,
     role,
@@ -106,6 +103,8 @@ export function ManagementHomePage() {
       items: navigation.filter(
         (item) =>
           group.paths.includes(item.to) &&
+          (item.to !== paths.diningTables ||
+            tenant.context?.organization.business_type === 'RESTAURANT') &&
           canAccess(access, item.permission, item.roles),
       ),
     }))
@@ -118,7 +117,6 @@ export function ManagementHomePage() {
         headingTabIndex={-1}
         description={t('workspace.overviewSubtitle', {
           store: tenant.context.organization.name,
-          branch: branchName,
         })}
         actions={<Tag tone="amber">{localize(roleLabels[role])}</Tag>}
       />

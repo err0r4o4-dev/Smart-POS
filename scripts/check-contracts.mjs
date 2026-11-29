@@ -12,7 +12,7 @@ assert.ok(
   ),
   'Employee and role management must not be part of the active route inventory',
 );
-const expected = [8, 4, 9, 6, 9, 11, 7, 8, 5, 5, 4, 6, 7, 2, 10, 4, 8, 3];
+const expected = [8, 3, 9, 6, 9, 11, 7, 8, 5, 5, 4, 6, 7, 2, 9, 4, 8, 5];
 assert.equal(modules.length, 18);
 assert.deepEqual(
   modules.map((item) => item.routes.length),
@@ -30,6 +30,8 @@ for (const route of [
     !routes.includes(route),
     `Retired ingredient route remains: ${route}`,
   );
+for (const route of ['/dashboard/branches', '/settings/branches'])
+  assert.ok(!routes.includes(route), 'Retired branch route remains: ' + route);
 const routeDocs = readFileSync('docs/architecture/routes.md', 'utf8');
 const moduleDocs = readFileSync('docs/architecture/modules.md', 'utf8');
 for (const item of modules) {
@@ -208,6 +210,7 @@ const sandboxPaths = [
 );
 const restaurantPaths = [
   '/availability',
+  '/dining-tables',
   '/menu/{variantId}/modifiers',
   '/settings',
   '/tables',
@@ -225,6 +228,7 @@ const restaurantPaths = [
 
 const storefrontPaths = [
   '/api/v1/storefronts',
+  '/api/v1/storefronts/table-qr/resolve',
   ...[
     '',
     '/products',
@@ -461,8 +465,6 @@ assert.deepEqual(
     '/api/v1/organizations/store-status',
     '/api/v1/organizations/{id}',
     '/api/v1/organizations/{id}/audit',
-    '/api/v1/organizations/{id}/branches',
-    '/api/v1/organizations/{id}/branches/{branchId}',
     '/api/v1/organizations/{id}/context',
     '/api/v1/organizations/{id}/permissions',
     '/api/v1/system',
@@ -569,11 +571,30 @@ for (const path of [...storefrontPaths, ...restaurantPaths]) {
       assert.deepEqual(operation.security, []);
       if (method === 'post') assert.ok(operation.responses['429']);
     }
-    if (!path.endsWith('/assistant')) assert.ok(operation.responses['409']);
+    if (path === '/api/v1/storefronts/{slug}/payment/checkout' && method === 'get') {
+      assert.deepEqual(Object.keys(operation.responses).sort(), ['303', '404']);
+      assert.equal(operation.responses['303'].headers.Location.required, true);
+      continue;
+    }
+    if (!path.endsWith('/assistant') && !path.endsWith('/table-qr/resolve'))
+      assert.ok(operation.responses['409']);
     assert.ok(operation.responses['503']);
   }
 }
 const storefrontAssistant = api.paths['/api/v1/storefronts/{slug}/assistant'].post;
+const tableQR = api.paths['/api/v1/storefronts/table-qr/resolve'].post;
+assert.deepEqual(tableQR.security, []);
+assert.deepEqual(Object.keys(tableQR.responses).sort(), [
+  '200', '400', '403', '404', '429', '503',
+]);
+assert.deepEqual(
+  Object.keys(tableQR.responses['200'].content['application/json'].schema.properties.data.properties).sort(),
+  ['code', 'name', 'restaurant'],
+);
+const qrRestaurant = tableQR.responses['200'].content['application/json'].schema.properties.data.properties.restaurant;
+assert.deepEqual(qrRestaurant.required, ['name', 'menu']);
+assert.deepEqual(qrRestaurant.properties.menu.items.required, ['name', 'variant', 'category', 'price']);
+assert.equal(qrRestaurant.properties.menu.items.properties.price.type, 'string');
 const assistantQuestions = storefrontAssistant.requestBody.content['application/json'].schema.properties.questions;
 assert.equal(assistantQuestions.maxItems, 4);
 assert.equal(assistantQuestions.items.maxLength, 240);

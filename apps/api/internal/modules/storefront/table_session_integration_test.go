@@ -104,11 +104,14 @@ func verifyNativeTableSessions(t *testing.T, ctx context.Context, organizations 
 			t.Fatalf("%s: want not found without data, got %+v %v", name, session, err)
 		}
 	}
-	// Dine-in is enabled by setup; open the schedule so admission is evaluated.
+	// Dine-in is enabled by setup; enable QR ordering and open the schedule.
 	openAllWeek := func(t *testing.T, restaurantID string) {
 		t.Helper()
 		tx := scoped(t, restaurantID, true)
 		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `UPDATE restaurant_profiles SET qr_ordering_enabled=true WHERE organization_id=$1`, restaurantID); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO restaurant_availability
 			(organization_id,timezone,weekly_windows,global_pause,dine_in_paused,takeaway_paused,pickup_paused,delivery_paused,revision,updated_by)
 			SELECT $1,'Asia/Bangkok',jsonb_agg(jsonb_build_object('weekday',d,'start','00:00','end','24:00')),false,false,false,false,false,1,$2
@@ -200,10 +203,11 @@ func verifyNativeTableSessions(t *testing.T, ctx context.Context, organizations 
 		}
 		denied("unsellable restaurant", "", false)
 		for name, statement := range map[string]string{
-			"dine-in paused":   "UPDATE restaurant_availability SET dine_in_paused=true WHERE organization_id=$1",
-			"global pause":     "UPDATE restaurant_availability SET global_pause=true WHERE organization_id=$1",
-			"dine-in disabled": "UPDATE restaurant_profiles SET dine_in=false,takeaway=true WHERE organization_id=$1",
-			"closed hours":     "UPDATE restaurant_availability SET weekly_windows='[]' WHERE organization_id=$1",
+			"dine-in paused":       "UPDATE restaurant_availability SET dine_in_paused=true WHERE organization_id=$1",
+			"global pause":         "UPDATE restaurant_availability SET global_pause=true WHERE organization_id=$1",
+			"dine-in disabled":     "UPDATE restaurant_profiles SET dine_in=false,takeaway=true WHERE organization_id=$1",
+			"QR ordering disabled": "UPDATE restaurant_profiles SET qr_ordering_enabled=false WHERE organization_id=$1",
+			"closed hours":         "UPDATE restaurant_availability SET weekly_windows='[]' WHERE organization_id=$1",
 		} {
 			denied(name, statement, true)
 		}
@@ -436,6 +440,40 @@ func verifyNativeTableSessions(t *testing.T, ctx context.Context, organizations 
 			table = issued
 		}
 	}
+	t.Run("checkout admission serializes with ending a session", func(t *testing.T) {
+		live, err := start(t, org, table.QRToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		holder := scoped(t, org, true)
+		defer holder.Rollback(ctx)
+		admitted, err := restaurant.AdmitLockedTableSession(ctx, holder, org, live.Proof, true)
+		if err != nil || admitted.Table.TableID != live.Table.TableID {
+			t.Fatalf("live table checkout admission: %v", err)
+		}
+		ending := scoped(t, org, false)
+		defer ending.Rollback(ctx)
+		if _, err = ending.Exec(ctx, "SET LOCAL lock_timeout='150ms'"); err != nil {
+			t.Fatal(err)
+		}
+		var locked *pgconn.PgError
+		if err = restaurant.EndTableSession(ctx, ending, org, live.Proof); !errors.As(err, &locked) || locked.Code != "55P03" {
+			t.Fatalf("end did not wait for checkout session lock: %v", err)
+		}
+		if err = ending.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err = holder.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err = end(t, org, live.Proof); err != nil {
+			t.Fatal(err)
+		}
+		next := scoped(t, org, true)
+		defer next.Rollback(ctx)
+		admitted, err = restaurant.AdmitLockedTableSession(ctx, next, org, live.Proof, true)
+		notFound(t, "ended session at checkout admission", admitted, err)
+	})
 	t.Run("setup and end serialize without the organization lock on end", func(t *testing.T) {
 		live, err := start(t, org, table.QRToken)
 		if err != nil {

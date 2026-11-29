@@ -76,6 +76,8 @@ func TestTenantRouterDoesNotExposeRetiredAuthorityRoutes(t *testing.T) {
 		tenant + "/members/{memberId}":         true,
 		tenant + "/invitations":                true,
 		tenant + "/invitations/{invitationId}": true,
+		tenant + "/branches":                   true,
+		tenant + "/branches/{branchId}":        true,
 		tenant + "/restaurant/quick-stock":     true,
 	}
 	var tenantMounted bool

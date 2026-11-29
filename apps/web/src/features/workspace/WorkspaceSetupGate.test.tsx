@@ -4,8 +4,9 @@ import {
   notifyManager,
 } from '@tanstack/react-query';
 import { act, fireEvent, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ApiError } from '../../lib/api';
 import { render } from '../../test/render';
 import { WorkspaceAreaGate } from './WorkspaceRouting';
 
@@ -93,11 +94,13 @@ function mount(
               }
             />
             <Route path="/pos/checkout" element={<h1>Working page</h1>} />
+            <Route path="/menu/*" element={<h1>Working page</h1>} />
+            <Route path="/settings/tables" element={<h1>Tables and QR</h1>} />
             <Route
               path="/settings/storefront"
               element={<h1>Working page</h1>}
             />
-            <Route path="/setup" element={<h1>Setup</h1>} />
+            <Route path="/setup" element={<SetupDestination />} />
             <Route path="/help" element={<h1>Help</h1>} />
           </Route>
           <Route path="/security" element={<h1>Verify your code</h1>} />
@@ -108,6 +111,17 @@ function mount(
   );
   const view = render(tree());
   return { ...view, client, redraw: () => view.rerender(tree()) };
+}
+
+function SetupDestination() {
+  const { search } = useLocation();
+  return (
+    <h1>
+      {new URLSearchParams(search).get('returnTo') === '/settings/tables'
+        ? 'Setup for Tables and QR'
+        : 'Setup'}
+    </h1>
+  );
 }
 
 it.each(['/dashboard', '/pos/checkout', '/settings/storefront'])(
@@ -136,6 +150,77 @@ it('allows work only when the server reports completed setup', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Working page' }),
   ).toBeInTheDocument();
+});
+
+it.each([
+  ['/menu', ''],
+  ['/menu', 'legacy-branch'],
+  ['/menu/categories', 'legacy-branch'],
+])(
+  'opens %s using organization setup with old branch selection %j',
+  async (path, branch) => {
+    mocks.branch = branch;
+    mocks.getSetup.mockImplementation(async ({ branchID }) => {
+      if (branchID) throw new ApiError(409, 'Legacy setup conflict');
+      return { complete: true };
+    });
+    mount(path);
+    expect(
+      await screen.findByRole('heading', { name: 'Working page' }),
+    ).toBeVisible();
+    expect(mocks.getSetup).toHaveBeenCalledTimes(1);
+    expect(mocks.getSetup).toHaveBeenCalledWith(
+      { organizationID: 'org-1', branchID: '' },
+      expect.any(AbortSignal),
+    );
+  },
+);
+
+it('still requires setup for a branchless restaurant with incomplete setup', async () => {
+  mocks.branch = '';
+  mount('/menu');
+  expect(await screen.findByRole('heading', { name: 'Setup' })).toBeVisible();
+  expect(mocks.getSetup).toHaveBeenCalledWith(
+    { organizationID: 'org-1', branchID: '' },
+    expect.any(AbortSignal),
+  );
+});
+
+it('does not substitute old branch completion for incomplete restaurant setup', async () => {
+  mocks.getSetup.mockImplementation(async ({ branchID }) => ({
+    complete: branchID === 'branch-1',
+  }));
+  mount('/menu');
+  expect(await screen.findByRole('heading', { name: 'Setup' })).toBeVisible();
+  expect(mocks.getSetup).toHaveBeenCalledTimes(1);
+  expect(mocks.getSetup).toHaveBeenCalledWith(
+    { organizationID: 'org-1', branchID: '' },
+    expect.any(AbortSignal),
+  );
+});
+
+it('opens table management with completed restaurant setup even when a branch remains selected', async () => {
+  mocks.getSetup.mockImplementation(async ({ branchID }) => {
+    if (branchID) throw new ApiError(409, 'Legacy setup conflict');
+    return { complete: true };
+  });
+  mount('/settings/tables');
+  expect(await screen.findByRole('heading', { name: 'Tables and QR' })).toBeVisible();
+  expect(mocks.getSetup).toHaveBeenCalledExactlyOnceWith(
+    { organizationID: 'org-1', branchID: '' },
+    expect.any(AbortSignal),
+  );
+});
+
+it('sends table management to restaurant setup when only the old branch is complete', async () => {
+  mocks.getSetup.mockImplementation(async ({ branchID }) => ({
+    complete: branchID === 'branch-1',
+  }));
+  mount('/settings/tables');
+  expect(
+    await screen.findByRole('heading', { name: 'Setup for Tables and QR' }),
+  ).toBeVisible();
+  expect(screen.queryByRole('heading', { name: 'Tables and QR' })).not.toBeInTheDocument();
 });
 
 it('does not mount work while completion is unknown', async () => {

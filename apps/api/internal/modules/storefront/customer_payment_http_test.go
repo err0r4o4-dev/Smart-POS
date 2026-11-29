@@ -1,9 +1,11 @@
 package storefront
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"smartpos/api/internal/modules/identity"
 	"smartpos/api/internal/platform/database"
+	"smartpos/api/internal/platform/httpx"
 	"smartpos/api/internal/platform/stripe"
 )
 
@@ -95,6 +98,50 @@ func paymentTestRouter(service customerPaymentService) http.Handler {
 	router.Post("/storefronts/{slug}/payment/status", customerPaymentStatusEndpoint(service))
 	router.Post("/storefront-payments/stripe/webhook", customerPaymentWebhookEndpoint(service))
 	return router
+}
+
+func TestCustomerCheckoutFailureLogSharesResponseRequestID(test *testing.T) {
+	var logs bytes.Buffer
+	service := &Service{CheckoutLogger: slog.New(slog.NewJSONHandler(&logs, nil))}
+	request := httptest.NewRequest(http.MethodPost, "/storefronts/example/payment/checkout", strings.NewReader(`{"order_id":"private-order","access_token":"private-token"}`))
+	request.Header.Set("Content-Type", "application/json")
+	writer := httptest.NewRecorder()
+	httpx.RequestIDs(paymentTestRouter(service)).ServeHTTP(writer, request)
+	if writer.Code != http.StatusServiceUnavailable {
+		test.Fatalf("status = %d, want 503", writer.Code)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+		test.Fatalf("expected one structured Checkout failure log: %v", err)
+	}
+	requestID := writer.Header().Get("X-Request-ID")
+	if requestID == "" || entry["request_id"] != requestID || entry["msg"] != "customer_checkout_failed" || entry["stage"] != "configuration" {
+		test.Fatal("checkout failure log is missing stage or request ID")
+	}
+	if strings.Contains(logs.String(), "private-") || strings.Contains(writer.Body.String(), "private-") {
+		test.Fatal("checkout failure disclosed private request data")
+	}
+}
+
+func TestCustomerCheckoutGETReturnsToStorefrontWithoutStartingPayment(test *testing.T) {
+	router := chi.NewRouter()
+	// This GET must work with neither a database nor a payment provider.
+	Handler{Service: &Service{}}.PublicRoutes(router)
+	for _, item := range []struct {
+		path     string
+		status   int
+		location string
+	}{
+		{"/storefronts/example/payment/checkout?next=https://outside.example&access_token=private", http.StatusSeeOther, "/shop/example/checkout"},
+		{"/storefronts/invalid_slug/payment/checkout", http.StatusNotFound, ""},
+	} {
+		request := httptest.NewRequest(http.MethodGet, item.path, nil)
+		writer := httptest.NewRecorder()
+		router.ServeHTTP(writer, request)
+		if writer.Code != item.status || writer.Header().Get("Location") != item.location || writer.Header().Get("Cache-Control") != "no-store" {
+			test.Fatalf("status = %d, Location = %q, Cache-Control = %q", writer.Code, writer.Header().Get("Location"), writer.Header().Get("Cache-Control"))
+		}
+	}
 }
 
 func TestCustomerPaymentHTTPPublicResponseAndDispatch(test *testing.T) {

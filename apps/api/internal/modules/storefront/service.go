@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"log/slog"
 	"smartpos/api/internal/modules/inventory"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/platform/stripe"
@@ -25,6 +26,7 @@ type CustomerPaymentGateway interface {
 type Service struct {
 	Organization     *organization.Service
 	CustomerPayments CustomerPaymentGateway
+	CheckoutLogger   *slog.Logger
 }
 
 func dbError(err error) error {
@@ -141,6 +143,7 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	result.OnlineTerminalID = ""
 	result.BranchID = ""
 	result.LocationID = ""
+	result.CustomerCheckoutEnabled = service.CustomerPayments != nil && service.CustomerPayments.Enabled()
 	return result, nil
 }
 func (service *Service) Settings(ctx context.Context, user, org string) (*Settings, error) {

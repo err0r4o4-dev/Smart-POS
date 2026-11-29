@@ -13,13 +13,13 @@ func (handler Handler) RequirePublicWrite(scope string, limit int, window time.D
 			if !handler.requireOrigin(writer, request) {
 				return
 			}
-			allowed, err := handler.Service.Allow(request.Context(), scope, "ip:"+handler.clientIP(request), limit, window)
+			allowed, retryAfterSeconds, err := handler.Service.allowWithRetry(request.Context(), scope, "ip:"+handler.clientIP(request), limit, window)
 			if err != nil {
 				httpx.Error(writer, request, 503, "DEPENDENCY_UNAVAILABLE", "Service unavailable")
 				return
 			}
 			if !allowed {
-				writer.Header().Set("Retry-After", strconv.Itoa(int(window.Seconds())))
+				writer.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds))
 				httpx.Error(writer, request, 429, "RATE_LIMITED", "Too many requests; try again later")
 				return
 			}

@@ -1,5 +1,5 @@
 import { render } from '../../test/render';
-import { fireEvent, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ContextSwitchers } from './OrganizationGate';
 
@@ -28,15 +28,13 @@ beforeEach(() => {
   mocks.select.mockReset();
 });
 
-it('hides organization switching while preserving authorized branch selection', () => {
+it('hides both switchers in single store mode', () => {
   render(<ContextSwitchers />);
   expect(
     screen.queryByRole('combobox', { name: 'องค์กรที่ใช้งาน' }),
   ).not.toBeInTheDocument();
-  fireEvent.change(screen.getByRole('combobox', { name: 'สาขาที่ใช้งาน' }), {
-    target: { value: 'other' },
-  });
-  expect(mocks.select).toHaveBeenCalledWith('store', 'other');
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(mocks.select).not.toHaveBeenCalled();
 });
 it('preserves the organization switcher in compatibility mode', () => {
   mocks.mode = 'multi';
@@ -44,4 +42,5 @@ it('preserves the organization switcher in compatibility mode', () => {
   expect(
     screen.getByRole('combobox', { name: 'องค์กรที่ใช้งาน' }),
   ).toBeVisible();
+  expect(screen.getAllByRole('combobox')).toHaveLength(1);
 });

@@ -54,10 +54,10 @@ the optional local assistant pilot.
   events. Preserve immutable history.
 - For restaurant orders, require confirmed funds before kitchen work or a
   transition to `PREPARING` or `READY`.
-- Admit an order to the kitchen queue only if it has a `PAID` payment attempt
-  and an unreleased stock hold. Exclude the specified refund states and
-  `FULFILLMENT_REVIEW` reconciliations. If a change touches the queue, verify
-  these conditions in the implementation and acceptance checks.
+- Admit an order to the kitchen queue only if it has a `PAID` payment attempt.
+  Exclude the specified refund states and `FULFILLMENT_REVIEW` reconciliations.
+  If a change touches the queue, verify these conditions in the implementation
+  and acceptance checks.
 - Follow the approved restaurant-only transition. Use [TODO.md](TODO.md) for
   current work and acceptance. Retain historical retail records and existing
   live dependencies until replacement acceptance.

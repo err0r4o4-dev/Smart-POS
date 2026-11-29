@@ -11,6 +11,7 @@ import {
   House,
   Menu,
   Search,
+  Store,
   X,
 } from 'lucide-react';
 import {
@@ -59,15 +60,19 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
   const showContextSwitchers =
     area === 'management' &&
     role &&
-    ((tenant.storeMode === 'multi' && tenant.organizations.length > 1) ||
-      (tenant.context?.branches.length ?? 0) > 1);
+    tenant.storeMode === 'multi' &&
+    tenant.organizations.length > 1;
   const areaTitle = {
     management: t('shell.storeManagement'),
     account: t('shell.accountAndAccess'),
   }[area];
   const rawItems =
     area === 'management'
-      ? navigation
+      ? navigation.filter(
+          (item) =>
+            item.to !== paths.diningTables ||
+            tenant.context?.organization.business_type === 'RESTAURANT',
+        )
       : state.status === 'authenticated'
         ? accountNavigation
         : [
@@ -134,6 +139,14 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
           <NavLink to={homePath} aria-label={`VELO SmartPOS · ${areaTitle}`}>
             <Brand />
           </NavLink>
+          <div className="workspace-context">
+            <span className="context-icon">
+              <Store size={18} aria-hidden="true" />
+            </span>
+            <div className="context-copy">
+              <strong>{tenant.context?.organization.name ?? 'SmartPOS'}</strong>
+            </div>
+          </div>
           {showContextSwitchers && (
             <ContextSwitchers className="tenant-switchers workspace-context-switchers" />
           )}

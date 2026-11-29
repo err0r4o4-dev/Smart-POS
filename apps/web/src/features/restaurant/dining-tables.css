@@ -1,0 +1,52 @@
+.dining-tables-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.dining-table-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dining-table-list > li {
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.dining-tables fieldset {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.dining-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.dining-table-actions .button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.dining-table-confirm {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  background: var(--primary-subtle);
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 800px) {
+  .dining-tables-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

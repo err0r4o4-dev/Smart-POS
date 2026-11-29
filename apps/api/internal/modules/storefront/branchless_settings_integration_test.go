@@ -13,12 +13,15 @@ import (
 	"smartpos/api/internal/modules/storefront"
 )
 
+const branchlessFixtureCover = "/images/shop-directory-market-hero.webp"
+
 func verifyBranchlessSettings(testContext *testing.T, ctx, guestCtx context.Context, organizations *organization.Service, owner, guest, org string) {
 	testContext.Helper()
 	service := &storefront.Service{Organization: organizations}
 	day := 0 // Sunday must survive the API and SQL round trip.
 	hours := &storefront.OpeningHours{Opens: "07:30", Closes: "15:00", ClosedWeekday: &day, Timezone: "Asia/Bangkok"}
-	input := storefront.SettingsInput{Name: "Restaurant draft", ShippingFee: "12.35", DeliveryEnabled: true, CategoryCodes: []string{"noodles", "seafood"}, OpeningHours: hours}
+	cover := branchlessFixtureCover
+	input := storefront.SettingsInput{Name: "Restaurant draft", ShippingFee: "12.35", DeliveryEnabled: true, CategoryCodes: []string{"noodles", "seafood"}, OpeningHours: hours, CoverImageURL: &cover}
 	type outcome struct {
 		settings storefront.Settings
 		err      error

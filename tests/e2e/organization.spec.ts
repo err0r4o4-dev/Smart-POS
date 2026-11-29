@@ -7,7 +7,7 @@ test.skip(
   'Requires isolated smartpos-auth-test stack',
 );
 
-test('real owner onboarding, branch management, tenant isolation and retired employee routes', async ({
+test('real owner onboarding, tenant isolation and retired management routes', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -93,24 +93,6 @@ test('real owner onboarding, branch management, tenant isolation and retired emp
     expect(initial.membership.role).toBe('OWNER');
     expect(initial.branches).toHaveLength(1);
 
-    await owner.goto('/manage/settings/branches');
-    await owner.getByRole('button', { name: 'เพิ่มสาขา', exact: true }).click();
-    await owner.getByLabel('ชื่อสาขา', { exact: true }).fill('สาขารอง');
-    await owner.getByLabel('รหัสสาขา', { exact: true }).fill('SECOND');
-    await owner
-      .getByRole('button', { name: 'บันทึกสาขา', exact: true })
-      .click();
-    await expect(
-      owner.getByRole('heading', { name: 'สาขารอง', exact: true }),
-    ).toBeVisible();
-    const branches = await api(owner, `/organizations/${orgA.id}/branches`);
-    expect(branches.status()).toBe(200);
-    expect(
-      (await branches.json()).data.some(
-        (item: { code: string }) => item.code === 'SECOND',
-      ),
-    ).toBe(true);
-
     await register(other, `other-${randomUUID()}@example.test`);
     await setup(other, `ร้าน B ${suffix}`, `E2EB-${suffix}`);
     const otherList = await api(other, '/organizations');
@@ -129,9 +111,6 @@ test('real owner onboarding, branch management, tenant isolation and retired emp
     expect(
       (await api(other, `/organizations/${orgA.id}/context`)).status(),
     ).toBe(404);
-    expect(
-      (await api(other, `/organizations/${orgA.id}/branches`)).status(),
-    ).toBe(404);
 
     for (const path of [
       '/work',
@@ -141,12 +120,27 @@ test('real owner onboarding, branch management, tenant isolation and retired emp
       '/manage/employees',
       '/manage/roles',
       '/manage/invitations',
+      '/dashboard/branches',
+      '/settings/branches',
+      '/manage/settings/branches',
     ]) {
       await owner.goto(path);
       await expect(owner.getByText('404 · NOT FOUND')).toBeVisible();
     }
     for (const [method, path, data] of [
       ['POST', '/invitations/accept', { token: 'fixture' }],
+      ['GET', `/organizations/${orgA.id}/branches`, undefined],
+      ['POST', `/organizations/${orgA.id}/branches`, {}],
+      [
+        'GET',
+        `/organizations/${orgA.id}/branches/${initial.branches[0].id}`,
+        undefined,
+      ],
+      [
+        'PATCH',
+        `/organizations/${orgA.id}/branches/${initial.branches[0].id}`,
+        {},
+      ],
       ['GET', `/organizations/${orgA.id}/roles`, undefined],
       ['GET', `/organizations/${orgA.id}/members`, undefined],
       [

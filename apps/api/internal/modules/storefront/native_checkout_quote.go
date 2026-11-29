@@ -28,7 +28,7 @@ type nativeCheckoutDelivery struct {
 // establish selling eligibility, and supply server settings and a confirmed
 // delivery point. Committed replays do not enter this new-checkout path.
 func checkNativeCheckoutAdmission(ctx context.Context, tx pgx.Tx, org string, items []nativeMenuLineInput, mode, confirmed string, canSell bool, at time.Time, delivery *nativeCheckoutDelivery) (nativeCheckoutQuote, error) {
-	// Dine-in requires scoped session proof, which this path cannot validate yet.
+	// Dine-in must use confirmNativeDineIn with scoped session proof.
 	if mode == "DINE_IN" {
 		return nativeCheckoutQuote{}, ErrNotFound
 	}

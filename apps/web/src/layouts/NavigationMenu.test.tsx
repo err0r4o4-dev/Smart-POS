@@ -62,6 +62,7 @@ it('assigns clean restaurant routes to the 3 functional zones', () => {
   ]);
   expect(navigationGroups.find((g) => g.id === 'management')?.paths).toEqual([
     '/menu',
+    '/settings/tables',
     '/sales',
     '/receipts',
     '/refunds',
@@ -98,14 +99,20 @@ it('renders clean divider zones without section header text or accordion buttons
   const zone1Links = within(zones[1] as HTMLElement)
     .getAllByRole('link')
     .map((el) => el.textContent);
-  expect(zone1Links).toEqual(['เมนูอาหาร', 'ยอดขาย', 'ใบเสร็จ', 'คืนเงิน']);
+  expect(zone1Links).toEqual([
+    'เมนูอาหาร',
+    'โต๊ะและ QR',
+    'ยอดขาย',
+    'ใบเสร็จ',
+    'คืนเงิน',
+  ]);
 
   const zone2Links = within(zones[2] as HTMLElement)
     .getAllByRole('link')
     .map((el) => el.textContent);
   expect(zone2Links).toEqual(['คู่มือ']);
 
-  expect(screen.getAllByRole('link')).toHaveLength(9);
+  expect(screen.getAllByRole('link')).toHaveLength(10);
   expect(screen.getByRole('link', { name: 'ภาพรวม' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -123,6 +130,7 @@ it.each([
   ['/kitchen', '/kitchen'],
   ['/menu/categories', '/menu'],
   ['/menu/units', '/menu'],
+  ['/settings/tables', '/settings/tables'],
 ])(
   'highlights exactly one active destination link for %s -> %s',
   (currentPath, expectedActiveHref) => {
@@ -157,6 +165,9 @@ it('filters items by permission and omits empty zones completely', () => {
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole('link', { name: 'การตั้งค่า' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('link', { name: 'โต๊ะและ QR' }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole('link', { name: 'คืนเงิน' }),

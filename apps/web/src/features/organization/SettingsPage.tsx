@@ -134,6 +134,13 @@ function SettingsContent() {
               <Store size={17} aria-hidden="true" />
               {t('organization.settingsStorefront')}
             </Link>
+            {org?.business_type === 'RESTAURANT' &&
+              tenant.context?.membership.role === 'OWNER' &&
+              tenant.can('organization.update') && (
+                <Link to={paths.diningTables} className="settings-btn-secondary">
+                  {t('restaurant.manageDiningTables')}
+                </Link>
+              )}
             {canSave && (
               <button
                 type="submit"

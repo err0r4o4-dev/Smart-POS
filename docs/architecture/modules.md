@@ -29,7 +29,7 @@ Current status supersedes older introductory scope: Phase0–4 and Phase5.1–5.
 - Business purpose: Secure retailer access and onboarding.
 - Responsibilities: Sessions, membership, organization setup, account recovery.
 - Planned pages: `/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`, `/setup`, `/account`.
-- Planned API groups: /auth, /organizations, /branches.
+- Planned API groups: /auth, /organizations.
 - Domain entities: users, sessions, organizations, branches, organization_members.
 - Dependencies: owning domains/upstream capabilities in [dependency matrix](dependencies.md); authorization through identity and organization for all tenant operations.
 - Permissions: public login; identity.manage for membership.
@@ -39,11 +39,11 @@ Current status supersedes older introductory scope: Phase0–4 and Phase5.1–5.
 - Implementation phase: 1.
 - Current status: Phase 1A registration, login/logout, recovery, session persistence/account and Phase 1B `/setup` organization onboarding/selection were locally verified; invitation acceptance is being retired. Organization membership is distinct from global identity.
 
-## Dashboard (4 pages)
+## Dashboard (3 pages)
 
 - Business purpose: Operational visibility without owning transactional writes.
 - Responsibilities: Branch read models, tasks, notifications.
-- Planned pages: `/dashboard`, `/dashboard/branches`, `/tasks`, `/notifications`.
+- Planned pages: `/dashboard`, `/tasks`, `/notifications`.
 - Planned API groups: /reports/summary, /notifications.
 - Domain entities: dashboard_projection, notifications, tasks.
 - Dependencies: owning domains/upstream capabilities in [dependency matrix](dependencies.md); authorization through identity and organization for all tenant operations.
@@ -222,12 +222,12 @@ Current status supersedes older introductory scope: Phase0–4 and Phase5.1–5.
 
 Phase 1B previously implemented `/employees`, `/employees/:id` and `/roles` for employee and role administration. The approved transition retires those pages and invitation, member and role administration APIs. The module retains `/approvals` and `/audit-logs` as planned, unregistered routes; they are not active staff administration UI. The contract inventory contains 117 routes; overall acceptance remains open.
 
-## Settings (10 pages)
+## Settings (9 pages)
 
 - Business purpose: Retailer configuration and integrations.
 - Responsibilities: Store/branch, tax, receipts, payments, hardware, notifications, backup policy.
-- Planned pages: `/settings`, `/settings/store`, `/settings/branches`, `/settings/payments`, `/settings/tax`, `/settings/receipts`, `/settings/hardware`, `/settings/notifications`, `/settings/integrations`, `/settings/backup`.
-- Planned API groups: /settings, /organizations, /branches.
+- Planned pages: `/settings`, `/settings/store`, `/settings/payments`, `/settings/tax`, `/settings/receipts`, `/settings/hardware`, `/settings/notifications`, `/settings/integrations`, `/settings/backup`.
+- Planned API groups: /settings, /organizations.
 - Domain entities: organizations, branches, settings, integration_configs.
 - Dependencies: owning domains/upstream capabilities in [dependency matrix](dependencies.md); authorization through identity and organization for all tenant operations.
 - Permissions: settings.read, settings.manage, integration.manage.
@@ -235,7 +235,7 @@ Phase 1B previously implemented `/employees`, `/employees/:id` and `/roles` for 
 - Error cases: invalid tax, unsupported hardware, secret exposure.
 - Tests: config validation, secret redaction, branch isolation.
 - Implementation phase: 1.
-- Current status: Phase 1B `/settings/store` and `/settings/branches` implement organization settings and branch create/edit/deactivation with permission checks. Other settings pages remain planned; there is no production integrations/backup/tax/payment functionality.
+- Current status: `/settings/store` provides organization settings with permission checks. Branch management has been retired. Other settings pages remain planned; there is no production integrations/backup/tax/payment functionality.
 
 ## Help & System (4 pages)
 

@@ -1,8 +1,15 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render, renderInEnglish } from '../../test/render';
+import { StorefrontError } from '../../lib/storefront-api';
 import { ShopCartPage } from './ShopCartPage';
 
 const request = vi.hoisted(() => vi.fn());
@@ -24,22 +31,23 @@ function view(
   search = '',
   english = false,
   initialPath = '/shop/test-shop/cart',
+  client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  }),
 ) {
   return (english ? renderInEnglish : render)(
-    <QueryClientProvider
-      client={
-        new QueryClient({
-          defaultOptions: {
-            queries: { retry: false },
-            mutations: { retry: false },
-          },
-        })
-      }
-    >
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`${initialPath}${search}`]}>
         <Routes>
           <Route path="/shop/:slug/cart" element={<ShopCartPage />} />
           <Route path="/shop/:slug/checkout" element={<ShopCartPage />} />
+          <Route
+            path="/shop/:slug/orders/:orderId"
+            element={<h1>Order tracking</h1>}
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -286,6 +294,183 @@ it('quotes and submits delivery with the customer address', async () => {
       body: expect.objectContaining({ fulfillment: 'DELIVERY' }),
     }),
   );
+});
+
+it('opens payment for the saved order and keeps its identity if payment cannot start', async () => {
+  request.mockImplementation(async (path: string, options) => {
+    if (path.endsWith('/quote'))
+      return {
+        quote_id: 'quote',
+        items: [],
+        estimated_total: '10.00',
+        currency: 'THB',
+      };
+    if (path.endsWith('/orders')) return { id: options.key };
+    if (path.endsWith('/payment/checkout')) throw new Error('Payment offline');
+    return { accepting_orders: true, customer_checkout_enabled: true };
+  });
+  view('', false, '/shop/test-shop/checkout');
+  const confirm = await screen.findByRole('button', {
+    name: 'ยืนยันและส่งคำสั่งซื้อ',
+  });
+  fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+    target: { value: 'Guest' },
+  });
+  fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+    target: { value: '0800000000' },
+  });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(confirm);
+  await screen.findByText('Payment offline');
+  const order = request.mock.calls.find(([path]) =>
+    path.endsWith('/orders'),
+  )?.[1];
+  expect(request).toHaveBeenCalledWith('/test-shop/payment/checkout', {
+    body: { order_id: order.key, access_token: order.body.access_token },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'ลองเปิดหน้าชำระเงินอีกครั้ง' }),
+  );
+  await waitFor(() =>
+    expect(
+      request.mock.calls.filter(([path]) => path.endsWith('/payment/checkout')),
+    ).toHaveLength(2),
+  );
+  expect(
+    request.mock.calls.filter(([path]) => path.endsWith('/orders')),
+  ).toHaveLength(1);
+});
+
+it('waits for the checkout rate limit without resubmitting the order', async () => {
+  const key = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+  const token = 'ab'.repeat(32);
+  sessionStorage.setItem(
+    'shop-pending:test-shop',
+    JSON.stringify({ key, token }),
+  );
+  let checkouts = 0;
+  request.mockImplementation(async (path: string) => {
+    if (path === '/test-shop')
+      return { accepting_orders: true, customer_checkout_enabled: true };
+    if (path === '/test-shop/track')
+      return { id: key, payment_status: 'UNPAID' };
+    if (path === '/test-shop/payment/checkout') {
+      if (++checkouts === 1) {
+        throw new StorefrontError(429, 'RATE_LIMITED', 'Too many requests', 2);
+      }
+      throw new Error('Payment offline');
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  view('', true, '/shop/test-shop/checkout');
+  const check = screen.getByRole('button', { name: 'Check order result' });
+  await waitFor(() => expect(check).toBeEnabled());
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(check);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('0:02');
+    const retry = screen.getByRole('button', {
+      name: 'Try opening checkout again',
+    });
+    expect(retry).toBeDisabled();
+    fireEvent.click(retry);
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(retry).toBeEnabled();
+    expect(checkouts).toBe(1);
+    fireEvent.click(retry);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByRole('alert')).toHaveTextContent('Payment offline');
+    expect(checkouts).toBe(2);
+    expect(request).toHaveBeenLastCalledWith('/test-shop/payment/checkout', {
+      body: { order_id: key, access_token: token },
+    });
+    expect(
+      request.mock.calls.some(([path]) => path === '/test-shop/orders'),
+    ).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('waits for shop settings before recovering an unpaid order', async () => {
+  const key = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+  const token = 'ab'.repeat(32);
+  const pending = JSON.stringify({ key, token });
+  sessionStorage.setItem('shop-pending:test-shop', pending);
+
+  let settingsAvailable = false;
+  request.mockImplementation(async (path: string) => {
+    switch (path) {
+      case '/test-shop':
+        if (!settingsAvailable) throw new Error('Shop settings unavailable');
+        return { accepting_orders: true, customer_checkout_enabled: true };
+      case '/test-shop/track':
+        return { id: key, payment_status: 'UNPAID' };
+      case '/test-shop/payment/checkout':
+        throw new Error('Payment offline');
+      default:
+        throw new Error(`Unexpected request: ${path}`);
+    }
+  });
+
+  view('', true, '/shop/test-shop/checkout');
+  const check = screen.getByRole('button', { name: 'Check order result' });
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Shop settings unavailable');
+  expect(check).toBeDisabled();
+  fireEvent.click(check);
+  expect(request.mock.calls.map(([path]) => path)).toEqual(['/test-shop']);
+  expect(sessionStorage.getItem('shop-pending:test-shop')).toBe(pending);
+
+  settingsAvailable = true;
+  fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+  await waitFor(() => expect(check).toBeEnabled());
+  fireEvent.click(check);
+
+  expect(await screen.findByText('Payment offline')).toBeVisible();
+  const body = { order_id: key, access_token: token };
+  expect(request).toHaveBeenCalledWith('/test-shop/track', { body });
+  expect(request).toHaveBeenCalledWith('/test-shop/payment/checkout', { body });
+  expect(screen.queryByRole('heading', { name: 'Order tracking' })).toBeNull();
+  expect(sessionStorage.getItem('shop-pending:test-shop')).toBe(pending);
+});
+
+it('keeps an unpaid order pending if settings fail during recovery', async () => {
+  const key = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+  const pending = JSON.stringify({ key, token: 'ab'.repeat(32) });
+  sessionStorage.setItem('shop-pending:test-shop', pending);
+  const client = new QueryClient();
+  const settingsKey = ['storefront', 'test-shop', 'settings'];
+  let settingsAvailable = true;
+  let finishTracking!: () => void;
+  const tracking = new Promise((resolve) => {
+    finishTracking = () => resolve({ id: key, payment_status: 'UNPAID' });
+  });
+  request.mockImplementation(async (path: string) => {
+    if (path === '/test-shop/track') return tracking;
+    if (path === '/test-shop') {
+      if (!settingsAvailable) throw new Error('Shop settings unavailable');
+      return { accepting_orders: true };
+    }
+    throw new Error(`Unexpected request: ${path}`);
+  });
+
+  view('', true, '/shop/test-shop/checkout', client);
+  const check = screen.getByRole('button', { name: 'Check order result' });
+  await waitFor(() => expect(check).toBeEnabled());
+  fireEvent.click(check);
+  await waitFor(() => expect(client.isMutating()).toBe(1));
+  settingsAvailable = false;
+  await act(() => client.invalidateQueries({ queryKey: settingsKey }));
+  expect(await screen.findByText('Shop settings unavailable')).toBeVisible();
+
+  await act(async () => finishTracking());
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  expect(screen.queryByRole('heading', { name: 'Order tracking' })).toBeNull();
+  expect(check).toBeDisabled();
+  expect(sessionStorage.getItem('shop-pending:test-shop')).toBe(pending);
 });
 
 it('keeps the quoted delivery total as a heading', async () => {

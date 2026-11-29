@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Menu } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
@@ -11,11 +11,9 @@ export function LandingHeader({
   variant = 'home',
 }: {
   variant?: 'home' | 'directory';
-  shopCount?: number;
 }) {
   const { t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const mobileMenu = useRef<HTMLDetailsElement>(null);
   const directory = variant === 'directory';
   const label = t(
     directory ? 'shell.customerStorefrontNavigation' : 'landing.homeNavigation',
@@ -38,7 +36,6 @@ export function LandingHeader({
         </div>
         <details
           className="landing-mobile-menu"
-          ref={mobileMenu}
           onToggle={(event) => setMobileMenuOpen(event.currentTarget.open)}
         >
           <summary
@@ -48,10 +45,7 @@ export function LandingHeader({
           >
             <Menu size={22} aria-hidden="true" />
           </summary>
-          <LandingNavigation
-            label={label}
-            compactLanguage
-          />
+          <LandingNavigation label={label} compactLanguage />
         </details>
         <PublicAccountMenu />
       </div>

@@ -8,6 +8,8 @@ import {
   OnlineOrdersPage,
   OnlineOrderPage,
   RestaurantPage,
+  TableQRPage,
+  DiningTablesPage,
   HelpPage,
   FaqPage,
   SystemPage,
@@ -57,6 +59,7 @@ import { managementRoles } from './access';
 import { paths } from './routes';
 import { RequireSession } from './ProtectedRoute';
 import { shopDirectorySearch } from '../features/storefront/shop-directory-search';
+import { tableQRRoute } from '../features/restaurant/table-qr-link';
 
 function LegacyAreaRedirect() {
   const { search } = useLocation();
@@ -110,6 +113,7 @@ const routes: RouteObject[] = [
     ),
   },
   { path: paths.faq, element: <FaqPage /> },
+  { path: tableQRRoute, element: <TableQRPage /> },
   { path: '/areas', element: <LegacyAreaRedirect /> },
   { path: '/areas/:areaId', element: <LegacyAreaRedirect /> },
   {
@@ -262,6 +266,7 @@ const routes: RouteObject[] = [
                 element: <OrganizationGate roles={managementRoles} />,
                 children: [
                   { path: paths.settings, element: <SettingsPage /> },
+                  { path: paths.diningTables, element: <DiningTablesPage /> },
                   {
                     path: paths.storefrontSettings,
                     element: <StorefrontSettingsPage />,

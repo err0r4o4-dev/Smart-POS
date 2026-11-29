@@ -11,6 +11,7 @@ descriptions for the affected journeys.
 | Journey | Disposition | Current surface and boundary |
 | --- | --- | --- |
 | Customer storefront | Active | `/shop`, `/shop/:slug`, `/shop/:slug/cart`, `/shop/:slug/checkout`; private tracking is `/shop/:slug/orders/:orderId` and requires the order access token. |
+| Table QR | Active | `/table/:restaurantId` reads the QR token from the fragment and sends it in the body of `POST /api/v1/storefronts/table-qr/resolve`. A current code opens the same catalog component as `/shop/:slug` with the resolved restaurant's menu and table label. Selections are kept for the current scan and can be shown to staff. The page does not submit an order or publish the store in the directory. |
 | Older tracking links | Compatibility redirect | `/shop/:slug/track/:orderId` forwards to the canonical order page and preserves the search and fragment. It does not bypass order access checks. |
 | Account security | Active | `/security` requires a session and works outside restaurant context. Recovery-code TOTP replacement is wired; manual privileged recovery remains pending. |
 | Owner operations | Active | `/dashboard`, `/orders`, `/orders/:orderId`, `/kitchen`, `/settings` and `/settings/storefront` are mounted under session and organization gates. Order and kitchen pages require `online_orders.read`. |
@@ -66,7 +67,6 @@ Storefront adds seven logical routes; backoffice routes use the management works
 | Authentication | `/setup` | Implemented Phase 1B | 1 | session; no existing tenant required for creation |
 | Authentication | `/account` | Implemented Phase 1A | 1 | session |
 | Dashboard | `/dashboard` | Foundation shell (business dashboard planned) | 3 | session + tenant + branch permission |
-| Dashboard | `/dashboard/branches` | Planned (not registered) | 3 | session + tenant + branch permission |
 | Dashboard | `/tasks` | Planned (not registered) | 3 | session + tenant + branch permission |
 | Dashboard | `/notifications` | Planned (not registered) | 3 | session + tenant + branch permission |
 | POS | `/pos` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
@@ -150,7 +150,6 @@ Storefront adds seven logical routes; backoffice routes use the management works
 | Employees & Permissions | `/audit-logs` | Planned (not registered) | 1 | session + tenant + branch permission |
 | Settings | `/settings` | Planned (not registered) | 1 | session + tenant + branch permission |
 | Settings | `/settings/store` | Implemented Phase 1B | 1 | session + tenant + organization.read; Owner writes |
-| Settings | `/settings/branches` | Implemented Phase 1B | 1 | session + tenant + branch.read; scoped branch writes |
 | Settings | `/settings/payments` | Planned (not registered) | 1 | session + tenant + branch permission |
 | Storefront | `/settings/storefront/payments` | Implemented sandbox diagnostic only | 5 | management + session + tenant + storefront.manage; canonical `/manage/settings/storefront/payments`; no customer payment or stock effects |
 | Settings | `/settings/tax` | Planned (not registered) | 1 | session + tenant + branch permission |
@@ -172,6 +171,7 @@ Ten Phase 2 Inventory routes above are implemented; /inventory/valuation stays P
 
 ## Restaurant Routes
 
+- `/settings/tables` - Active Owner management for restaurant dining tables after setup, without selecting a branch. New and replacement QR images are downloadable after issuance.
 - `/restaurant/tables` - Implemented table metadata only; dine-in QR ordering and customer token consumer are not enabled
 - `/restaurant/queue` - Implemented authenticated staff/management queue for live paid online orders; uses per-business-period queue sequence, no public board token
 - `/restaurant/settings` - Implemented branch closing-time and timezone settings with half-open daily reporting window; never resets stock

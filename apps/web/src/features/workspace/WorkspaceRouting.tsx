@@ -9,7 +9,7 @@ import {
 import { useAuth } from '../../app/AuthProvider';
 import { useOrganization } from '../../app/OrganizationProvider';
 import { isManagementRole } from '../../app/access';
-import { paths } from '../../app/routes';
+import { diningTablesSetupPath, paths } from '../../app/routes';
 import { businessArea, workspacePath } from '../../app/workspace-paths';
 import { ErrorState, Loading } from '../../components/ui/primitives';
 import { useQuery } from '@tanstack/react-query';
@@ -18,15 +18,18 @@ import { MFARequiredState } from '../organization/MFARequiredState';
 import { authLink } from '../auth/auth-destination';
 
 function SetupCompletionGate({
+  branchID,
   allowOrganizationSetup,
+  setupPath,
 }: {
+  branchID: string;
   allowOrganizationSetup: boolean;
+  setupPath: string;
 }) {
   const { t, localize } = useLanguage();
   const { state } = useAuth();
   const tenant = useOrganization();
   const organizationID = tenant.context!.organization.id;
-  const branchID = tenant.branchID;
   const setup = useQuery({
     queryKey: [
       'restaurant-setup',
@@ -43,7 +46,7 @@ function SetupCompletionGate({
     refetchInterval: 30_000,
   });
   if (!branchID && !allowOrganizationSetup)
-    return <Navigate to={paths.setup} replace />;
+    return <Navigate to={setupPath} replace />;
   if (setup.isError)
     return (
       <ErrorState
@@ -54,7 +57,7 @@ function SetupCompletionGate({
   if (setup.isPending || !setup.isFetchedAfterMount)
     return <Loading>{t('organization.setupLoading')}</Loading>;
   if (setup.data.complete !== true)
-    return <Navigate to={paths.setup} replace />;
+    return <Navigate to={setupPath} replace />;
   return <Outlet />;
 }
 
@@ -89,13 +92,21 @@ export function WorkspaceAreaGate() {
       );
     if (!isManagementRole(tenant.context.membership.role))
       return <Navigate to={paths.forbidden} replace />;
+    const isMenu =
+      pathname === paths.menu || pathname.startsWith(`${paths.menu}/`);
+    const isDiningTables = pathname === paths.diningTables;
+    const setupBranchID = isMenu || isDiningTables ? '' : tenant.branchID;
     return (
       <SetupCompletionGate
-        allowOrganizationSetup={pathname === paths.settings}
+        branchID={setupBranchID}
+        allowOrganizationSetup={
+          isMenu || isDiningTables || pathname === paths.settings
+        }
+        setupPath={isDiningTables ? diningTablesSetupPath : paths.setup}
         key={JSON.stringify([
           state.session?.user.id,
           tenant.context.organization.id,
-          tenant.branchID,
+          setupBranchID,
         ])}
       />
     );

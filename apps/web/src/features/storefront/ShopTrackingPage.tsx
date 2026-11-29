@@ -15,16 +15,13 @@ import { CustomerOrderCard } from './CustomerOrderCard';
 import { moneyText } from '../../lib/pos-api';
 import { ArrowLeft, FlaskConical } from 'lucide-react';
 
-type PaymentState = 'REQUESTED' | 'OPEN' | 'PROCESSING' | 'EXPIRED' | 'PAID';
-type PaymentStatus = {
-  state: PaymentState;
-  amount_minor: number;
-  currency: 'thb';
-  stock_hold_released?: boolean;
-};
-const returnLifetimeMs = 60 * 60 * 1000;
-const returnKey = (slug: string, orderId: string) =>
-  `shop-payment-return:${encodeURIComponent(slug)}:${encodeURIComponent(orderId)}`;
+import {
+  readPaymentReturn,
+  requestShopPayment,
+  returnKey,
+  savePaymentReturn,
+  type PaymentStatus,
+} from './shop-payment';
 
 function OrderReview({
   slug,
@@ -103,90 +100,86 @@ function OrderReview({
     </section>
   );
 }
-function paymentStatus(value: unknown): PaymentStatus {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('ข้อมูลสถานะชำระเงินไม่ถูกต้อง');
-  const data = value as Record<string, unknown>;
-  if (
-    typeof data.state !== 'string' ||
-    !['REQUESTED', 'OPEN', 'PROCESSING', 'EXPIRED', 'PAID'].includes(
-      data.state,
-    ) ||
-    !Number.isSafeInteger(data.amount_minor) ||
-    (data.amount_minor as number) < 0 ||
-    data.currency !== 'thb' ||
-    (data.stock_hold_released !== undefined &&
-      typeof data.stock_hold_released !== 'boolean')
-  )
-    throw new Error('ข้อมูลสถานะชำระเงินไม่ถูกต้อง');
-  return data as PaymentStatus;
-}
-function checkoutUrl(value: unknown): string {
-  if (typeof value !== 'string') throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-  }
-  if (
-    url.protocol !== 'https:' ||
-    url.host !== 'checkout.stripe.com' ||
-    url.username ||
-    url.password ||
-    !/^\/c\/pay\/cs_test_[A-Za-z0-9]{1,220}$/.test(url.pathname)
-  )
-    throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-  return url.href;
-}
-
 export function ShopTrackingPage() {
   const { slug = '', orderId = '' } = useParams();
   const { hash, search, pathname } = useLocation();
   const navigate = useNavigate();
   const token = new URLSearchParams(hash.slice(1)).get('access') ?? '';
+  const params = new URLSearchParams(search);
+  const saved =
+    !hash &&
+    params.getAll('payment_return').length === 1 &&
+    params.get('payment_return') === '1'
+      ? readPaymentReturn(slug, orderId)
+      : null;
+  const returnToken = saved?.token;
+  const verify = saved?.verifyBeforeTracking ?? false;
+  const payment = useQuery({
+    queryKey: ['storefront-payment-return', slug, orderId, returnToken],
+    queryFn: ({ signal }) =>
+      requestShopPayment(slug, orderId, returnToken ?? '', 'recover', signal),
+    enabled: Boolean(returnToken && verify),
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const paid = payment.data?.attempt.state === 'PAID';
+
   useEffect(() => {
-    const params = new URLSearchParams(search);
-    if (
-      hash ||
-      params.getAll('payment_return').length !== 1 ||
-      params.get('payment_return') !== '1'
-    )
-      return;
+    if (!returnToken || (verify && !paid)) return;
     try {
-      const key = returnKey(slug, orderId);
-      const raw = sessionStorage.getItem(key);
-      if (!raw) return;
-      const saved: unknown = JSON.parse(raw);
-      sessionStorage.removeItem(key);
-      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
-      const data = saved as Record<string, unknown>;
-      const now = Date.now();
-      if (
-        data.slug !== slug ||
-        data.orderId !== orderId ||
-        typeof data.token !== 'string' ||
-        !/^[a-f0-9]{64}$/.test(data.token) ||
-        typeof data.savedAt !== 'number' ||
-        !Number.isFinite(data.savedAt) ||
-        data.savedAt > now ||
-        now - data.savedAt > returnLifetimeMs
-      )
-        return;
-      params.delete('payment_return');
-      const remaining = params.toString();
-      void navigate(
-        {
-          pathname,
-          search: remaining ? `?${remaining}` : '',
-          hash: `#access=${data.token}`,
-        },
-        { replace: true },
-      );
+      sessionStorage.removeItem(returnKey(slug, orderId));
     } catch {
-      // A missing or inaccessible session cannot restore a private tracking link.
+      // Tracking can still open with the recovered token.
     }
-  }, [hash, search, pathname, slug, orderId, navigate]);
+    const remaining = new URLSearchParams(search);
+    remaining.delete('payment_return');
+    void navigate(
+      {
+        pathname,
+        search: remaining.toString(),
+        hash: '#access=' + returnToken,
+      },
+      { replace: true },
+    );
+  }, [returnToken, verify, paid, slug, orderId, search, pathname, navigate]);
+
+  const { t, language } = useLanguage();
+  if (returnToken && verify) {
+    const state = payment.data?.attempt.state;
+    return (
+      <div className="shop-cart-page">
+        <Card className="shop-checkout">
+          <h1>{t('storefront.customer.paymentTitle')}</h1>
+          {payment.isFetching || paid ? (
+            <Loading>{t('storefront.customer.checkingPayment')}</Loading>
+          ) : payment.error ? (
+            <ShopError error={payment.error} />
+          ) : (
+            state && (
+              <p role="status">{t(`storefront.paymentStates.${state}`)}</p>
+            )
+          )}
+          <div className="shop-actions">
+            {payment.data?.url && !payment.error && !payment.isFetching && (
+              <a className="button" href={payment.data.url} rel="noreferrer">
+                {language === 'th' ? 'ไปหน้าชำระเงิน' : 'Go to payment'}
+              </a>
+            )}
+            <Button
+              disabled={payment.isFetching || paid}
+              onClick={() => void payment.refetch()}
+            >
+              {language === 'th'
+                ? 'ตรวจสอบสถานะชำระเงิน'
+                : 'Check payment status'}
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
   return (
     <TrackingContents
       key={JSON.stringify([slug, orderId, token])}
@@ -231,34 +224,8 @@ function TrackingContents({
     gcTime: 0,
   });
   const paymentAction = useMutation({
-    mutationFn: async (action: 'checkout' | 'recover' | 'status') => {
-      const result = await storefrontRequest<unknown>(
-        `/${slug}/payment/${action}`,
-        { body: { order_id: orderId, access_token: token } },
-      );
-      if (action === 'status')
-        return { attempt: paymentStatus(result), url: '' };
-      if (!result || typeof result !== 'object' || Array.isArray(result))
-        throw new Error('ข้อมูลชำระเงินไม่ถูกต้อง');
-      const data = result as Record<string, unknown>;
-      const attempt = paymentStatus(data.attempt);
-      if (data.url !== undefined && typeof data.url !== 'string')
-        throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-      const link = data.url ? checkoutUrl(data.url) : '';
-      if (link) {
-        let decoded: string;
-        try {
-          decoded = decodeURIComponent(link);
-        } catch {
-          throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-        }
-        if (decoded.toLowerCase().includes(token.toLowerCase()))
-          throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-      }
-      if (link && (attempt.state !== 'OPEN' || attempt.stock_hold_released))
-        throw new Error('ลิงก์ชำระเงินไม่ถูกต้อง');
-      return { attempt, url: link };
-    },
+    mutationFn: (action: 'checkout' | 'recover' | 'status') =>
+      requestShopPayment(slug, orderId, token, action),
     onMutate: () => {
       setUrl('');
     },
@@ -323,7 +290,7 @@ function TrackingContents({
                       </span>
                     </div>
                     <p className="customer-payment-note">
-                      {t('storefront.customer.paymentTestModeNote')}
+                        {t('storefront.customer.paymentTestModeNote')}
                     </p>
                     <div className="shop-actions">
                       <Button
@@ -384,15 +351,7 @@ function TrackingContents({
                         rel="noreferrer"
                         onClick={(event) => {
                           try {
-                            sessionStorage.setItem(
-                              returnKey(slug, orderId),
-                              JSON.stringify({
-                                slug,
-                                orderId,
-                                token,
-                                savedAt: Date.now(),
-                              }),
-                            );
+                            savePaymentReturn(slug, orderId, token);
                             setReturnError(false);
                           } catch {
                             event.preventDefault();

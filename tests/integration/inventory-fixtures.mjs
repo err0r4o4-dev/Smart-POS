@@ -69,6 +69,15 @@ export function inventoryMembership(org, user, role, branches) {
     `BEGIN; INSERT INTO organization_memberships(organization_id,user_id,role) VALUES('${org}','${user.id}','${role}'); INSERT INTO branch_memberships(organization_id,membership_id,branch_id) SELECT '${org}',member.id,branch.id FROM organization_memberships member CROSS JOIN unnest(ARRAY[${branches.map((id) => `'${id}'::uuid`).join(',')}]) branch(id) WHERE member.organization_id='${org}' AND member.user_id='${user.id}'; COMMIT;`,
   );
 }
+export function deactivateInventoryFixtureBranch(org, branch) {
+  for (const id of [org, branch]) assert.match(id, /^[a-f0-9-]{36}$/i);
+  assert.equal(
+    authSQL(
+      `WITH updated AS (UPDATE branches SET status='INACTIVE', updated_at=now() WHERE organization_id='${org}' AND id='${branch}' AND code='SECOND' AND NOT is_main RETURNING id) SELECT id FROM updated;`,
+    ),
+    branch,
+  );
+}
 export async function inventoryFixture() {
   const clients = [];
   try {
@@ -94,16 +103,11 @@ export async function inventoryFixture() {
       branch = setup.data.branches[0].id,
       base = `/organizations/${org}`,
       inventory = `${base}/inventory`;
-    const second = await inventoryCall(owner, `${base}/branches`, 'POST', {
-      name: 'Second',
-      code: 'SECOND',
-      address: '',
-      phone: '',
-      email: '',
-      status: 'ACTIVE',
-    });
-    assert.equal(second.status, 201);
-    const secondBranch = second.data.id;
+    assert.match(org, /^[a-f0-9-]{36}$/i);
+    const secondBranch = randomUUID();
+    authSQL(
+      `INSERT INTO branches(id,organization_id,name,code) VALUES('${secondBranch}','${org}','Second','SECOND');`,
+    );
     async function unit(code, type) {
       const result = await inventoryCall(owner, `${base}/units`, 'POST', {
         name: code,

@@ -54,7 +54,6 @@ export const auth = defineMessages({
     featureOrders: 'จัดการคำสั่งซื้อ',
     featureKitchen: 'จัดการคิวในครัว',
     featureReports: 'รายงานยอดขาย',
-    featureBranches: 'จัดการหลายสาขา',
     noAccountYet: 'ยังไม่มีบัญชีร้านค้า?',
     storeSummary:
       'ระบบ POS สำหรับร้านอาหาร และแพลตฟอร์มรวมร้านในชุมชน สั่งง่าย จัดการง่าย เติบโตได้มากกว่า',
@@ -184,7 +183,6 @@ export const auth = defineMessages({
     featureOrders: 'Order management',
     featureKitchen: 'Kitchen queue',
     featureReports: 'Sales reports',
-    featureBranches: 'Branch management',
     noAccountYet: 'New to VELOPOS?',
     storeSummary:
       'Everything for your store, from products and inventory to sales and reporting.',

@@ -64,6 +64,14 @@ func googleTestPool(test *testing.T, passwordHash string, failSession bool, expi
 						count = attempts[0]
 					}
 					values = [][]byte{[]byte(count)}
+					if strings.Contains(sql, "AS RETRY_AFTER_SECONDS") {
+						seconds := "600"
+						if len(attempts) > 1 {
+							seconds = attempts[1]
+						}
+						columns = append(columns, pgproto3.FieldDescription{Name: []byte("retry_after_seconds"), DataTypeOID: 23, DataTypeSize: 4})
+						values = append(values, []byte(seconds))
+					}
 				} else if strings.HasPrefix(sql, "UPDATE AUTH_GOOGLE_FLOWS SET CONSUMED_AT") {
 					columns = []pgproto3.FieldDescription{{Name: []byte("pkce_verifier"), DataTypeOID: 25, DataTypeSize: -1}, {Name: []byte("nonce_hash"), DataTypeOID: 17, DataTypeSize: -1}, {Name: []byte("return_to"), DataTypeOID: 25, DataTypeSize: -1}}
 					if !consumed && !expired {

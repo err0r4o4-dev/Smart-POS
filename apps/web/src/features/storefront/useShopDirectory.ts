@@ -5,9 +5,10 @@ import {
 } from '../../lib/storefront-api';
 import { enrichDirectoryEntries } from './storefront-profiles';
 
-export function useShopDirectory() {
+export function useShopDirectory(enabled = true) {
   return useQuery({
     queryKey: ['storefront-directory'],
+    enabled,
     queryFn: async ({ signal }) => {
       const entries = await storefrontRequest<ShopDirectoryEntry[]>('', {
         signal,

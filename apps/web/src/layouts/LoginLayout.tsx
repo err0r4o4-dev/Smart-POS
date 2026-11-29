@@ -2,7 +2,6 @@ import {
   ChartNoAxesColumnIncreasing,
   Layers,
   ShoppingCart,
-  Store,
   TrendingUp,
   UsersRound,
   Utensils,
@@ -19,7 +18,6 @@ const storeFeatures = [
   [Layers, 'auth.featureOrders'],
   [UsersRound, 'auth.featureKitchen'],
   [ChartNoAxesColumnIncreasing, 'auth.featureReports'],
-  [Store, 'auth.featureBranches'],
 ] as const;
 
 export function LoginLayout({

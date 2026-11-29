@@ -337,10 +337,19 @@ func (service *Service) Reset(ctx context.Context, token, password string) error
 }
 
 func (service *Service) Allow(ctx context.Context, scope, key string, limit int, window time.Duration) (bool, error) {
+	allowed, _, err := service.allowWithRetry(ctx, scope, key, limit, window)
+	return allowed, err
+}
+
+func (service *Service) allowWithRetry(ctx context.Context, scope, key string, limit int, window time.Duration) (bool, int, error) {
 	hash := sha256.Sum256([]byte(scope + ":" + key))
-	var attempts int
-	err := service.Pool.QueryRow(ctx, `INSERT INTO auth_rate_limits (scope,key_hash,attempts,window_end) VALUES ($1,$2,1,now()+$3::interval) ON CONFLICT (scope,key_hash) DO UPDATE SET attempts=CASE WHEN auth_rate_limits.window_end<now() THEN 1 ELSE auth_rate_limits.attempts+1 END, window_end=CASE WHEN auth_rate_limits.window_end<now() THEN now()+$3::interval ELSE auth_rate_limits.window_end END RETURNING attempts`, scope, hash[:], window).Scan(&attempts)
-	return attempts <= limit, err
+	var attempts, retryAfterSeconds int
+	err := service.Pool.QueryRow(ctx, `INSERT INTO auth_rate_limits (scope,key_hash,attempts,window_end)
+ VALUES ($1,$2,1,now()+$3::interval) ON CONFLICT (scope,key_hash) DO UPDATE SET
+ attempts=CASE WHEN auth_rate_limits.window_end<now() THEN 1 ELSE auth_rate_limits.attempts+1 END,
+ window_end=CASE WHEN auth_rate_limits.window_end<now() THEN now()+$3::interval ELSE auth_rate_limits.window_end END
+ RETURNING attempts,GREATEST(1,CEIL(EXTRACT(EPOCH FROM window_end-clock_timestamp())))::integer AS retry_after_seconds`, scope, hash[:], window).Scan(&attempts, &retryAfterSeconds)
+	return attempts <= limit, retryAfterSeconds, err
 }
 
 func (service *Service) VerifyEmail(ctx context.Context, token string) (VerificationResult, error) {

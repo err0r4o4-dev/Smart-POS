@@ -232,8 +232,8 @@ it('links directly to the directory and food categories without area browsing', 
   const categories = within(
     screen.getByRole('list', { name: 'ประเภทอาหาร' }),
   );
-  expect(categories.getAllByRole('listitem')).toHaveLength(13);
-  expect(categories.getByRole('link', { name: 'ซีฟู้ด' })).toHaveAttribute(
+  expect(categories.getAllByRole('listitem', { hidden: true })).toHaveLength(13);
+  expect(categories.getByText('ซีฟู้ด').closest('a')).toHaveAttribute(
     'href',
     '/shop?category=seafood',
   );

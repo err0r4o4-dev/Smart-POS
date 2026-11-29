@@ -110,15 +110,15 @@ function OpenMenuItemDialog({
         if (event.target === event.currentTarget) close();
       }}
     >
+      <button
+        type="button"
+        className="customer-menu-close"
+        aria-label={t('storefront.customer.menuClose')}
+        onClick={close}
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
       <div className="customer-menu-dialog-body">
-        <button
-          type="button"
-          className="customer-menu-close"
-          aria-label={t('storefront.customer.menuClose')}
-          onClick={close}
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
         <div className="customer-menu-media">
           {product.image_url && !imageFailed ? (
             <img
@@ -141,7 +141,10 @@ function OpenMenuItemDialog({
             </span>
           )}
           <h2 id={titleId}>{product.product_name}</h2>
-          <p className="customer-menu-variant">{product.variant_name}</p>
+          {product.variant_name &&
+            product.variant_name !== product.product_name && (
+              <p className="customer-menu-variant">{product.variant_name}</p>
+            )}
           <strong className="customer-menu-price" aria-live="polite">
             ฿
             {shownPrice === null
@@ -218,82 +221,84 @@ function OpenMenuItemDialog({
               </fieldset>
             );
           })}
-          <div className="customer-menu-actions">
-            <div className="catalog-quantity">
-              <button
-                type="button"
-                className="button"
-                aria-label={t('storefront.decreaseQuantityForValue0', {
-                  value0: product.product_name,
-                })}
-                disabled={blocked || units === null || units <= step}
-                onClick={() => {
-                  if (units !== null) setQuantity(quantityText(units - step));
-                }}
-              >
-                <Minus size={15} aria-hidden="true" />
-              </button>
-              <label className="sr-only" htmlFor={inputId}>
-                {t('pos.quantity')} {product.product_name}
-              </label>
-              <input
-                id={inputId}
-                type="number"
-                inputMode={whole ? 'numeric' : 'decimal'}
-                min={quantityText(step)}
-                max={quantityText(remaining > 0n ? remaining : 0n)}
-                step={quantityText(step)}
-                value={quantity}
-                disabled={blocked || remaining < step}
-                aria-invalid={!valid && ready && remaining >= step}
-                aria-describedby={
-                  !valid && ready && remaining >= step ? errorId : undefined
-                }
-                onChange={(event) => setQuantity(event.target.value)}
-              />
-              <button
-                type="button"
-                className="button"
-                aria-label={t('storefront.increaseQuantityForValue02', {
-                  value0: product.product_name,
-                })}
-                disabled={blocked || units === null || units + step > remaining}
-                onClick={() => {
-                  if (units !== null) setQuantity(quantityText(units + step));
-                }}
-              >
-                <Plus size={15} aria-hidden="true" />
-              </button>
-            </div>
+        </div>
+      </div>
+      <div className="customer-menu-footer">
+        <div className="customer-menu-actions">
+          <div className="catalog-quantity">
             <button
               type="button"
-              className="button customer-menu-add"
-              disabled={blocked || !valid || !choicesValid}
+              className="button"
+              aria-label={t('storefront.decreaseQuantityForValue0', {
+                value0: product.product_name,
+              })}
+              disabled={blocked || units === null || units <= step}
               onClick={() => {
-                const added = choices.length
-                  ? onAdd(quantity, choices)
-                  : onAdd(quantity);
-                if (added !== false) close();
+                if (units !== null) setQuantity(quantityText(units - step));
               }}
             >
-              <ShoppingCart size={18} aria-hidden="true" />
-              {t('storefront.addToCart')}
+              <Minus size={15} aria-hidden="true" />
+            </button>
+            <label className="sr-only" htmlFor={inputId}>
+              {t('pos.quantity')} {product.product_name}
+            </label>
+            <input
+              id={inputId}
+              type="number"
+              inputMode={whole ? 'numeric' : 'decimal'}
+              min={quantityText(step)}
+              max={quantityText(remaining > 0n ? remaining : 0n)}
+              step={quantityText(step)}
+              value={quantity}
+              disabled={blocked || remaining < step}
+              aria-invalid={!valid && ready && remaining >= step}
+              aria-describedby={
+                !valid && ready && remaining >= step ? errorId : undefined
+              }
+              onChange={(event) => setQuantity(event.target.value)}
+            />
+            <button
+              type="button"
+              className="button"
+              aria-label={t('storefront.increaseQuantityForValue02', {
+                value0: product.product_name,
+              })}
+              disabled={blocked || units === null || units + step > remaining}
+              onClick={() => {
+                if (units !== null) setQuantity(quantityText(units + step));
+              }}
+            >
+              <Plus size={15} aria-hidden="true" />
             </button>
           </div>
-          {!valid && ready && remaining >= step && (
-            <small id={errorId} className="catalog-quantity-error">
-              {t('storefront.enterQuantity')}
-              {whole ? t('storefront.whole') : ''}
-              {t('storefront.greaterThan0AndNoMoreThan')}{' '}
-              {quantityText(remaining)} {product.unit}
-            </small>
-          )}
-          {ready && remaining < step && !menuOnly && (
-            <small className="catalog-cart-limit">
-              {t('storefront.allAvailableQuantityIsAlreadyInYour')}
-            </small>
-          )}
+          <button
+            type="button"
+            className="button customer-menu-add"
+            disabled={blocked || !valid || !choicesValid}
+            onClick={() => {
+              const added = choices.length
+                ? onAdd(quantity, choices)
+                : onAdd(quantity);
+              if (added !== false) close();
+            }}
+          >
+            <ShoppingCart size={18} aria-hidden="true" />
+            {t('storefront.addToCart')}
+          </button>
         </div>
+        {!valid && ready && remaining >= step && (
+          <small id={errorId} className="catalog-quantity-error">
+            {t('storefront.enterQuantity')}
+            {whole ? t('storefront.whole') : ''}
+            {t('storefront.greaterThan0AndNoMoreThan')}{' '}
+            {quantityText(remaining)} {product.unit}
+          </small>
+        )}
+        {ready && remaining < step && !menuOnly && (
+          <small className="catalog-cart-limit">
+            {t('storefront.allAvailableQuantityIsAlreadyInYour')}
+          </small>
+        )}
       </div>
     </dialog>
   );

@@ -2,7 +2,7 @@
 
 Date: 2026-10-12. This is a development-only connection diagnostic, not the completed single-store online sales flow and not production readiness.
 
-## Current online-flow status (2026-10-12)
+## Historical online-flow status (2026-10-12)
 
 **PARTIAL / PAUSED by the user.** This documentation refresh does not resume implementation. Go readiness requires clean schema23; the primary database/runtime has not been upgraded or enabled by this task. The slice-specific sections below retain historical acceptance boundaries and counts; their earlier schema requirements and remaining-work lists are not the current cumulative status.
 
@@ -41,7 +41,30 @@ The latest recorded implementation checks are the [schema22/23 refund checkpoint
 - Full test refunds derive the PaymentIntent and amount from the verified paid Session. Refunds use a deterministic session-scoped idempotency key and return an existing scoped refund when present. Pending, requires-action, failed and canceled refunds are not displayed as successful refunds.
 - No order changes, accounting entries, cash movements, sales, stock reservations, stock posting or fulfillment happen in these diagnostic routes. Stripe sandbox objects remain their test record; these routes do not write the separate customer payment persistence described below.
 
-## Customer Checkout adapter foundation (2026-10-12)
+## Local storefront PromptPay Checkout
+
+Current storefront flow: with `STRIPE_CUSTOMER_CHECKOUT_ENABLED=true` in the
+development API process, the public storefront settings advertise test Checkout.
+After saving the order, the browser opens a Stripe-hosted PromptPay test Checkout.
+On return it retrieves the existing Session through the API and shows tracking
+after Stripe payment is verified. Cancelled customers can resume the same open
+Session. Existing card-only dispatches retain their original request fingerprint
+and method on retry. Rollback: disable new customer Checkout and keep the test
+credentials configured to recover existing attempts; do not redispatch an
+unresolved payment with different provider parameters.
+
+To enable this on an approved local development stack, set
+`STRIPE_CUSTOMER_CHECKOUT_ENABLED=true`, `STRIPE_TEST_SECRET_KEY`, and
+`STRIPE_CUSTOMER_WEBHOOK_SECRET` in the ignored local `.env`. Use the signing
+secret for test events delivered to `/api/v1/storefront-payments/stripe/webhook`.
+Compose passes these settings only to `api`; new Checkout defaults to off.
+Apply the configuration by recreating the API service on the same development
+stack. A restart alone keeps the old container environment. Check that
+`GET /api/v1/storefronts/{slug}` reports `customer_checkout_enabled: true` before
+placing a test order. For a browser opened on the same machine, `PUBLIC_ORIGIN`
+should match the storefront origin so the payment return reaches it.
+
+## Historical customer Checkout adapter foundation (2026-10-12)
 
 This adapter is **internal and unrouted**, not a working customer payment flow. `config.Config.CustomerPayments` is constructed but is not passed to the router. The existing diagnostic still reports `customer_checkout_enabled=false`. There is no customer Checkout endpoint, HTTP webhook receiver, public prepaid POS action or customer payment button. The adapter-only checkpoint had no persistence; subsequent schema17–20 slices below add internal persistence, recovery and prepaid settlement without enabling customer routes.
 

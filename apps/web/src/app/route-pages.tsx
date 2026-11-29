@@ -11,6 +11,16 @@ export const RestaurantPage = lazy(() =>
     default: module.RestaurantPage,
   })),
 );
+export const TableQRPage = lazy(() =>
+  import('../features/restaurant/TableQRPage').then((module) => ({
+    default: module.TableQRPage,
+  })),
+);
+export const DiningTablesPage = lazy(() =>
+  import('../features/restaurant/DiningTablesPage').then((module) => ({
+    default: module.DiningTablesPage,
+  })),
+);
 
 export const PaymentSandboxPage = lazy(() =>
   import('../features/storefront/PaymentSandboxPage').then((module) => ({
@@ -101,11 +111,6 @@ export const ReturnsPage = lazy(() =>
 export const POSWorkspace = lazy(() =>
   import('../features/pos/POSWorkspace').then((module) => ({
     default: module.POSWorkspace,
-  })),
-);
-export const QualityPage = lazy(() =>
-  import('../features/quality/QualityPage').then((module) => ({
-    default: module.QualityPage,
   })),
 );
 export const POSTerminalPage = lazy(() =>

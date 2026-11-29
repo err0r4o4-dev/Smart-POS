@@ -257,7 +257,6 @@ assert.ok(
     'organization.read',
   ),
 );
-await status(owner, `/organizations/${orgA}/branches`, 200);
 const businessPaths = [
   'products',
   'pos/payment-methods',
@@ -272,18 +271,10 @@ for (const role of roles.slice(1, 5)) {
     ),
     `${role} list`,
   );
-  for (const resource of ['context', 'permissions', 'branches', 'products'])
+  for (const resource of ['context', 'permissions', 'products'])
     await status(actors[role], `/organizations/${orgA}/${resource}`, 403);
   for (const resource of businessPaths)
     await status(actors[role], `/organizations/${orgA}/${resource}`, 403);
-  await status(actors[role], `/organizations/${orgA}/branches`, 403, 'POST', {
-    name: 'Denied branch',
-    code: 'DENIED',
-    address: '',
-    phone: '',
-    email: '',
-    status: 'ACTIVE',
-  });
 }
 for (const role of ['SUSPENDED_OWNER', 'REMOVED_OWNER']) {
   await status(actors[role], '/auth/me', 200);
@@ -317,11 +308,15 @@ try {
 }
 await status(null, '/organizations', 401);
 await status(null, `/organizations/${orgA}/context`, 401);
-for (const resource of ['context', 'permissions', 'branches', 'products']) {
+for (const resource of ['context', 'permissions', 'products']) {
   await status(owner, `/organizations/${orgB}/${resource}`, 404);
   await status(actors.OTHER_OWNER, `/organizations/${orgA}/${resource}`, 404);
 }
 const retired = [
+  ['GET', `/organizations/${orgA}/branches`],
+  ['POST', `/organizations/${orgA}/branches`, {}],
+  ['GET', `/organizations/${orgA}/branches/${branchA}`],
+  ['PATCH', `/organizations/${orgA}/branches/${branchA}`, {}],
   ['POST', '/invitations/accept', { token: 'fixture' }],
   ['GET', `/organizations/${orgA}/roles`],
   ['GET', `/organizations/${orgA}/members`],

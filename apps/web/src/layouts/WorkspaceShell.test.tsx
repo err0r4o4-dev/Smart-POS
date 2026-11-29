@@ -274,3 +274,12 @@ it('renders breadcrumb home icon as a link navigating to home page', () => {
   expect(homeLink).toHaveClass('breadcrumb-home');
   expect(homeLink).toHaveAttribute('href', '/');
 });
+
+it('omits the sidebar and workspace context card from the account shell', () => {
+  const { container } = renderShell('account', ['/'], true);
+
+  expect(container.querySelector('aside.sidebar')).toBeNull();
+  expect(container.querySelector('.sidebar-navigation')).toBeNull();
+  expect(container.querySelector('.workspace-context')).toBeNull();
+  expect(screen.queryByText('ยังไม่ได้เลือกสาขา')).not.toBeInTheDocument();
+});

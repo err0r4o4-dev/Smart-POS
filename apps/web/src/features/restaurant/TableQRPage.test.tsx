@@ -1,7 +1,13 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type PropsWithChildren } from 'react';
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import {
+  Link,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { StorefrontError } from '../../lib/storefront-api';
 import { renderInEnglish } from '../../test/render';
@@ -26,11 +32,23 @@ function scan(qr = token) {
   renderInEnglish(
     <MemoryRouter initialEntries={[`/table/${restaurantID}#${qr}`]}>
       <Routes>
-        <Route path={tableQRRoute} element={<TableQRPage />} />
+        <Route
+          path={tableQRRoute}
+          element={
+            <>
+              <TableQRPage />
+              <ScanLocation />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>,
     { wrapper: QueryWrapper },
   );
+}
+
+function ScanLocation() {
+  return <span aria-label="Current scan">{useLocation().hash.length}</span>;
 }
 
 function QueryWrapper({ children }: PropsWithChildren) {
@@ -58,7 +76,8 @@ it('opens the scanned restaurant with its table and menu without a shop director
     ...table,
     restaurant: {
       name: 'Baan Khao',
-      menu: menu.slice(0, 1),
+      cover_image_url: '/images/restaurant-cover.webp',
+      menu: [{ ...menu[0], image_url: '/images/menu/basil.jpg' }],
     },
   });
   scan();
@@ -69,7 +88,28 @@ it('opens the scanned restaurant with its table and menu without a shop director
   expect(screen.getByText('Basil rice')).toBeVisible();
   expect(screen.getByText('฿65.50')).toBeVisible();
   expect(screen.getByRole('tablist')).toBeVisible();
+  const header = screen.getByRole('banner', { name: 'Table menu' });
+  expect(
+    within(header).getByRole('button', { name: 'Cart (0)' }),
+  ).toBeVisible();
+  expect(within(header).getByRole('button', { name: 'English' })).toBeVisible();
+  expect(
+    within(screen.getByRole('contentinfo')).getByText('Dine in · Table T1'),
+  ).toBeVisible();
+  expect(screen.getAllByRole('tab')).toHaveLength(1);
+  expect(
+    screen.queryByRole('link', { name: /sign in|all stores/i }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
+  expect(screen.getByRole('main')).toHaveFocus();
+  expect(screen.getByLabelText('Current scan')).toHaveTextContent('65');
   const product = screen.getByRole('article', { name: 'Basil rice' });
+  expect(
+    within(product).getByRole('img', { name: 'Basil rice' }),
+  ).toHaveAttribute('src', '/images/menu/basil.jpg');
+  expect(
+    screen.getByRole('region', { name: 'Baan Khao' }).querySelector('img'),
+  ).toHaveAttribute('src', '/images/restaurant-cover.webp');
   expect(
     within(product).getByRole('spinbutton', { name: /Basil rice/ }),
   ).toHaveValue(1);
@@ -204,7 +244,9 @@ it('clears the selection when opening a different table QR', async () => {
   expect(
     screen.queryByRole('button', { name: /^View Order/ }),
   ).not.toBeInTheDocument();
-  expect(screen.getByText('Dine in · Table T2')).toBeVisible();
+  expect(
+    within(screen.getByRole('main')).getByText('Dine in · Table T2'),
+  ).toBeVisible();
 });
 
 it('keeps an incomplete restaurant at the table-only screen', async () => {

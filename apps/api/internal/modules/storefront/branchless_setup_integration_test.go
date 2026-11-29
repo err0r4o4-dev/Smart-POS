@@ -277,6 +277,20 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 	}
 	other := verifyBranchlessSetupIsolation(t, ctx, organizations, owner, org, zoneID)
 	t.Run("native_qr_stays_scoped_with_same_table_code", func(t *testing.T) {
+		const menuImage = "/images/yam-menu/YAM-RICE-01.jpg"
+		fixture, _, err := organizations.Authorized(ctx, owner, org, "organization.read")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fixture.Rollback(ctx)
+		if result, err := fixture.Exec(ctx, `UPDATE product_variants v
+		 SET attributes=jsonb_set(v.attributes,'{storefront_image_url}',to_jsonb($2::text))
+		 FROM restaurant_menu_items m WHERE m.organization_id=$1 AND (v.organization_id,v.id)=(m.organization_id,m.variant_id)`, org, menuImage); err != nil || result.RowsAffected() != 1 {
+			t.Fatalf("could not set the menu image fixture: %v", err)
+		}
+		if err := fixture.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
 		otherTables := tables
 		otherTables.Tables = []restaurant.SetupTableInput{{Code: issued.Code, Name: "Other restaurant table", Seats: 2, ZoneCode: "MAIN"}}
 		state, err := service.SaveTables(ctx, owner, other, "95711111-1111-4111-8111-111111111112", otherTables)
@@ -317,8 +331,9 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 				Code       string
 				Name       string
 				Restaurant *struct {
-					Name string
-					Menu []map[string]string
+					Name          string
+					Menu          []map[string]string
+					CoverImageURL string `json:"cover_image_url"`
 				}
 			}
 		}
@@ -329,10 +344,15 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		if data.Code != "T1" || data.Name != "Renamed table" || data.Restaurant == nil || data.Restaurant.Name != profile.Name || len(data.Restaurant.Menu) == 0 {
 			t.Fatal("valid QR did not return its completed restaurant and table with a menu")
 		}
-		for _, item := range data.Restaurant.Menu {
-			if len(item) != 4 || item["name"] == "" || item["category"] == "" || item["price"] == "" {
-				t.Fatal("QR menu did not use the customer-facing field allowlist")
-			}
+		if data.Restaurant.CoverImageURL != "" || len(data.Restaurant.Menu) != 1 {
+			t.Fatal("QR menu included a cover or extra items without a matching fixture")
+		}
+		item := data.Restaurant.Menu[0]
+		if len(item) != 5 || item["name"] != "Soup updated" || item["category"] != "Meals" || item["price"] != "55.35" || item["image_url"] != menuImage {
+			t.Fatal("QR menu did not return only its public fields and image")
+		}
+		if _, hasVariant := item["variant"]; !hasVariant {
+			t.Fatal("QR menu omitted its variant field")
 		}
 		scan(other, issued.QRToken, origin, http.StatusNotFound)
 		scan(org, originalQR.QRToken, origin, http.StatusNotFound)
@@ -383,6 +403,9 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 			t.Fatalf("non-owner read table settings: %v", err)
 		}
 		public := &storefront.Service{Organization: organizations}
+		if got, err := public.PublicTableQR(ctx, org, issued.QRToken); err != nil || got.Restaurant == nil || got.Restaurant.CoverImageURL != branchlessFixtureCover {
+			t.Fatalf("QR did not return its restaurant's configured cover: %v", err)
+		}
 		added, err := service.SaveDiningTable(ctx, owner, org, restaurant.DiningTableInput{
 			Code: "ADDED", Name: "New table", Seats: 2,
 		})

@@ -23,3 +23,19 @@ func TestPublicTableQRRejectsUnscopedInputBeforeDatabaseAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestTableMenuImagesAreLimitedToBundledAssets(t *testing.T) {
+	for _, test := range []struct{ input, want string }{
+		{"/images/menu/basil.jpg", "/images/menu/basil.jpg"},
+		{"/images/products/fried-rice.svg", "/images/products/fried-rice.svg"},
+		{"https://example.test/menu.jpg", ""},
+		{"//example.test/menu.jpg", ""},
+		{"/images/../api/private.jpg", ""},
+		{"/images/menu.jpg?table=test", ""},
+		{"/images/menu.jpg\n", ""},
+	} {
+		if got := tableMenuImage(test.input); got != test.want {
+			t.Errorf("image %q = %q, want %q", test.input, got, test.want)
+		}
+	}
+}

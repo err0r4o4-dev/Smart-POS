@@ -3,6 +3,7 @@ package storefront
 import (
 	"context"
 	"errors"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 	"smartpos/api/internal/modules/restaurant"
@@ -14,8 +15,9 @@ type publicTableQR struct {
 }
 
 type qrRestaurant struct {
-	Name string       `json:"name"`
-	Menu []qrMenuItem `json:"menu"`
+	Name          string       `json:"name"`
+	Menu          []qrMenuItem `json:"menu"`
+	CoverImageURL string       `json:"cover_image_url,omitempty"`
 }
 
 type qrMenuItem struct {
@@ -23,6 +25,16 @@ type qrMenuItem struct {
 	Variant  string `json:"variant"`
 	Category string `json:"category"`
 	Price    string `json:"price"`
+	ImageURL string `json:"image_url,omitempty"`
+}
+
+var tableMenuImagePattern = regexp.MustCompile(`^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif|svg)$`)
+
+func tableMenuImage(value string) string {
+	if len(value) <= 300 && tableMenuImagePattern.MatchString(value) {
+		return value
+	}
+	return ""
 }
 
 // PublicTableQR identifies a table and its guest menu without granting session access.
@@ -54,17 +66,24 @@ func (service *Service) PublicTableQR(ctx context.Context, org, token string) (p
 	}
 	result := publicTableQR{NativeTableQRContext: table}
 	if showMenu {
+		var cover string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT cover_image_url FROM storefronts WHERE organization_id=$1),'')`, id).Scan(&cover); err != nil {
+			return publicTableQR{}, err
+		}
+		if len(cover) > 300 || !coverImagePattern.MatchString(cover) {
+			cover = ""
+		}
 		menu, err := readQRMenu(ctx, tx, id)
 		if err != nil {
 			return publicTableQR{}, err
 		}
-		result.Restaurant = &qrRestaurant{Name: name, Menu: menu}
+		result.Restaurant = &qrRestaurant{Name: name, Menu: menu, CoverImageURL: cover}
 	}
 	return result, nil
 }
 
 func readQRMenu(ctx context.Context, tx pgx.Tx, org string) ([]qrMenuItem, error) {
-	rows, err := tx.Query(ctx, `SELECT p.name,v.name,c.name,v.selling_price::text
+	rows, err := tx.Query(ctx, `SELECT p.name,v.name,c.name,v.selling_price::text,COALESCE(v.attributes->>'storefront_image_url','')
 		FROM restaurant_menu_items m
 		JOIN products p ON (p.organization_id,p.id)=(m.organization_id,m.product_id)
 		JOIN product_variants v ON (v.organization_id,v.product_id,v.id)=(m.organization_id,m.product_id,m.variant_id)
@@ -82,9 +101,10 @@ func readQRMenu(ctx context.Context, tx pgx.Tx, org string) ([]qrMenuItem, error
 	menu := []qrMenuItem{}
 	for rows.Next() {
 		var item qrMenuItem
-		if err := rows.Scan(&item.Name, &item.Variant, &item.Category, &item.Price); err != nil {
+		if err := rows.Scan(&item.Name, &item.Variant, &item.Category, &item.Price, &item.ImageURL); err != nil {
 			return nil, err
 		}
+		item.ImageURL = tableMenuImage(item.ImageURL)
 		menu = append(menu, item)
 	}
 	return menu, rows.Err()

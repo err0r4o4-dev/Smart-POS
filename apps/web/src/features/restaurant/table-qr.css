@@ -27,21 +27,13 @@
   height: auto;
 }
 
-.table-qr-landing {
-  box-sizing: border-box;
-  min-height: 100dvh;
-  padding: clamp(1rem, 6vw, 4rem) var(--space-4);
-  background: var(--canvas-background);
-  color: var(--text-primary);
-}
-
-.table-qr-landing .table-qr-card {
+.table-menu-content > .table-qr-card {
   max-width: 32rem;
   margin-inline: auto;
   padding: clamp(1rem, 5vw, 2rem);
 }
 
-.table-qr-landing h1 {
+.table-menu-content > .table-qr-card h1 {
   font-size: var(--font-page-mobile);
 }
 

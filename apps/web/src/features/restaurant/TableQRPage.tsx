@@ -5,10 +5,11 @@ import { Button, Loading } from '../../components/ui/primitives';
 import { StorefrontError, storefrontRequest } from '../../lib/storefront-api';
 import { ShopCatalog } from '../storefront/ShopCatalog';
 import type { TableCatalog } from '../storefront/table-catalog';
+import { TableMenuLayout } from './TableMenuLayout';
 import { validTableQR } from './table-qr-link';
 import './table-qr.css';
 
-type Restaurant = Pick<TableCatalog, 'name' | 'menu'>;
+type Restaurant = Pick<TableCatalog, 'name' | 'menu' | 'cover_image_url'>;
 type Table = { code: string; name: string; restaurant?: Restaurant };
 type Scan =
   | { status: 'loading' | 'invalid' | 'error' }
@@ -84,7 +85,7 @@ function TableQRScan({
     );
   }
   return (
-    <main className="table-qr-landing">
+    <TableMenuLayout tableLabel={tableLabel || undefined}>
       <section className="table-qr-card" aria-labelledby="table-qr-heading">
         <h1 id="table-qr-heading">
           {scan.status === 'ready'
@@ -118,6 +119,6 @@ function TableQRScan({
           </>
         )}
       </section>
-    </main>
+    </TableMenuLayout>
   );
 }

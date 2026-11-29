@@ -5,7 +5,14 @@ export type TableCatalog = {
   name: string;
   label: string;
   tableName?: string;
-  menu: { name: string; variant: string; category: string; price: string }[];
+  cover_image_url?: string;
+  menu: {
+    name: string;
+    variant: string;
+    category: string;
+    price: string;
+    image_url?: string;
+  }[];
 };
 
 export function tableCatalogPage(
@@ -37,6 +44,7 @@ export function tableCatalogPage(
         variant_name: item.variant,
         category_name: item.category,
         unit_price: item.price,
+        image_url: item.image_url,
         sku: '',
         unit: '',
         unit_type: 'COUNT',

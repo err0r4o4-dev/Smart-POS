@@ -11,12 +11,10 @@ export function CustomerHeader({
   slug,
   tableQuery,
   cartCount,
-  onViewTableCart,
 }: {
   slug?: string;
   tableQuery: string;
   cartCount: number;
-  onViewTableCart?: () => void;
 }) {
   const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -36,41 +34,24 @@ export function CustomerHeader({
   return (
     <header className="storefront-header customer-header">
       <div className="layout-shell customer-header-inner">
-        {onViewTableCart ? (
-          <span className="customer-brand-link">
-            <Brand />
-          </span>
-        ) : (
-          <Link
-            className="customer-brand-link"
-            to={slug ? `${storePath}${tableQuery}` : paths.shop}
-            aria-label={t('landing.onlineStorefront')}
-          >
-            <Brand />
-          </Link>
-        )}
+        <Link
+          className="customer-brand-link"
+          to={slug ? `${storePath}${tableQuery}` : paths.shop}
+          aria-label={t('landing.onlineStorefront')}
+        >
+          <Brand />
+        </Link>
         <div className="customer-desktop-navigation">
           <CustomerNavigation />
         </div>
-        {onViewTableCart ? (
-          <button
-            type="button"
+        {slug && (
+          <Link
             className="customer-cart-link"
+            to={`${storePath}/cart${tableQuery}`}
             aria-label={cartLabel}
-            onClick={onViewTableCart}
           >
             {cartIcon}
-          </button>
-        ) : (
-          slug && (
-            <Link
-              className="customer-cart-link"
-              to={`${storePath}/cart${tableQuery}`}
-              aria-label={cartLabel}
-            >
-              {cartIcon}
-            </Link>
-          )
+          </Link>
         )}
         <details
           className="customer-mobile-menu"
@@ -85,7 +66,7 @@ export function CustomerHeader({
           </summary>
           <CustomerNavigation />
         </details>
-        {!onViewTableCart && <PublicAccountMenu />}
+        <PublicAccountMenu />
       </div>
     </header>
   );

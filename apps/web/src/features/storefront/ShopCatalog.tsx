@@ -25,7 +25,7 @@ import {
   type StoreTab,
 } from './StoreHero';
 import { Button, Card, Loading, Tag } from '../../components/ui/primitives';
-import { StorefrontLayout } from '../../layouts/StorefrontLayout';
+import { TableMenuLayout } from '../restaurant/TableMenuLayout';
 import { TableOrderCart } from '../restaurant/TableOrderMenu';
 import { exactDecimal, moneyText } from '../../lib/pos-api';
 import { quantityText, useProductQuantity } from './use-product-quantity';
@@ -592,25 +592,24 @@ export function ShopCatalog({
   );
   if (!table) return content;
   return (
-    <StorefrontLayout
-      table={{
-        cartCount: cartItemCount,
-        onViewCart: () => setShowTableCart(true),
-        children: (
-          <>
-            {content}
-            {showTableCart && (
-              <TableOrderCart
-                items={cart.items}
-                update={cart.update}
-                tableLabel={table.label}
-                onBack={closeTableCart}
-              />
-            )}
-          </>
-        ),
+    <TableMenuLayout
+      tableLabel={table.label}
+      cart={{
+        count: cartItemCount,
+        open: () => setShowTableCart(true),
+        expanded: showTableCart,
       }}
-    />
+    >
+      {content}
+      {showTableCart && (
+        <TableOrderCart
+          items={cart.items}
+          update={cart.update}
+          tableLabel={table.label}
+          onBack={closeTableCart}
+        />
+      )}
+    </TableMenuLayout>
   );
 }
 

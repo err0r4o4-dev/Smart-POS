@@ -1,5 +1,4 @@
 import { useLanguage } from '../app/language';
-import type { ReactNode } from 'react';
 import {
   Link,
   Outlet,
@@ -21,13 +20,7 @@ import '../features/storefront/shop-directory.css';
 import '../features/storefront/shop-customer.css';
 import '../features/storefront/customer.css';
 
-type TableStorefront = {
-  children: ReactNode;
-  cartCount: number;
-  onViewCart: () => void;
-};
-
-export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
+export function StorefrontLayout() {
   const { t, language } = useLanguage();
 
   const { slug } = useParams();
@@ -38,7 +31,7 @@ export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
     typeof directorySearch === 'string' &&
     (directorySearch === '' || directorySearch.startsWith('?'));
   const [searchParams] = useSearchParams();
-  const directory = !table && !slug && searchParams.get('view') !== 'cart';
+  const directory = !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
   const catalog = useMatch({ path: `${paths.shop}/:slug`, end: true });
   const discovery = Boolean(shopIndex) && directory;
@@ -50,12 +43,12 @@ export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
     <div
       className={
         'storefront-shell shop-directory-shell' +
-        (slug || table
+        (slug
           ? ' shop-store-shell'
           : directory
             ? ' shop-discovery-shell'
             : '') +
-        (catalog || table ? ' shop-catalog-shell' : '')
+        (catalog ? ' shop-catalog-shell' : '')
       }
       data-workspace="customer"
     >
@@ -68,8 +61,7 @@ export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
         <CustomerHeader
           slug={slug}
           tableQuery={tableQuery}
-          cartCount={table?.cartCount ?? cart.items.length}
-          onViewTableCart={table?.onViewCart}
+          cartCount={cart.items.length}
         />
       )}
       <main
@@ -110,7 +102,7 @@ export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
                 : 'All stores'}
           </Link>
         )}
-        {table ? table.children : <Outlet />}
+        <Outlet />
       </main>
       {discovery ? (
         <LandingFooter directory />
@@ -134,11 +126,9 @@ export function StorefrontLayout({ table }: { table?: TableStorefront } = {}) {
           </nav>
         </footer>
       )}
-      {!table && (
-        <VeloAssistantChat
-          scope={slug ? { mode: 'store', slug } : { mode: 'discovery' }}
-        />
-      )}
+      <VeloAssistantChat
+        scope={slug ? { mode: 'store', slug } : { mode: 'discovery' }}
+      />
     </div>
   );
 }

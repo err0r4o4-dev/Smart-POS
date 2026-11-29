@@ -1235,6 +1235,10 @@ paths:
                         required: [name, menu]
                         properties:
                           name: { type: string }
+                          cover_image_url:
+                            type: string
+                            maxLength: 300
+                            pattern: '^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif)$'
                           menu:
                             type: array
                             items:
@@ -1246,6 +1250,10 @@ paths:
                                 variant: { type: string }
                                 category: { type: string }
                                 price: { type: string, pattern: '^[0-9]+\.[0-9]{2}$', description: Exact base price in THB. }
+                                image_url:
+                                  type: string
+                                  maxLength: 300
+                                  pattern: '^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif|svg)$'
         '400':
           description: Invalid JSON body
         '403':

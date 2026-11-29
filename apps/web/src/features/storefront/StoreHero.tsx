@@ -47,7 +47,14 @@ function useDirectoryEntry(slug?: string) {
 export function StoreHero(
   props:
     | { store: ShopSettings; slug: string }
-    | { table: { name: string; label: string; tableName?: string } },
+    | {
+        table: {
+          name: string;
+          label: string;
+          tableName?: string;
+          cover_image_url?: string;
+        };
+      },
 ) {
   const { t, language } = useLanguage();
   const slug = 'slug' in props ? props.slug : undefined;
@@ -64,7 +71,11 @@ export function StoreHero(
     >
       <div className="customer-store-cover" data-store-slug={slug}>
         <ShopCoverImage
-          cover={store?.cover_image_url ?? entry?.cover_image_url}
+          cover={
+            table?.cover_image_url ??
+            store?.cover_image_url ??
+            entry?.cover_image_url
+          }
           fallback={cover}
         />
       </div>

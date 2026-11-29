@@ -77,10 +77,12 @@ func StartLockedTableSession(ctx context.Context, tx pgx.Tx, org, qrToken string
 		return StartedTableSession{}, err
 	}
 	var at time.Time
-	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&at); err != nil {
+	var qrOrdering bool
+	if err = tx.QueryRow(ctx, `SELECT clock_timestamp(),qr_ordering_enabled
+		FROM restaurant_profiles WHERE organization_id=$1`, org).Scan(&at, &qrOrdering); err != nil {
 		return StartedTableSession{}, dbError(err)
 	}
-	denial, err := CheckLockedOrderAdmission(ctx, tx, org, string(modeDineIn), canSell, at)
+	denial, err := CheckLockedOrderAdmission(ctx, tx, org, string(modeDineIn), canSell && qrOrdering, at)
 	if err != nil {
 		return StartedTableSession{}, err
 	}
@@ -108,6 +110,50 @@ const activeTableSessionPredicate = `s.organization_id=$1 AND s.proof_digest=$2 
 	AND s.expires_at > clock_timestamp()
 	AND t.organization_id=s.organization_id AND t.id=s.table_id AND t.status='ACTIVE' AND t.qr_token_hash=s.qr_token_hash
 	AND p.organization_id=s.organization_id AND p.table_qr_enabled`
+
+// AdmitLockedTableSession checks Dine-in admission for a new checkout. The
+// caller holds the organization lock and has established selling eligibility.
+// The session lock serializes confirmation with customer-initiated ending.
+func AdmitLockedTableSession(ctx context.Context, tx pgx.Tx, org, proof string, canSell bool) (TableSession, error) {
+	digest, ok := tableSessionProofDigest(proof)
+	if !ok {
+		return TableSession{}, ErrNotFound
+	}
+	var id string
+	err := tx.QueryRow(ctx, `SELECT s.id::text
+		FROM restaurant_table_sessions s, restaurant_dining_tables t, restaurant_profiles p
+		WHERE `+activeTableSessionPredicate+` FOR SHARE OF s`, org, digest).Scan(&id)
+	if err != nil {
+		return TableSession{}, dbError(err)
+	}
+
+	// A lock wait may cross expiry. Use one database instant for both expiry
+	// and restaurant hours, sampled after the session lock.
+	var session TableSession
+	var at time.Time
+	var qrOrdering bool
+	err = tx.QueryRow(ctx, `SELECT t.id::text,t.code,t.name,s.expires_at,clock_timestamp(),p.qr_ordering_enabled
+		FROM restaurant_table_sessions s
+		JOIN restaurant_dining_tables t ON t.organization_id=s.organization_id AND t.id=s.table_id
+		JOIN restaurant_profiles p ON p.organization_id=s.organization_id
+		WHERE s.organization_id=$1 AND s.id=$2`, org, id).
+		Scan(&session.Table.TableID, &session.Table.Code, &session.Table.Name, &session.ExpiresAt, &at, &qrOrdering)
+	if err != nil {
+		return TableSession{}, dbError(err)
+	}
+	if !at.Before(session.ExpiresAt) {
+		return TableSession{}, ErrNotFound
+	}
+	denial, err := CheckLockedOrderAdmission(ctx, tx, org, string(modeDineIn), canSell && qrOrdering, at)
+	if err != nil {
+		return TableSession{}, err
+	}
+	if denial != "" {
+		return TableSession{}, ErrClosed
+	}
+	session.ExpiresAt = session.ExpiresAt.UTC()
+	return session, nil
+}
 
 // ReadTableSession returns the session selected by proof in a transaction
 // scoped to org. Missing, foreign, ended and expired proofs are ErrNotFound.

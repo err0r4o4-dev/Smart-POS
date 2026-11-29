@@ -2,6 +2,17 @@ import { defineMessages } from './defineMessages';
 
 export const restaurant = defineMessages({
   th: {
+    tableQRTitle: 'QR สำหรับติดโต๊ะ',
+    tableQRPrintHelp: 'ดาวน์โหลดภาพ QR ของแต่ละโต๊ะแล้วพิมพ์ติดโต๊ะ ลูกค้าสแกนด้วยกล้องมือถือได้',
+    tableQRLocalOnly: 'ลิงก์นี้ใช้ได้เฉพาะเครื่องนี้ หากจะพิมพ์ใช้งานจริง ให้เปิดระบบจากที่อยู่ที่มือถือเข้าถึงได้ก่อนออกรหัส',
+    tableQRImage: 'QR สำหรับโต๊ะ {code}',
+    tableQRDownloadFor: 'ดาวน์โหลด QR สำหรับโต๊ะ {code}',
+    tableQRDownload: 'ดาวน์โหลดภาพ QR',
+    tableQRScanTitle: 'สแกน QR โต๊ะ',
+    tableQRChecking: 'กำลังตรวจสอบโต๊ะ',
+    tableQRInvalid: 'QR นี้ใช้ไม่ได้แล้ว กรุณาสแกนป้ายล่าสุดที่โต๊ะหรือแจ้งพนักงาน',
+    tableQROrderingUnavailable: 'ยังไม่เปิดรับออเดอร์ผ่าน QR กรุณาสั่งอาหารกับพนักงาน',
+    tableQRFailed: 'ตรวจสอบโต๊ะไม่สำเร็จ กรุณาลองใหม่หรือแจ้งพนักงาน',
     availabilityTitle: 'เวลาเปิดรับออเดอร์',
     availabilityDraft: 'การบันทึกค่านี้ยังไม่เปลี่ยนการรับออเดอร์ของหน้าร้าน',
     availabilityLoading: 'กำลังโหลดเวลาเปิดรับออเดอร์',
@@ -86,6 +97,17 @@ export const restaurant = defineMessages({
     openTableLink: 'เปิดหน้าสั่งอาหาร โต๊ะ {code}',
   },
   en: {
+    tableQRTitle: 'Printable table QR codes',
+    tableQRPrintHelp: 'Download and print each table’s QR code. Customers can scan it with their phone camera.',
+    tableQRLocalOnly: 'This link only works on this device. To print codes for customers, open SmartPOS at an address their phones can reach before issuing codes.',
+    tableQRImage: 'QR code for table {code}',
+    tableQRDownloadFor: 'Download QR code for table {code}',
+    tableQRDownload: 'Download QR image',
+    tableQRScanTitle: 'Table QR code',
+    tableQRChecking: 'Checking your table',
+    tableQRInvalid: 'This QR code is unavailable. Scan the latest code at your table or ask a staff member.',
+    tableQROrderingUnavailable: 'QR ordering is not open yet. Please order with a staff member.',
+    tableQRFailed: 'Could not check your table. Try again or ask a staff member.',
     availabilityTitle: 'Ordering hours',
     availabilityDraft:
       'Saving these settings does not change storefront ordering yet.',

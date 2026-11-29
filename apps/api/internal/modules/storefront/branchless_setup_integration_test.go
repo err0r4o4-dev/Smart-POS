@@ -6,13 +6,18 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"smartpos/api/internal/modules/identity"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/modules/restaurant"
+	"smartpos/api/internal/modules/storefront"
 )
 
 func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organizations *organization.Service, owner, guest, org string) {
@@ -282,6 +287,38 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		if foreign.TableID == issued.TableID || foreign.QRToken == issued.QRToken {
 			t.Fatal("different restaurants shared table identity or QR")
 		}
+		const origin = "https://scanner.example.test"
+		scanRoutes := chi.NewRouter()
+		storefront.Handler{
+			Service: &storefront.Service{Organization: organizations},
+			Authentication: identity.Handler{
+				Service: &identity.Service{Pool: organizations.Pool},
+				Origins: []string{origin},
+			},
+		}.PublicRoutes(scanRoutes)
+		scan := func(org, token, requestOrigin string, want int) string {
+			t.Helper()
+			payload, err := json.Marshal(map[string]string{"organization_id": org, "table_token": token})
+			if err != nil {
+				t.Fatal(err)
+			}
+			request := httptest.NewRequest(http.MethodPost, "/storefronts/table-qr/resolve", strings.NewReader(string(payload)))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Origin", requestOrigin)
+			response := httptest.NewRecorder()
+			scanRoutes.ServeHTTP(response, request)
+			if response.Code != want || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("table QR response = %d, want %d and no-store", response.Code, want)
+			}
+			return strings.TrimSpace(response.Body.String())
+		}
+		if got := scan(org, issued.QRToken, origin, http.StatusOK); got != `{"data":{"code":"T1","name":"Renamed table"}}` {
+			t.Fatal("public scan did not return exactly the expected public table fields")
+		}
+		scan(other, issued.QRToken, origin, http.StatusNotFound)
+		scan(org, originalQR.QRToken, origin, http.StatusNotFound)
+		scan(org, issued.QRToken, "https://other.example.test", http.StatusForbidden)
+		scan(other, foreign.QRToken, origin, http.StatusOK)
 		for _, tc := range []struct {
 			org, otherOrg string
 			own, otherQR  restaurant.IssuedTableQRToken
@@ -304,7 +341,16 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 					t.Fatalf("foreign QR resolved in a transaction for another restaurant: %v", err)
 				}
 			}
+			if err = scoped.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
 		}
+		otherTables.GenerateQR = false
+		otherTables.QREnabled = false
+		if _, err := service.SaveTables(ctx, owner, other, "95711111-1111-4111-8111-111111111113", otherTables); err != nil {
+			t.Fatal(err)
+		}
+		scan(other, foreign.QRToken, origin, http.StatusNotFound)
 	})
 	verifyBranchlessSettings(t, ctx, guestCtx, organizations, owner, guest, org)
 	t.Run("availability_settings", func(t *testing.T) {

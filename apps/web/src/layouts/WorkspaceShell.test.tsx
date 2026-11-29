@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   select: vi.fn(),
   multiStore: false,
+  branchless: false,
   authState: { status: 'anonymous', session: null } as
     | { status: 'anonymous'; session: null }
     | {
@@ -39,17 +40,24 @@ vi.mock('../app/OrganizationProvider', () => ({
           organization: { id: 'org-1', name: 'Test restaurant' },
           membership: { role: 'OWNER' },
           permissions: [],
-          branches: [
-            { id: 'main', name: 'Main branch' },
-            { id: 'second', name: 'Second branch' },
-          ],
+          branches: mocks.branchless
+            ? []
+            : [
+                { id: 'main', name: 'Main branch' },
+                { id: 'second', name: 'Second branch' },
+              ],
         }
       : null,
     organizations: mocks.multiStore
-      ? [{ id: 'org-1', name: 'Test restaurant' }]
+      ? [
+          { id: 'org-1', name: 'Test restaurant' },
+          ...(mocks.branchless
+            ? [{ id: 'org-2', name: 'Other restaurant' }]
+            : []),
+        ]
       : [],
     storeMode: 'multi',
-    branchID: 'main',
+    branchID: mocks.branchless ? '' : 'main',
     select: mocks.select,
     loading: false,
     error: null,
@@ -61,11 +69,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.authState = { status: 'anonymous', session: null };
   mocks.multiStore = false;
+  mocks.branchless = false;
   mocks.signOut.mockResolvedValue(undefined);
   HTMLDialogElement.prototype.close = vi.fn();
 });
 
-it('lets the owner change the active branch from the management shell', () => {
+it('hides branch names and selection in the management shell', () => {
   mocks.multiStore = true;
   mocks.authState = {
     status: 'authenticated',
@@ -80,10 +89,41 @@ it('lets the owner change the active branch from the management shell', () => {
     },
   };
   renderShell('management', ['/dashboard']);
-  fireEvent.change(screen.getByRole('combobox', { name: 'Active branch' }), {
-    target: { value: 'second' },
-  });
-  expect(mocks.select).toHaveBeenCalledWith('org-1', 'second');
+  expect(
+    screen.queryByRole('combobox', { name: 'Active branch' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText('Main branch')).not.toBeInTheDocument();
+  expect(screen.getByText('Test restaurant')).toBeVisible();
+});
+
+it('lets branchless owners switch restaurants without showing a branch control', () => {
+  mocks.multiStore = true;
+  mocks.branchless = true;
+  mocks.authState = {
+    status: 'authenticated',
+    session: {
+      user: {
+        id: 'owner',
+        display_name: 'Owner',
+        email: 'owner@example.test',
+        status: 'ACTIVE',
+      },
+      csrf_token: 'csrf',
+    },
+  };
+  renderShell('management', ['/dashboard']);
+  expect(
+    screen.queryByRole('combobox', { name: 'Active branch' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText('No branch selected')).not.toBeInTheDocument();
+
+  fireEvent.change(
+    screen.getByRole('combobox', { name: 'Active organization' }),
+    {
+      target: { value: 'org-2' },
+    },
+  );
+  expect(mocks.select).toHaveBeenCalledWith('org-2');
 });
 
 function renderShell(

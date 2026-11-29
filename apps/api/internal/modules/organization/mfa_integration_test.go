@@ -437,12 +437,8 @@ func TestOwnerMFAIsolatedDatabase(t *testing.T) {
 			body           any
 			status         int
 		}{
-			{http.MethodGet, "/branches", nil, http.StatusOK},
-			{http.MethodGet, "/branches/" + legacy.Branches[0].ID, nil, http.StatusOK},
 			{http.MethodGet, "/audit", nil, http.StatusOK},
 			{http.MethodPatch, "/", legacy.Organization.OrganizationInput, http.StatusOK},
-			{http.MethodPatch, "/branches/" + legacy.Branches[0].ID, legacy.Branches[0].BranchInput, http.StatusOK},
-			{http.MethodPost, "/branches", organization.BranchInput{Name: "MFA HTTP branch", Code: "MFA_HTTP", Status: "ACTIVE"}, http.StatusCreated},
 		} {
 			for _, session := range []struct {
 				token, csrf string

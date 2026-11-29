@@ -18,7 +18,6 @@ import {
   CircleAlert,
   Coins,
   CreditCard,
-  GitBranch,
   House,
   Info,
   LayoutGrid,
@@ -44,10 +43,10 @@ import {
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { AccountMenu } from '../../components/ui/AccountMenu';
 import { HelpDropdown } from '../../components/ui/HelpDropdown';
-import { StandardPageHeader } from '../../components/ui/StandardPage';
 import './setup.css';
 import { SetupAddressFields } from './SetupAddressFields';
 import { SetupTablesEditor } from './SetupTablesEditor';
+import { IssuedTableQRCards } from './IssuedTableQRCards';
 import {
   saveSetupSections,
   seedSavedSetupSection,
@@ -56,11 +55,6 @@ import {
 } from './setup-flow';
 import { SettingsPage } from './SettingsPage';
 import { StorefrontSettingsPage } from './StorefrontSettingsPage';
-import {
-  organizationRequest,
-  type BranchInput,
-  type Branch,
-} from '../../lib/organization-api';
 import {
   completeSetup,
   createOrganization,
@@ -91,14 +85,6 @@ import {
   reserveCompletionKey,
 } from './completion-operation';
 
-const blankBranch: BranchInput = {
-  name: '',
-  code: '',
-  address: '',
-  phone: '',
-  email: '',
-  status: 'ACTIVE',
-};
 function ErrorMessage({ message }: { message: string }) {
   const { localize } = useLanguage();
 
@@ -107,132 +93,6 @@ function ErrorMessage({ message }: { message: string }) {
       {localize(message ?? '')}
     </p>
   ) : null;
-}
-function Field({
-  label,
-  value,
-  onChange,
-  required = false,
-  type = 'text',
-  maxLength = 200,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-  type?: string;
-  maxLength?: number;
-}) {
-  return (
-    <label className="tenant-field">
-      {label}
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        required={required}
-        type={type}
-        maxLength={maxLength}
-      />
-    </label>
-  );
-}
-function BranchFields({
-  value,
-  change,
-  owner = true,
-}: {
-  value: BranchInput;
-  change: (value: BranchInput) => void;
-  owner?: boolean;
-}) {
-  const { t } = useLanguage();
-
-  return (
-    <div className="tenant-form-grid">
-      <Field
-        label={t('organization.branchName')}
-        value={value.name}
-        required
-        onChange={(name) => change({ ...value, name })}
-      />
-      <Field
-        label={t('organization.branchCode')}
-        value={value.code}
-        maxLength={50}
-        required
-        onChange={(code) => change({ ...value, code })}
-      />
-      <Field
-        label={t('organization.branchAddress')}
-        value={value.address}
-        maxLength={1000}
-        onChange={(address) => change({ ...value, address })}
-      />
-      <Field
-        label={t('organization.branchPhone')}
-        value={value.phone}
-        maxLength={30}
-        onChange={(phone) => change({ ...value, phone })}
-      />
-      <Field
-        label={t('organization.branchEmail')}
-        value={value.email}
-        type="email"
-        maxLength={254}
-        onChange={(email) => change({ ...value, email })}
-      />
-      {owner && (
-        <label className="tenant-field">
-          {t('organization.branchStatus')}
-          <select
-            aria-label={t('organization.branchStatus')}
-            value={value.status}
-            onChange={(event) =>
-              change({ ...value, status: event.target.value })
-            }
-          >
-            <option value="ACTIVE">{t('organization.active4')}</option>
-            <option value="INACTIVE">{t('organization.inactive4')}</option>
-          </select>
-        </label>
-      )}
-    </div>
-  );
-}
-function useTenantData<Result>(resource: string) {
-  const tenant = useOrganization();
-  const userID = useAuth().state.session?.user.id;
-  const orgID = tenant.context?.organization.id;
-  return useQuery({
-    queryKey: ['tenant', userID, orgID, tenant.branchID, resource],
-    queryFn: ({ signal }) =>
-      organizationRequest<Result>(`/organizations/${orgID}/${resource}`, {
-        signal,
-      }),
-    enabled: !!orgID,
-    retry: false,
-  });
-}
-function useWrite() {
-  const { t } = useLanguage();
-  const auth = useAuth();
-  const tenant = useOrganization();
-  const csrf = auth.state.session?.csrf_token;
-  return async <Result,>(resource: string, method: string, body?: object) => {
-    if (!tenant.context || !csrf)
-      throw new Error(t('organization.signInAndSelectAnOrganization'));
-    try {
-      const result = await organizationRequest<Result>(
-        `/organizations/${tenant.context.organization.id}/${resource}`,
-        { method, body, csrf },
-      );
-      await tenant.refresh();
-      return result;
-    } catch (error) {
-      await tenant.refresh();
-      throw error;
-    }
-  };
 }
 type SetupFormState = {
   profile: SetupProfileInput & { organization: { description?: string } };
@@ -382,7 +242,6 @@ function SetupInput({
     </label>
   );
 }
-
 
 function SetupToggle({
   label,
@@ -1515,6 +1374,12 @@ function ScopedSetupPage() {
                     </>
                   )}
                   {issuedTokens.length > 0 && (
+                    <IssuedTableQRCards
+                      organizationID={orgID}
+                      tokens={issuedTokens}
+                    />
+                  )}
+                  {issuedTokens.length > 0 && (
                     <section aria-labelledby="issued-table-tokens">
                       <h3 id="issued-table-tokens">
                         {t('organization.setupIssuedTokens')}
@@ -1773,137 +1638,4 @@ export { SettingsPage, StorefrontSettingsPage };
 
 export function StorePage() {
   return <SettingsPage />;
-}
-export function BranchesPage() {
-  const { t, localize, labelCode } = useLanguage();
-
-  const tenant = useOrganization();
-  const query = useTenantData<Branch[]>('branches');
-  const write = useWrite();
-  const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<string | null>(null);
-  const [value, setValue] = useState(blankBranch);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setPending(true);
-    setError('');
-    try {
-      await write(
-        editing ? `branches/${editing}` : 'branches',
-        editing ? 'PATCH' : 'POST',
-        value,
-      );
-      setEditing(null);
-    } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : t('organization.unableToSave'),
-      );
-    } finally {
-      setPending(false);
-    }
-  };
-  return (
-    <div className="tenant-page">
-      <StandardPageHeader
-        icon={<GitBranch size={24} />}
-        eyebrow={t('organization.branch')}
-        title={t('organization.branch')}
-        description={t('organization.onlyBranchesAllowedByYourOrganizationAnd')}
-      />
-      <Card>
-        <div className="tenant-actions">
-          <Field
-            label={t('organization.findBranch')}
-            value={search}
-            onChange={setSearch}
-          />
-          {tenant.can('branch.create') && (
-            <Button
-              onClick={() => {
-                setValue(blankBranch);
-                setEditing('');
-                setError('');
-              }}
-            >
-              {t('organization.addBranch')}
-            </Button>
-          )}
-        </div>
-        {query.isPending && <Loading />}
-        {query.error && <ErrorMessage message={query.error.message} />}
-        <div className="tenant-list">
-          {query.data
-            ?.filter((item) =>
-              `${item.name} ${item.code}`
-                .toLowerCase()
-                .includes(search.toLowerCase()),
-            )
-            .map((item) => (
-              <article className="tenant-row" key={item.id}>
-                <div>
-                  <h3>{item.name}</h3>
-                  <p>
-                    {item.code} ·{' '}
-                    {item.address || t('organization.noAddressProvided')}
-                  </p>
-                  <Tag tone={item.status === 'ACTIVE' ? 'success' : 'neutral'}>
-                    {labelCode(item.status)}
-                    {item.is_main ? ' · MAIN' : ''}
-                  </Tag>
-                </div>
-                {tenant.can('branch.update') && (
-                  <Button
-                    className="button-secondary"
-                    onClick={() => {
-                      const { name, code, address, phone, email, status } =
-                        item;
-                      setValue({ name, code, address, phone, email, status });
-                      setEditing(item.id);
-                      setError('');
-                    }}
-                  >
-                    {t('catalog.edit')} {item.name}
-                  </Button>
-                )}
-              </article>
-            ))}
-        </div>
-        {query.data?.length === 0 && (
-          <p>{t('organization.noAccessibleBranchesYet')}</p>
-        )}
-      </Card>
-      {editing !== null && (
-        <Card>
-          <h2>
-            {editing
-              ? t('organization.editBranch')
-              : t('organization.createBranch')}
-          </h2>
-          <form onSubmit={(event) => void submit(event)}>
-            <fieldset disabled={pending}>
-              <BranchFields
-                value={value}
-                change={setValue}
-                owner={tenant.can('branch.deactivate')}
-              />
-              <ErrorMessage message={localize(error ?? '')} />
-              <div className="tenant-actions">
-                <Button type="submit">{t('organization.saveBranch')}</Button>
-                <Button
-                  className="button-secondary"
-                  onClick={() => setEditing(null)}
-                >
-                  {t('customers.cancel')}
-                </Button>
-              </div>
-            </fieldset>
-          </form>
-        </Card>
-      )}
-    </div>
-  );
 }

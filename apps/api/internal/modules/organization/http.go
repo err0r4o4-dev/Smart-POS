@@ -107,27 +107,6 @@ func (handler Handler) Routes(router chi.Router, tenantExtensions ...func(chi.Ro
 			tenant.Patch("/", bodyEndpoint(200, func(ctx context.Context, user identity.Profile, org string, request *http.Request, input OrganizationInput) (Organization, error) {
 				return service.Update(ctx, user.ID, org, input)
 			}))
-			tenant.Get("/branches", endpoint(200, func(ctx context.Context, user identity.Profile, org string, request *http.Request) (any, error) {
-				return service.Branches(ctx, user.ID, org)
-			}))
-			tenant.Get("/branches/{branchId}", endpoint(200, func(ctx context.Context, user identity.Profile, org string, request *http.Request) (any, error) {
-				list, err := service.Branches(ctx, user.ID, org)
-				if err != nil {
-					return nil, err
-				}
-				for _, branch := range list {
-					if branch.ID == chi.URLParam(request, "branchId") {
-						return branch, nil
-					}
-				}
-				return nil, ErrNotFound
-			}))
-			tenant.Post("/branches", bodyEndpoint(201, func(ctx context.Context, user identity.Profile, org string, request *http.Request, input BranchInput) (Branch, error) {
-				return service.SaveBranch(ctx, user.ID, org, "", input)
-			}))
-			tenant.Patch("/branches/{branchId}", bodyEndpoint(200, func(ctx context.Context, user identity.Profile, org string, request *http.Request, input BranchInput) (Branch, error) {
-				return service.SaveBranch(ctx, user.ID, org, chi.URLParam(request, "branchId"), input)
-			}))
 			tenant.Get("/audit", endpoint(200, func(ctx context.Context, user identity.Profile, org string, request *http.Request) (any, error) {
 				return service.Audit(ctx, user.ID, org, request.URL.Query().Get("member_id"))
 			}))

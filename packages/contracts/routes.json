@@ -18,7 +18,7 @@
     "module": "dashboard",
     "name": "Dashboard",
     "phase": 3,
-    "routes": ["/dashboard", "/dashboard/branches", "/tasks", "/notifications"]
+    "routes": ["/dashboard", "/tasks", "/notifications"]
   },
   {
     "module": "pos",
@@ -187,7 +187,6 @@
     "routes": [
       "/settings",
       "/settings/store",
-      "/settings/branches",
       "/settings/payments",
       "/settings/tax",
       "/settings/receipts",
@@ -225,7 +224,8 @@
     "routes": [
       "/restaurant/tables",
       "/restaurant/queue",
-      "/restaurant/settings"
+      "/restaurant/settings",
+      "/table/:restaurantId"
     ]
   }
 ]

@@ -60,8 +60,8 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
   const showContextSwitchers =
     area === 'management' &&
     role &&
-    ((tenant.storeMode === 'multi' && tenant.organizations.length > 1) ||
-      (tenant.context?.branches.length ?? 0) > 1);
+    tenant.storeMode === 'multi' &&
+    tenant.organizations.length > 1;
   const areaTitle = {
     management: t('shell.storeManagement'),
     account: t('shell.accountAndAccess'),
@@ -138,11 +138,6 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
           </span>
           <div className="context-copy">
             <strong>{tenant.context?.organization.name ?? 'SmartPOS'}</strong>
-            <small>
-              {tenant.context?.branches.find(
-                (item) => item.id === tenant.branchID,
-              )?.name ?? t('inventory.noBranchSelected')}
-            </small>
           </div>
         </div>
         {showContextSwitchers && (

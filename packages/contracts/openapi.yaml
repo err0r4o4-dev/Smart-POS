@@ -1179,6 +1179,50 @@ paths:
               application/json:
                 { schema: { $ref: '#/components/schemas/StorefrontError' } },
             }
+  /api/v1/storefronts/table-qr/resolve:
+    post:
+      operationId: resolveRestaurantTableQR
+      security: []
+      description: Allowed Origin, shared guest tracking and table QR quota of 120/IP/minute. Resolves a current QR for an active table in the specified active restaurant with table QR enabled. It does not publish the storefront, start a session, or accept an order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [organization_id, table_token]
+              properties:
+                organization_id: { type: string, format: uuid }
+                table_token: { type: string, pattern: '^[a-f0-9]{64}$' }
+      responses:
+        '200':
+          description: Table identified
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [code, name]
+                    properties:
+                      code: { type: string }
+                      name: { type: string }
+        '400':
+          description: Invalid JSON body
+        '403':
+          description: Origin denied
+        '404':
+          description: QR does not identify an accessible table
+        '429':
+          description: Too many requests
+        '503':
+          description: Dependency unavailable
   /api/v1/storefronts/{slug}/track:
     parameters:
       - name: slug
@@ -3783,104 +3827,6 @@ paths:
         '401': { $ref: '#/components/responses/AuthError' }
         '403': { $ref: '#/components/responses/AuthError' }
         '404': { $ref: '#/components/responses/AuthError' }
-        '503': { $ref: '#/components/responses/AuthError' }
-  /api/v1/organizations/{id}/branches:
-    parameters: [{ $ref: '#/components/parameters/OrganizationID' }]
-    get:
-      operationId: listBranches
-      security: [{ sessionCookie: [] }]
-      description: Active OWNER with live session MFA only. Rechecks after lock and query waits before returning branches. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without data.
-      responses:
-        '200':
-          {
-            description: Authorized branches; Owner also sees inactive branches,
-            content:
-              {
-                application/json:
-                  {
-                    schema:
-                      {
-                        type: object,
-                        properties:
-                          {
-                            data:
-                              {
-                                type: array,
-                                items: { $ref: '#/components/schemas/Branch' },
-                              },
-                          },
-                      },
-                  },
-              },
-          }
-        '401': { $ref: '#/components/responses/AuthError' }
-        '404': { $ref: '#/components/responses/AuthError' }
-        '403': { $ref: '#/components/responses/AuthError' }
-        '503': { $ref: '#/components/responses/AuthError' }
-    post:
-      operationId: createBranch
-      security: [{ sessionCookie: [] }]
-      description: Active OWNER with live session MFA only, unique code within organization. Rechecks after lock waits and before effects and commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without data.
-      parameters: [{ $ref: '#/components/parameters/CSRF' }]
-      requestBody:
-        {
-          required: true,
-          content:
-            {
-              application/json:
-                { schema: { $ref: '#/components/schemas/BranchInput' } },
-            },
-        }
-      responses:
-        '201': { $ref: '#/components/responses/Branch' }
-        '400': { $ref: '#/components/responses/InvalidInput' }
-        '401': { $ref: '#/components/responses/AuthError' }
-        '403': { $ref: '#/components/responses/AuthError' }
-        '404': { $ref: '#/components/responses/AuthError' }
-        '409': { $ref: '#/components/responses/AuthError' }
-        '503': { $ref: '#/components/responses/AuthError' }
-  /api/v1/organizations/{id}/branches/{branchId}:
-    parameters:
-      [
-        { $ref: '#/components/parameters/OrganizationID' },
-        {
-          in: path,
-          name: branchId,
-          required: true,
-          schema: { type: string, format: uuid },
-        },
-      ]
-    get:
-      operationId: getBranch
-      security: [{ sessionCookie: [] }]
-      description: Uses the same active OWNER and live session MFA checks as listBranches, including its final recheck. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without data.
-      responses:
-        '200': { $ref: '#/components/responses/Branch' }
-        '401': { $ref: '#/components/responses/AuthError' }
-        '404': { $ref: '#/components/responses/AuthError' }
-        '403': { $ref: '#/components/responses/AuthError' }
-        '503': { $ref: '#/components/responses/AuthError' }
-    patch:
-      operationId: updateBranch
-      security: [{ sessionCookie: [] }]
-      description: Active OWNER with live session MFA only; may activate/deactivate except the final ACTIVE branch. Rechecks after lock waits and before effects and commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without data. No hard-delete operation.
-      parameters: [{ $ref: '#/components/parameters/CSRF' }]
-      requestBody:
-        {
-          required: true,
-          content:
-            {
-              application/json:
-                { schema: { $ref: '#/components/schemas/BranchInput' } },
-            },
-        }
-      responses:
-        '200': { $ref: '#/components/responses/Branch' }
-        '400': { $ref: '#/components/responses/InvalidInput' }
-        '401': { $ref: '#/components/responses/AuthError' }
-        '403': { $ref: '#/components/responses/AuthError' }
-        '404': { $ref: '#/components/responses/AuthError' }
-        '409': { $ref: '#/components/responses/AuthError' }
         '503': { $ref: '#/components/responses/AuthError' }
   /api/v1/auth/register:
     post:
@@ -19422,19 +19368,6 @@ components:
                       data:
                         { $ref: '#/components/schemas/OrganizationContext' },
                     },
-                },
-            },
-        }
-    Branch:
-      description: Authorized branch.
-      content:
-        {
-          application/json:
-            {
-              schema:
-                {
-                  type: object,
-                  properties: { data: { $ref: '#/components/schemas/Branch' } },
                 },
             },
         }

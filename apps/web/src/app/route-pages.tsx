@@ -11,6 +11,11 @@ export const RestaurantPage = lazy(() =>
     default: module.RestaurantPage,
   })),
 );
+export const TableQRPage = lazy(() =>
+  import('../features/restaurant/TableQRPage').then((module) => ({
+    default: module.TableQRPage,
+  })),
+);
 
 export const PaymentSandboxPage = lazy(() =>
   import('../features/storefront/PaymentSandboxPage').then((module) => ({

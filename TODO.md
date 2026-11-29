@@ -1,3 +1,17 @@
+## Dine-in QR for restaurants without branches
+
+- [/] Download printable table QR images and verify the scanned link identifies the enabled table without opening customer ordering. Edge decoded the downloaded SVG and opened the table page at desktop and emulated mobile widths. The isolated PostgreSQL 57 HTTP test verified current, rotated, disabled, and cross-restaurant QR handling. Physical phone access and independent review remain pending.
+
+- [/] Enforce the restaurant's QR ordering setting when opening a table session. `go test -count=1 ./...` and the branchless restaurant suite on isolated PostgreSQL with all 56 migrations passed. Independent review is pending.
+- [/] Bind Dine-in price confirmation to the restaurant, table and active QR session. Go tests and vet pass; isolated PostgreSQL suites verify exact totals, rejection of stale carts and invalid sessions, and serialization with session ending. Independent review is pending.
+- [/] Persist Dine-in orders with frozen line prices and table identity, then connect confirmed payment and paid-only kitchen admission. The internal order writer and migration 57 pass Go tests, vet and isolated PostgreSQL checks for tenant isolation, committed retries from separate connections and rollback safety. Independent review, payment evidence and kitchen integration remain open.
+- [?] Expose customer table sessions only after direct restaurant ordering and payment can support published storefronts. `storefront_source_identity` currently requires restaurant storefronts to remain unpublished and closed.
+- [ ] Connect the menu and cart to table sessions, then verify confirmed-payment kitchen admission and customer tracking from a printed QR on mobile.
+
+## Retire branch workflows
+
+- [/] Retire branch management UI, shell selection and public CRUD routes. Preserve restaurant switching and internal branch scopes used by existing operations. Go tests, web typecheck, contract inventory and the branch regressions passed. The wider web run has one known account menu failure. Edge with synthetic accounts verified restaurant switching and the retired settings URL at desktop and emulated mobile sizes. Isolated database suites and independent review remain pending.
+
 ## Restaurant menu options
 
 - [/] Let owners configure option groups and prices per restaurant menu item.

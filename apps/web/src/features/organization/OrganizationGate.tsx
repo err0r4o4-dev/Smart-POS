@@ -58,44 +58,22 @@ export function ContextSwitchers({
   const { t } = useLanguage();
 
   const tenant = useSafeOrganization();
-  if (!tenant?.organizations?.length) return null;
+  if (!tenant?.organizations?.length || tenant.storeMode === 'single')
+    return null;
   return (
     <div className={className}>
-      {tenant.storeMode !== 'single' && (
-        <label className="sales-filter-field">
-          <span>{t('organization.organization')}</span>
-          <select
-            aria-label={t('organization.activeOrganization')}
-            value={tenant.context?.organization.id ?? ''}
-            disabled={tenant.loading}
-            onChange={(event) => tenant.select(event.target.value)}
-          >
-            <option value="" disabled>
-              {t('organization.selectOrganization')}
-            </option>
-            {tenant.organizations.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       <label className="sales-filter-field">
-        <span>{t('organization.branch')}</span>
+        <span>{t('organization.organization')}</span>
         <select
-          aria-label={t('organization.activeBranch')}
-          value={tenant.branchID}
-          disabled={tenant.loading || !tenant.context}
-          onChange={(event) =>
-            tenant.context &&
-            tenant.select(tenant.context.organization.id, event.target.value)
-          }
+          aria-label={t('organization.activeOrganization')}
+          value={tenant.context?.organization.id ?? ''}
+          disabled={tenant.loading}
+          onChange={(event) => tenant.select(event.target.value)}
         >
           <option value="" disabled>
-            {t('organization.noAccessibleBranches')}
+            {t('organization.selectOrganization')}
           </option>
-          {tenant.context?.branches?.map((item) => (
+          {tenant.organizations.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name}
             </option>

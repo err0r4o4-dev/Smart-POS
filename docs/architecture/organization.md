@@ -12,6 +12,10 @@ acceptance of the new policy. See `TODO.md` for current checks.
 
 Historical Phase 1B local implementation gate: **COMPLETED (2026-10-09)**. Evidence is in [verification](../development/verification.md).
 
+Branch management pages, branch switching in the shell, and the dedicated
+branch CRUD API have been retired. Existing scopes and branch-linked records
+remain supported by the operations that still use them.
+
 ## Repository and domain decisions
 
 - Retain React/TypeScript/Vite/TanStack Query, Golden Amber tokens/local fonts, the Go modular monolith, PostgreSQL, internal FastAPI and Caddy. No new dependencies or placeholder domains were introduced.

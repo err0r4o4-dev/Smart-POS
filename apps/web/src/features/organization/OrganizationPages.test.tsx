@@ -814,6 +814,42 @@ const issuedTokens = [
   { table_id: 'table-1', code: 'T1', qr_token: 'test-secret-token' },
 ];
 
+it('offers a printable QR after saving a table and removes it on restaurant change', async () => {
+  mocks.context = {
+    organization: { id: '11111111-1111-4111-8111-111111111111' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockImplementation(
+    (path: string, options?: { method?: string }) =>
+      Promise.resolve(
+        options?.method === 'PUT' && path.endsWith('/tables')
+          ? {
+              ...tableSetup,
+              issued_table_qr_tokens: [
+                { table_id: 'table-1', code: 'T1', qr_token: 'a'.repeat(64) },
+              ],
+            }
+          : tableSetup,
+      ),
+  );
+  const view = renderSetup(['/setup'], true);
+  await screen.findByDisplayValue('โต๊ะ');
+  fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
+  const image = await screen.findByRole('img', { name: 'QR code for table T1' });
+  const download = screen.getByRole('link', {
+    name: 'Download QR code for table T1',
+  });
+  expect(download).toHaveAttribute('download', 'table-T1-qr.svg');
+  expect(download).toHaveAttribute('href', image.getAttribute('src'));
+  mocks.context = {
+    organization: { id: '22222222-2222-4222-8222-222222222222' },
+    membership: { role: 'OWNER' },
+  };
+  view.refreshView();
+  expect(image).not.toBeInTheDocument();
+  expect(download).not.toBeInTheDocument();
+});
+
 it('does not rotate existing completed tables when advancing without table edits', async () => {
   mocks.context = {
     organization: { id: 'org-1' },

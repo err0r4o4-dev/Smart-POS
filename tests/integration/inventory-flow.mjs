@@ -6,6 +6,7 @@ import {
   inventoryCall,
   inventoryAccount,
   inventoryMembership,
+  deactivateInventoryFixtureBranch,
 } from './inventory-fixtures.mjs';
 
 let assertions = 0;
@@ -719,25 +720,7 @@ try {
     '0',
     'ledger reconciliation',
   );
-  equal(
-    (
-      await inventoryCall(
-        owner,
-        fixture.base + '/branches/' + secondBranch,
-        'PATCH',
-        {
-          name: 'Second',
-          code: 'SECOND',
-          address: '',
-          phone: '',
-          email: '',
-          status: 'INACTIVE',
-        },
-      )
-    ).status,
-    200,
-    'inactive branch fixture',
-  );
+  deactivateInventoryFixtureBranch(org, secondBranch);
   const inactiveBalances = await call('/balances?branch_id=' + secondBranch);
   equal(
     inactiveBalances.status,

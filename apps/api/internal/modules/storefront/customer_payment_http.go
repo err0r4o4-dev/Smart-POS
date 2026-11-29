@@ -64,14 +64,15 @@ func customerPaymentWebhookEndpoint(service customerPaymentService) http.Handler
 	})
 }
 
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(writer, request)
+	})
+}
+
 func (handler Handler) customerPaymentRoutes(router chi.Router) {
 	service := handler.Service
-	noStore := func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			writer.Header().Set("Cache-Control", "no-store")
-			next.ServeHTTP(writer, request)
-		})
-	}
 	router.Post("/storefront-payments/stripe/webhook", customerPaymentWebhookEndpoint(service))
 	router.With(noStore, handler.Authentication.RequirePublicWrite("storefront.payment.checkout", 20, time.Hour)).Post("/storefronts/{slug}/payment/checkout", customerCheckoutEndpoint(service, false))
 	router.With(noStore, handler.Authentication.RequirePublicWrite("storefront.payment.recover", 120, time.Minute)).Post("/storefronts/{slug}/payment/recover", customerCheckoutEndpoint(service, true))

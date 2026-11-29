@@ -2,12 +2,16 @@ package storefront
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"smartpos/api/internal/modules/restaurant"
 )
 
@@ -95,6 +99,133 @@ func TestNativeMenuQuoteIsolated(t *testing.T) {
 	if err != nil || checkout.Total != "295.20" {
 		t.Fatalf("delivery quote: %+v, %v", checkout, err)
 	}
+	t.Run("dine-in checkout is bound to the live table session", func(t *testing.T) {
+		fixture, err := tx.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer fixture.Rollback(ctx)
+		token := strings.Repeat("a", 64)
+		seedNativeDineInQuoteFixture(t, ctx, fixture, org, actor, token)
+		start := func() restaurant.StartedTableSession {
+			t.Helper()
+			session, err := restaurant.StartLockedTableSession(ctx, fixture, org, token, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return session
+		}
+		first, second := start(), start()
+		preview, err := quoteNativeDineIn(ctx, fixture, org, first.Proof, items, true)
+		if err != nil || preview.Table.Code != "Q1" || preview.Checkout.Total != "279.95" ||
+			preview.Checkout.DeliveryFee != "0.00" || preview.Checkout.ConfirmationID == "" {
+			t.Fatalf("unexpected dine-in quote: %v", err)
+		}
+		check := func(proof, confirmation string, lines []nativeMenuLineInput, canSell bool, want error) {
+			t.Helper()
+			got, err := confirmNativeDineIn(ctx, fixture, org, proof, lines, confirmation, canSell)
+			if !errors.Is(err, want) {
+				t.Fatalf("checkout confirmation: got %v, want %v", err, want)
+			}
+			if want == nil && (got.Table.TableID != first.Table.TableID || got.Checkout.Total != preview.Checkout.Total) {
+				t.Fatal("confirmed checkout lost the table or total")
+			}
+			if want != nil && (got.Table.TableID != "" || got.Checkout.Total != "" || got.Checkout.ConfirmationID != "") {
+				t.Fatal("denied checkout returned table or quote data")
+			}
+		}
+		confirmed := preview.Checkout.ConfirmationID
+		check(first.Proof, confirmed, items, true, nil)
+		key := "c0ffeeca-0012-4100-8000-000000000001"
+		create := func(proof, key, quote string, lines []nativeMenuLineInput, sell bool, want error) nativeDineInOrder {
+			t.Helper()
+			order, err := saveNativeDineInOrder(ctx, fixture, org, proof, key, quote, lines, sell)
+			if !errors.Is(err, want) || (want != nil && order.ID != "") {
+				t.Fatalf("save dine-in order: got %v, want %v", err, want)
+			}
+			return order
+		}
+		create(second.Proof, key, confirmed, items, true, ErrQuote)
+		create(first.Proof, key, confirmed, items[:1], true, ErrQuote)
+		order := create(first.Proof, key, confirmed, items, true, nil)
+		if order.ID == "" || order.TableCode != "Q1" || order.TableName != "Table Q1" ||
+			order.Total != "279.95" || len(order.Items) != 2 ||
+			order.Items[0].Quantity != "2.000" || order.Items[0].BasePrice != "85.00" ||
+			order.Items[0].UnitPrice != "97.35" || order.Items[0].LineTotal != "194.70" ||
+			len(order.Items[0].SelectedOptions) != 1 || order.Items[0].SelectedOptions[0].OptionLabel != "Tofu" {
+			t.Fatal("persisted order did not preserve the confirmed table, options and exact totals")
+		}
+		if replay := create(first.Proof, key, confirmed, items, true, nil); replay.ID != order.ID {
+			t.Fatal("replay created a second order")
+		}
+		create(first.Proof, key, confirmed, items[:1], true, ErrConflict)
+		check(second.Proof, confirmed, items, true, ErrQuote)
+		check(token, confirmed, items, true, ErrNotFound)
+		check(first.Proof, confirmed, items[:1], true, ErrQuote)
+		check(first.Proof, confirmed, items, false, ErrClosed)
+		if got, err := confirmNativeDineIn(ctx, fixture, "00000000-0000-4000-8000-000000000001", first.Proof, items, confirmed, true); !errors.Is(err, ErrNotFound) || got.Table.TableID != "" {
+			t.Fatalf("cross-organization confirmation did not fail closed: %v", err)
+		}
+		if _, err = fixture.Exec(ctx, "UPDATE restaurant_availability SET dine_in_paused=true WHERE organization_id=$1", org); err != nil {
+			t.Fatal(err)
+		}
+		check(first.Proof, confirmed, items, true, ErrClosed)
+		if _, err = fixture.Exec(ctx, "UPDATE restaurant_availability SET dine_in_paused=false WHERE organization_id=$1", org); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = fixture.Exec(ctx, "UPDATE restaurant_profiles SET qr_ordering_enabled=false WHERE organization_id=$1", org); err != nil {
+			t.Fatal(err)
+		}
+		check(first.Proof, confirmed, items, true, ErrClosed)
+		if _, err = fixture.Exec(ctx, "UPDATE restaurant_profiles SET qr_ordering_enabled=true WHERE organization_id=$1", org); err != nil {
+			t.Fatal(err)
+		}
+		if err = restaurant.EndTableSession(ctx, fixture, org, first.Proof); err != nil {
+			t.Fatal(err)
+		}
+		check(first.Proof, confirmed, items, true, ErrNotFound)
+		if _, err = fixture.Exec(ctx, "UPDATE restaurant_dining_tables SET name='Renamed' WHERE organization_id=$1 AND id=$2", org, first.Table.TableID); err != nil {
+			t.Fatal(err)
+		}
+		if replay := create(first.Proof, key, confirmed, items, false, nil); replay.ID != order.ID || replay.TableName != order.TableName {
+			t.Fatal("a committed replay changed after the session ended and the table was renamed")
+		}
+		create(first.Proof, "c0ffeeca-0012-4100-8000-000000000002", confirmed, items, true, ErrNotFound)
+		var orderCount int
+		if err = fixture.QueryRow(ctx, "SELECT count(*) FROM restaurant_dine_in_orders WHERE organization_id=$1", org).Scan(&orderCount); err != nil || orderCount != 1 {
+			t.Fatalf("expected one durable order, got %d (%v)", orderCount, err)
+		}
+		t.Run("stored order is append only and scoped to its restaurant", func(t *testing.T) {
+			foreign, err := fixture.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer foreign.Rollback(ctx)
+			var writable bool
+			if err = foreign.QueryRow(ctx, `SELECT has_table_privilege(current_user,'restaurant_dine_in_orders','UPDATE,DELETE,TRUNCATE')`).Scan(&writable); err != nil || writable {
+				t.Fatalf("order snapshots must be append only: %v", err)
+			}
+			if _, err = foreign.Exec(ctx, "SELECT set_config('app.organization_id','00000000-0000-4000-8000-000000000001',true)"); err != nil {
+				t.Fatal(err)
+			}
+			if err = foreign.QueryRow(ctx, "SELECT count(*) FROM restaurant_dine_in_orders").Scan(&orderCount); err != nil || orderCount != 0 {
+				t.Fatalf("foreign scope saw stored orders: %d (%v)", orderCount, err)
+			}
+		})
+		secondDigest, _ := restaurant.TableSessionProofDigest(second.Proof)
+		if _, err = fixture.Exec(ctx, `UPDATE restaurant_table_sessions
+			SET created_at=created_at-interval '3 hours',expires_at=expires_at-interval '3 hours'
+			WHERE organization_id=$1 AND proof_digest=$2`, org, secondDigest); err != nil {
+			t.Fatal(err)
+		}
+		check(second.Proof, confirmed, items, true, ErrNotFound)
+		last := start()
+		if _, err = fixture.Exec(ctx, `UPDATE restaurant_dining_tables SET qr_token_hash=repeat('b',64)
+			WHERE organization_id=$1 AND id=$2`, org, last.Table.TableID); err != nil {
+			t.Fatal(err)
+		}
+		check(last.Proof, confirmed, items, true, ErrNotFound)
+	})
 	t.Run("mixed restaurant and empty carts", func(t *testing.T) {
 		foreign := os.Getenv("SMARTPOS_MODIFIER_FOREIGN")
 		if !uuidPattern.MatchString(foreign) || foreign == item {
@@ -244,5 +375,106 @@ func TestNativeMenuQuoteIsolated(t *testing.T) {
 				t.Fatalf("stale checkout confirmation returned %+v, %v", checkoutResult, err)
 			}
 		})
+	}
+	if os.Getenv("SMARTPOS_MODIFIER_ORDER_COMMIT") != "1" {
+		return
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("parallel order requests resolve to one committed order", func(t *testing.T) {
+		second, err := pgx.ConnectConfig(ctx, config)
+		if err != nil {
+			t.Fatal("connect to second fixture session failed")
+		}
+		defer second.Close(ctx)
+		begin := func(connection *pgx.Conn) pgx.Tx {
+			t.Helper()
+			command, err := connection.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { command.Rollback(ctx) })
+			if _, err = command.Exec(ctx, "SELECT set_config('app.organization_id',$1,true),set_config('app.user_id',$2,true)", org, actor); err != nil {
+				t.Fatal(err)
+			}
+			return command
+		}
+		lock := func(command pgx.Tx) error {
+			var id string
+			return command.QueryRow(ctx, "SELECT id::text FROM organizations WHERE id=$1 FOR UPDATE", org).Scan(&id)
+		}
+		const key = "c0ffeeca-0012-4100-8000-000000000001"
+		command := begin(conn)
+		if err = lock(command); err != nil {
+			t.Fatal(err)
+		}
+		token := strings.Repeat("a", 64)
+		seedNativeDineInQuoteFixture(t, ctx, command, org, actor, token)
+		session, err := restaurant.StartLockedTableSession(ctx, command, org, token, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		quote, err := quoteNativeDineIn(ctx, command, org, session.Proof, items, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		save := func(tx pgx.Tx) nativeDineInOrder {
+			t.Helper()
+			result, err := saveNativeDineInOrder(ctx, tx, org, session.Proof, key, quote.Checkout.ConfirmationID, items, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		original := save(command)
+		waiting := begin(second)
+		if _, err = waiting.Exec(ctx, "SET LOCAL lock_timeout='150ms'"); err != nil {
+			t.Fatal(err)
+		}
+		var locked *pgconn.PgError
+		if err = lock(waiting); !errors.As(err, &locked) || locked.Code != "55P03" {
+			t.Fatalf("simultaneous request did not wait for the organization lock: %v", err)
+		}
+		if err = waiting.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err = command.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		retry := begin(second)
+		if err = lock(retry); err != nil {
+			t.Fatal(err)
+		}
+		if result := save(retry); result.ID != original.ID || result.Total != original.Total {
+			t.Fatal("retry did not return the committed snapshot")
+		}
+		var count int
+		if err = retry.QueryRow(ctx, "SELECT count(*) FROM restaurant_dine_in_orders WHERE organization_id=$1", org).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("expected one order after competing requests, got %d (%v)", count, err)
+		}
+	})
+}
+
+func seedNativeDineInQuoteFixture(t *testing.T, ctx context.Context, tx pgx.Tx, org, actor, token string) {
+	t.Helper()
+	if _, err := tx.Exec(ctx, `UPDATE restaurant_profiles
+		SET dine_in=true, table_qr_enabled=true, qr_ordering_enabled=true WHERE organization_id=$1`, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO restaurant_availability
+		(organization_id,timezone,weekly_windows,global_pause,dine_in_paused,takeaway_paused,pickup_paused,delivery_paused,revision,updated_by)
+		SELECT $1,'Asia/Bangkok',jsonb_agg(jsonb_build_object('weekday',day,'start','00:00','end','24:00')),
+		false,false,false,false,false,1,$2 FROM generate_series(1,7) AS day`, org, actor); err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256([]byte(token))
+	if _, err := tx.Exec(ctx, `WITH zone AS (
+		INSERT INTO restaurant_dining_zones (organization_id,code,name,created_by,updated_by)
+		VALUES ($1,'QUOTE','Quote test',$2,$2) RETURNING id
+	)
+	INSERT INTO restaurant_dining_tables (organization_id,zone_id,code,name,seats,qr_token_hash,created_by,updated_by)
+	SELECT $1,id,'Q1','Table Q1',4,$3,$2,$2 FROM zone`, org, actor, hex.EncodeToString(hash[:])); err != nil {
+		t.Fatal(err)
 	}
 }

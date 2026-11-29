@@ -36,13 +36,18 @@ const expectedSlugs = [
 describe('storefront-profiles', () => {
   it('uses the Yam cover only when the directory does not provide one', () => {
     const yam = { slug: 'erthehe', name: 'yam', accepting_orders: false };
-    expect(enrichDirectoryEntry(yam).cover_image_url).toBe('/images/yam-cover.png');
+    expect(enrichDirectoryEntry(yam).cover_image_url).toBe(
+      '/images/yam-cover.png',
+    );
     expect(
-      enrichDirectoryEntry({ ...yam, cover_image_url: '/images/owner-cover.webp' })
-        .cover_image_url,
+      enrichDirectoryEntry({
+        ...yam,
+        cover_image_url: '/images/owner-cover.webp',
+      }).cover_image_url,
     ).toBe('/images/owner-cover.webp');
-    expect(enrichDirectoryEntry({ ...yam, slug: 'other-store' }).cover_image_url)
-      .toBeUndefined();
+    expect(
+      enrichDirectoryEntry({ ...yam, slug: 'other-store' }).cover_image_url,
+    ).toBeUndefined();
   });
 
   it('defines complete categories, ratings, phone, hours, and area-free pickup for all 14 stores', () => {
@@ -148,19 +153,23 @@ describe('storefront-profiles', () => {
   it('cleans area/soi references and enriches missing phone, hours, and categories in shop settings', () => {
     // Tuesday 12:00 Bangkok (kaprao 10:00–20:30, closed Mon)
     const openTime = new Date('2026-11-24T05:00:00Z');
-    const enriched = enrichShopSettings('market-kaprao-pa-prik', {
-      slug: 'market-kaprao-pa-prik',
-      name: 'ครัวป้าพริก',
-      description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
-      contact_phone: '',
-      pickup_instructions:
-        'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
-      delivery_enabled: false,
-      shipping_fee: '0.00',
-      published: true,
-      accepting_orders: false,
-      revision: 18,
-    }, openTime);
+    const enriched = enrichShopSettings(
+      'market-kaprao-pa-prik',
+      {
+        slug: 'market-kaprao-pa-prik',
+        name: 'ครัวป้าพริก',
+        description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
+        contact_phone: '',
+        pickup_instructions:
+          'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
+        delivery_enabled: false,
+        shipping_fee: '0.00',
+        published: true,
+        accepting_orders: false,
+        revision: 18,
+      },
+      openTime,
+    );
 
     expect(enriched.accepting_orders).toBe(true);
     expect(enriched.category_codes).toEqual(['made-to-order']);
@@ -182,23 +191,28 @@ describe('storefront-profiles', () => {
 
     // Monday 12:00 Bangkok (weekly holiday for kaprao)
     const mondayClosed = new Date('2026-11-23T05:00:00Z');
-    const closedEnriched = enrichShopSettings('market-kaprao-pa-prik', {
-      slug: 'market-kaprao-pa-prik',
-      name: 'ครัวป้าพริก',
-      description: 'ครัวตามสั่งผัดทีละจาน',
-      contact_phone: '',
-      pickup_instructions: 'รับที่ร้าน',
-      delivery_enabled: false,
-      shipping_fee: '0.00',
-      published: true,
-      accepting_orders: false,
-      revision: 18,
-    }, mondayClosed);
+    const closedEnriched = enrichShopSettings(
+      'market-kaprao-pa-prik',
+      {
+        slug: 'market-kaprao-pa-prik',
+        name: 'ครัวป้าพริก',
+        description: 'ครัวตามสั่งผัดทีละจาน',
+        contact_phone: '',
+        pickup_instructions: 'รับที่ร้าน',
+        delivery_enabled: false,
+        shipping_fee: '0.00',
+        published: true,
+        accepting_orders: false,
+        revision: 18,
+      },
+      mondayClosed,
+    );
     expect(closedEnriched.accepting_orders).toBe(false);
   });
 
   describe('isStoreOpenNow schedule calculations', () => {
-    const kapraoHours = STOREFRONT_PROFILES['market-kaprao-pa-prik'].opening_hours;
+    const kapraoHours =
+      STOREFRONT_PROFILES['market-kaprao-pa-prik'].opening_hours;
     const jokHours = STOREFRONT_PROFILES['market-jok-tee-ha'].opening_hours;
 
     it('returns false when today is the store weekly closed day', () => {
@@ -260,7 +274,11 @@ describe('storefront-profiles', () => {
         page_size: 24,
       };
 
-      const enriched = enrichShopCatalogPage('erthehe', rawPage, 'search=&page=1');
+      const enriched = enrichShopCatalogPage(
+        'erthehe',
+        rawPage,
+        'search=&page=1',
+      );
       expect(enriched.total).toBe(12);
       expect(enriched.items.map((item) => item.sku)).toEqual(
         YAM_PUBLISHED_MENU_ITEMS.map((item) => item.sku),

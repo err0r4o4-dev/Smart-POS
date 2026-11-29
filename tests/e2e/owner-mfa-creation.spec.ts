@@ -45,7 +45,10 @@ async function fixture(
       return route.fulfill({ json: { data: session } });
     if (path === '/api/v1/auth/google/config')
       return route.fulfill({ json: { data: { enabled: false } } });
-    if (path === '/api/v1/storefronts' || path === '/api/v1/storefront/categories')
+    if (
+      path === '/api/v1/storefronts' ||
+      path === '/api/v1/storefront/categories'
+    )
       return route.fulfill({ json: { data: [] } });
     if (path === '/api/v1/auth/mfa')
       return route.fulfill({
@@ -70,7 +73,12 @@ async function fixture(
     };
     if (path === '/api/v1/organizations/store-status')
       return route.fulfill({
-        json: { data: { has_store: existing || keys.length > 0, can_create_store: !existing && keys.length === 0 } },
+        json: {
+          data: {
+            has_store: existing || keys.length > 0,
+            can_create_store: !existing && keys.length === 0,
+          },
+        },
       });
     if (path === '/api/v1/organizations' && request.method() === 'GET') {
       if (listDenied && !verified)
@@ -276,16 +284,25 @@ for (const width of [360, 390, 768, 1280]) {
       expect(state.keys).toEqual([]);
       expect(state.unexpected).toEqual([]);
     });
-    test('shows the owner action on home before MFA', async ({ page, context }) => {
+    test('shows the owner action on home before MFA', async ({
+      page,
+      context,
+    }) => {
       const state = await fixture(context, true, true);
       await page.goto('/');
-      const merchant = page.getByRole('region', { name: 'มีร้านอาหารเป็นของตัวเอง?' });
+      const merchant = page.getByRole('region', {
+        name: 'มีร้านอาหารเป็นของตัวเอง?',
+      });
       const manage = merchant.getByRole('link', { name: 'จัดการร้าน' });
       await expect(manage).toBeVisible();
       await expect(page).toHaveURL(/\/$/);
-      await expect(merchant.getByRole('link', { name: 'เริ่มร้านค้า' })).toHaveCount(0);
+      await expect(
+        merchant.getByRole('link', { name: 'เริ่มร้านค้า' }),
+      ).toHaveCount(0);
       await noOverflow(page);
-      const enlarged = await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+      const enlarged = await page.addStyleTag({
+        content: 'html { font-size: 200%; }',
+      });
       await noOverflow(page);
       expect((await manage.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await enlarged.evaluate((element) => element.remove());

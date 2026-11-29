@@ -94,7 +94,7 @@ it('opens the scanned restaurant with its table and menu without a shop director
   ).toBeVisible();
   expect(within(header).getByRole('button', { name: 'English' })).toBeVisible();
   expect(
-    within(screen.getByRole('contentinfo')).getByText('Dine in · Table T1'),
+    within(screen.getByRole('main')).getByText('Dine in · Table T1'),
   ).toBeVisible();
   expect(screen.getAllByRole('tab')).toHaveLength(1);
   expect(
@@ -286,4 +286,26 @@ it('lets the guest retry a failed scan and explains an empty menu', async () => 
   expect(await screen.findByRole('alert')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Try loading again' }));
   expect(await screen.findByText('No menu items yet.')).toBeVisible();
+});
+
+it('renders the platform footer with copyright and policy links', async () => {
+  request.mockResolvedValue({
+    ...table,
+    restaurant: { name: 'Baan Khao', menu: [] },
+  });
+  scan();
+  expect(await screen.findByText('No menu items yet.')).toBeVisible();
+  const footer = screen.getByRole('contentinfo');
+  expect(footer).toHaveClass('table-menu-footer');
+  expect(
+    within(footer).getByText(
+      `© ${new Date().getFullYear()} VELOPOS · Smart POS Platform`,
+    ),
+  ).toBeVisible();
+  expect(
+    within(footer).getByRole('link', { name: 'Terms of Service' }),
+  ).toHaveAttribute('href', '/help');
+  expect(
+    within(footer).getByRole('link', { name: 'Privacy Policy' }),
+  ).toHaveAttribute('href', '/help');
 });

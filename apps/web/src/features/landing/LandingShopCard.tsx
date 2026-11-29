@@ -72,7 +72,11 @@ export function LandingShopCard({
   return (
     <article className="landing-shop" aria-labelledby={titleId}>
       <div className="landing-shop-cover">
-        <ShopCoverImage cover={shop.cover_image_url} fallback={shopCover(shop.category_codes)} loading="lazy" />
+        <ShopCoverImage
+          cover={shop.cover_image_url}
+          fallback={shopCover(shop.category_codes)}
+          loading="lazy"
+        />
         {!isList && (
           <div className="landing-shop-controls">
             {status}
@@ -93,9 +97,7 @@ export function LandingShopCard({
             </Link>
           </h3>
           {categories.length > 0 && (
-            <span>
-              {categories.map(({ label }) => t(label)).join(' · ')}
-            </span>
+            <span>{categories.map(({ label }) => t(label)).join(' · ')}</span>
           )}
         </div>
         {isList && status}
@@ -120,10 +122,7 @@ export function LandingShopCard({
             )}
           </div>
         )}
-        <span
-          className="landing-shop-meta"
-          aria-hidden="true"
-        >
+        <span className="landing-shop-meta" aria-hidden="true">
           {t('storefront.viewStore')}
           <ArrowRight size={15} />
         </span>

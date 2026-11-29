@@ -1,7 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { renderInEnglish } from '../../test/render';
 import { DiningTablesPage } from './DiningTablesPage';
 
@@ -27,6 +27,10 @@ vi.mock('../../app/OrganizationProvider', () => ({
 vi.mock('../../lib/organization-api', () => ({
   organizationRequest: mocks.request,
 }));
+
+beforeEach(() => {
+  mocks.request.mockReset();
+});
 
 it('edits a table without rotating its QR and downloads a separately issued replacement', async () => {
   const table = {
@@ -71,7 +75,9 @@ it('edits a table without rotating its QR and downloads a separately issued repl
   expect(screen.getByText(/old QR/i)).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Issue replacement QR' }));
   expect(
-    await screen.findByRole('link', { name: 'Download QR code for table T1' }),
+    await screen.findByRole('button', {
+      name: 'Download QR code for table T1',
+    }),
   ).toBeVisible();
   expect(mocks.request).toHaveBeenNthCalledWith(
     3,
@@ -86,4 +92,56 @@ it('edits a table without rotating its QR and downloads a separately issued repl
         .map((query) => query.state.data),
     ),
   ).not.toContain('a'.repeat(64));
+});
+
+it('adds a table without a manual code input and displays the server-generated code', async () => {
+  const created = {
+    code: 'TABLE_3',
+    name: 'Garden',
+    seats: 4,
+    revision: '2026-11-29T05:02:00Z',
+  };
+  mocks.request
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce({
+      table: created,
+      issued_qr: {
+        table_id: 'table-3-id',
+        code: 'TABLE_3',
+        qr_token: 'b'.repeat(64),
+      },
+    })
+    .mockResolvedValueOnce([created]);
+  const client = new QueryClient();
+  renderInEnglish(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <DiningTablesPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('Add table')).toBeVisible();
+  expect(screen.queryByLabelText('Table code')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Name'), {
+    target: { value: 'Garden' },
+  });
+  fireEvent.change(screen.getByLabelText('Seats'), {
+    target: { value: '4' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Save table' }));
+  expect(await screen.findByText('Garden')).toBeVisible();
+  expect(mocks.request).toHaveBeenNthCalledWith(
+    2,
+    '/organizations/' + mocks.organization + '/restaurant/dining-tables',
+    expect.objectContaining({
+      method: 'PUT',
+      csrf: 'test',
+      body: { name: 'Garden', seats: 4 },
+    }),
+  );
+  expect(
+    await screen.findByRole('button', {
+      name: 'Download QR code for table TABLE_3',
+    }),
+  ).toBeVisible();
 });

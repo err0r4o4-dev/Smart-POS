@@ -79,8 +79,10 @@ export const assistant = defineMessages({
     send: 'ส่งข้อความ',
   },
   en: {
-    menuClarify: 'Tell me which dish you are looking for or your budget per dish.',
-    menuPrivacy: 'Ask about the menu without sharing names, phone numbers, or order links.',
+    menuClarify:
+      'Tell me which dish you are looking for or your budget per dish.',
+    menuPrivacy:
+      'Ask about the menu without sharing names, phone numbers, or order links.',
     discoveryTitle: 'Restaurant guide',
     storeTitle: '{name} assistant',
     storeGeneric: 'Restaurant assistant',

@@ -137,7 +137,10 @@ function SettingsContent() {
             {org?.business_type === 'RESTAURANT' &&
               tenant.context?.membership.role === 'OWNER' &&
               tenant.can('organization.update') && (
-                <Link to={paths.diningTables} className="settings-btn-secondary">
+                <Link
+                  to={paths.diningTables}
+                  className="settings-btn-secondary"
+                >
                   {t('restaurant.manageDiningTables')}
                 </Link>
               )}

@@ -154,7 +154,11 @@ function replyFor(scope: AssistantScope, question: string): Reply {
     return { kind: 'directory', query: q };
   }
   if (scope.mode === 'merchant') {
-    if (/เปิดรับออเดอร์ไม่ได้|รับออเดอร์ไม่ได้|(?:cannot|can.t|unable to) accept orders/.test(q)) {
+    if (
+      /เปิดรับออเดอร์ไม่ได้|รับออเดอร์ไม่ได้|(?:cannot|can.t|unable to) accept orders/.test(
+        q,
+      )
+    ) {
       return { kind: 'report', issue: 'assistant.acceptOrdersIssue' };
     }
     const guide = findMerchantGuide(q);
@@ -194,8 +198,9 @@ function replyFor(scope: AssistantScope, question: string): Reply {
 function DirectoryReply({ query }: { query: string }) {
   const { t } = useLanguage();
   const shops = useShopDirectory();
-  const matchingCategory = foodCategories.find(({ code, label }) =>
-    query.includes(code) || query.includes(t(label).toLowerCase()),
+  const matchingCategory = foodCategories.find(
+    ({ code, label }) =>
+      query.includes(code) || query.includes(t(label).toLowerCase()),
   );
   const open = /รับออเดอร์|เปิด|\bopen\b|accepting/.test(query);
   const delivery = /เดลิเวอรี|จัดส่ง|delivery/.test(query);
@@ -207,7 +212,8 @@ function DirectoryReply({ query }: { query: string }) {
       return (
         (!open || shop.accepting_orders) &&
         (!delivery || shop.delivery_enabled) &&
-        (!matchingCategory || shop.category_codes?.includes(matchingCategory.code)) &&
+        (!matchingCategory ||
+          shop.category_codes?.includes(matchingCategory.code)) &&
         (open ||
           delivery ||
           matchingCategory ||
@@ -240,7 +246,6 @@ function DirectoryReply({ query }: { query: string }) {
           <span className="velo-chat-store-info">
             <strong>{shop.name}</strong>
             <small>
-
               {t(
                 shop.accepting_orders
                   ? 'assistant.accepting'
@@ -302,11 +307,18 @@ function CatalogReply({ slug, query }: { slug: string; query: string }) {
   );
 }
 
-function Answer({ reply, openReport }: { reply: Reply; openReport: (issue: TranslationKey) => void }) {
+function Answer({
+  reply,
+  openReport,
+}: {
+  reply: Reply;
+  openReport: (issue: TranslationKey) => void;
+}) {
   const { t, messageText } = useLanguage();
   if (reply.kind === 'pending') return <p>{t('assistant.loading')}</p>;
   if (reply.kind === 'assistant') {
-    if (reply.answer.intent === 'clarify') return <p>{t('assistant.menuClarify')}</p>;
+    if (reply.answer.intent === 'clarify')
+      return <p>{t('assistant.menuClarify')}</p>;
     if (!reply.answer.items.length) return <p>{t('assistant.noMenu')}</p>;
     return (
       <>
@@ -316,12 +328,15 @@ function Answer({ reply, openReport }: { reply: Reply; openReport: (issue: Trans
             <li key={index}>
               {item.product_name}
               {item.variant_name && item.variant_name !== item.product_name
-                ? ` · ${item.variant_name}` : ''}{' '}
+                ? ` · ${item.variant_name}`
+                : ''}{' '}
               · ฿{item.unit_price}
             </li>
           ))}
         </ul>
-        <Link to={`${paths.shop}/${encodeURIComponent(reply.slug)}`}>{t('assistant.viewMenu')}</Link>
+        <Link to={`${paths.shop}/${encodeURIComponent(reply.slug)}`}>
+          {t('assistant.viewMenu')}
+        </Link>
       </>
     );
   }
@@ -329,7 +344,18 @@ function Answer({ reply, openReport }: { reply: Reply; openReport: (issue: Trans
   if (reply.kind === 'catalog')
     return <CatalogReply slug={reply.slug} query={reply.query} />;
   if (reply.kind === 'report') {
-    return <><p>{t('assistant.reportSuggested')}</p><button className="velo-chat-chip" type="button" onClick={() => openReport(reply.issue)}>{t('assistant.prepareReport')}</button></>;
+    return (
+      <>
+        <p>{t('assistant.reportSuggested')}</p>
+        <button
+          className="velo-chat-chip"
+          type="button"
+          onClick={() => openReport(reply.issue)}
+        >
+          {t('assistant.prepareReport')}
+        </button>
+      </>
+    );
   }
   if (reply.kind === 'guide') {
     return (
@@ -427,8 +453,14 @@ function AssistantSession({
     if (!value || assistantRequest.current) return;
     setInput('');
     const fallback = replyFor(scope, value);
-    const localOnly = fallback.kind === 'text' && typeof fallback.message !== 'string' &&
-      ['assistant.privateTracking', 'assistant.noPublicQueue', 'assistant.statusAtTop'].includes(fallback.message.key);
+    const localOnly =
+      fallback.kind === 'text' &&
+      typeof fallback.message !== 'string' &&
+      [
+        'assistant.privateTracking',
+        'assistant.noPublicQueue',
+        'assistant.statusAtTop',
+      ].includes(fallback.message.key);
     if (scope.mode !== 'store' || !shop.data?.assistant_enabled || localOnly) {
       setTurns((previous) => [...previous, { question, reply: fallback }]);
       return;
@@ -436,40 +468,52 @@ function AssistantSession({
     const controller = new AbortController();
     assistantRequest.current = controller;
     setAnswering(true);
-    setTurns((previous) => [...previous, { question, reply: { kind: 'pending' } }]);
+    setTurns((previous) => [
+      ...previous,
+      { question, reply: { kind: 'pending' } },
+    ]);
     const questions = [...assistantContext.current, value].slice(-4);
     const path = `/${encodeURIComponent(scope.slug)}/assistant`;
     void storefrontRequest<StoreAssistantAnswer>(path, {
-      body: { questions, previous_price: assistantPrice.current }, signal: controller.signal,
-    }).then((answer) => {
-      if (controller.signal.aborted) return;
-      const knownAnswer = answer && Array.isArray(answer.items) &&
-        (answer.intent === 'menu' || answer.intent === 'clarify');
-      const reply: Reply = knownAnswer
-        ? { kind: 'assistant', slug: scope.slug, answer }
-        : fallback;
-      if (knownAnswer) assistantContext.current = questions;
-      if (knownAnswer && answer.intent === 'menu') {
-        let cheapest: bigint | null = null;
-        for (const item of answer.items) {
-          const amount = exactDecimal(item.unit_price);
-          if (amount !== null && (cheapest === null || amount < cheapest)) {
-            cheapest = amount;
-            assistantPrice.current = item.unit_price;
+      body: { questions, previous_price: assistantPrice.current },
+      signal: controller.signal,
+    })
+      .then((answer) => {
+        if (controller.signal.aborted) return;
+        const knownAnswer =
+          answer &&
+          Array.isArray(answer.items) &&
+          (answer.intent === 'menu' || answer.intent === 'clarify');
+        const reply: Reply = knownAnswer
+          ? { kind: 'assistant', slug: scope.slug, answer }
+          : fallback;
+        if (knownAnswer) assistantContext.current = questions;
+        if (knownAnswer && answer.intent === 'menu') {
+          let cheapest: bigint | null = null;
+          for (const item of answer.items) {
+            const amount = exactDecimal(item.unit_price);
+            if (amount !== null && (cheapest === null || amount < cheapest)) {
+              cheapest = amount;
+              assistantPrice.current = item.unit_price;
+            }
           }
         }
-      }
-      setTurns((previous) => [...previous.slice(0, -1), { question, reply }]);
-    }).catch(() => {
-      if (!controller.signal.aborted) {
-        setTurns((previous) => [...previous.slice(0, -1), { question, reply: fallback }]);
-      }
-    }).finally(() => {
-      if (!controller.signal.aborted) {
-        assistantRequest.current = null;
-        setAnswering(false);
-      }
-    });
+        setTurns((previous) => [...previous.slice(0, -1), { question, reply }]);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setTurns((previous) => [
+            ...previous.slice(0, -1),
+            { question, reply: fallback },
+          ]);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          assistantRequest.current = null;
+          setAnswering(false);
+        }
+      });
   };
 
   function openReport(issue?: TranslationKey) {
@@ -546,7 +590,9 @@ function AssistantSession({
             <div className="velo-chat-msg-row velo-chat-msg-bot">
               <div className="velo-chat-bubble">
                 <p>{t(greetings[scope.mode])}</p>
-                {shop.data?.assistant_enabled && <p>{t('assistant.menuPrivacy')}</p>}
+                {shop.data?.assistant_enabled && (
+                  <p>{t('assistant.menuPrivacy')}</p>
+                )}
               </div>
             </div>
             {turns.map((turn, index) => (

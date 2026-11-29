@@ -670,7 +670,8 @@ export const organization = defineMessages({
     signInWithTheRecipientSEmail:
       'Sign in with your owner account to manage your store.',
     registerAccount: 'Register account',
-    signInToSetUpStore: 'Sign in or register an account to start setting up your store.',
+    signInToSetUpStore:
+      'Sign in or register an account to start setting up your store.',
     checkingStoreModeAndAccess: 'Checking store mode and access…',
     refreshPermissions: 'Refresh permissions',
     unableToAcceptInvitation: 'Unable to accept invitation',

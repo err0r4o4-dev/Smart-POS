@@ -32,7 +32,11 @@ export function ShopCard({
   return (
     <article className="customer-shop-card" aria-labelledby={titleId}>
       <div className="customer-shop-cover">
-        <ShopCoverImage cover={shop.cover_image_url} fallback={cover} loading="lazy" />
+        <ShopCoverImage
+          cover={shop.cover_image_url}
+          fallback={cover}
+          loading="lazy"
+        />
         <span
           className={
             shop.accepting_orders

@@ -5,7 +5,10 @@
   overflow-wrap: anywhere;
 }
 .landing-container {
-  width: min(var(--layout-discovery-max), calc(100% - var(--layout-gutter) * 2));
+  width: min(
+    var(--layout-discovery-max),
+    calc(100% - var(--layout-gutter) * 2)
+  );
   margin-inline: auto;
   min-width: 0;
 }

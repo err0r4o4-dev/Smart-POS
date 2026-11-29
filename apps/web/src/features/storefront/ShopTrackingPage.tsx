@@ -290,7 +290,7 @@ function TrackingContents({
                       </span>
                     </div>
                     <p className="customer-payment-note">
-                        {t('storefront.customer.paymentTestModeNote')}
+                      {t('storefront.customer.paymentTestModeNote')}
                     </p>
                     <div className="shop-actions">
                       <Button

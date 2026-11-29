@@ -321,7 +321,10 @@ export function isStoreOpenNow(
 
 export function cleanPickupInstructions(text: string | undefined): string {
   if (!text) return '';
-  return text.replace(DEPRECATED_AREA_PATTERN, '').replace(/\s{2,}/g, ' ').trim();
+  return text
+    .replace(DEPRECATED_AREA_PATTERN, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 export function enrichDirectoryEntry(
@@ -356,7 +359,9 @@ export function enrichDirectoryEntries(
 ): ShopDirectoryEntry[] {
   if (!Array.isArray(entries)) return [];
   return entries.map((entry) =>
-    entry && typeof entry === 'object' ? enrichDirectoryEntry(entry, now) : entry,
+    entry && typeof entry === 'object'
+      ? enrichDirectoryEntry(entry, now)
+      : entry,
   );
 }
 
@@ -365,7 +370,8 @@ export function enrichShopSettings(
   settings: ShopSettings,
   now: Date = new Date(),
 ): ShopSettings {
-  const profile = STOREFRONT_PROFILES[slug] ?? STOREFRONT_PROFILES[settings.slug];
+  const profile =
+    STOREFRONT_PROFILES[slug] ?? STOREFRONT_PROFILES[settings.slug];
   const cleanedPickup = cleanPickupInstructions(settings.pickup_instructions);
 
   if (!profile) {
@@ -491,7 +497,8 @@ export const YAM_PUBLISHED_MENU_ITEMS: readonly ShopProduct[] = [
   {
     variant_id: 'f1000006-0000-4000-8000-000000000006',
     product_name: 'ราดหน้าหมูหมัก',
-    variant_name: 'เส้นใหญ่ผัดหอมกระทะราดน้ำซุปข้นกลมกล่อม พร้อมหมูหมักและคะน้า',
+    variant_name:
+      'เส้นใหญ่ผัดหอมกระทะราดน้ำซุปข้นกลมกล่อม พร้อมหมูหมักและคะน้า',
     sku: 'YAM-NOODLE-02',
     unit: 'จาน',
     unit_type: 'COUNT',
@@ -525,7 +532,8 @@ export const YAM_PUBLISHED_MENU_ITEMS: readonly ShopProduct[] = [
   {
     variant_id: 'f1000008-0000-4000-8000-000000000008',
     product_name: 'ยำวุ้นเส้นหมูสับ',
-    variant_name: 'วุ้นเส้นเหนียวนุ่มคลุกน้ำยำมะนาวสดพริกขี้หนู หมูสับ และหอมแดง',
+    variant_name:
+      'วุ้นเส้นเหนียวนุ่มคลุกน้ำยำมะนาวสดพริกขี้หนู หมูสับ และหอมแดง',
     sku: 'YAM-SIDE-01',
     unit: 'จาน',
     unit_type: 'COUNT',
@@ -542,7 +550,8 @@ export const YAM_PUBLISHED_MENU_ITEMS: readonly ShopProduct[] = [
   {
     variant_id: 'f1000009-0000-4000-8000-000000000009',
     product_name: 'ยำรวมทะเล',
-    variant_name: 'กุ้งสดและปลาหมึกลวกคลุกน้ำยำรสจัดจ้าน หอมขึ้นฉ่ายและมะเขือเทศ',
+    variant_name:
+      'กุ้งสดและปลาหมึกลวกคลุกน้ำยำรสจัดจ้าน หอมขึ้นฉ่ายและมะเขือเทศ',
     sku: 'YAM-SIDE-02',
     unit: 'จาน',
     unit_type: 'COUNT',

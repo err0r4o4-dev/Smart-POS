@@ -87,7 +87,8 @@ export function OrganizationProvider({
   const chosen =
     selection.userID === userID ? selection : readSelection(userID);
   const keepSetupDraft = (error: unknown) =>
-    allowNewStoreWithoutMFA && error instanceof ApiError &&
+    allowNewStoreWithoutMFA &&
+    error instanceof ApiError &&
     error.code === 'MFA_REQUIRED';
   const organizationsQuery = useQuery({
     queryKey: ['tenant', userID, 'organizations'],
@@ -112,21 +113,26 @@ export function OrganizationProvider({
     enabled: !!userID,
     // Returning from MFA must not replace an in-progress setup form.
     refetchOnWindowFocus: (query) => !keepSetupDraft(query.state.error),
-    refetchInterval: (query) => keepSetupDraft(query.state.error) ? false : 30_000,
+    refetchInterval: (query) =>
+      keepSetupDraft(query.state.error) ? false : 30_000,
     retry: false,
   });
   // Allow only the blank setup form when the protected list is unavailable.
-  const checkNewStore = keepSetupDraft(organizationsQuery.error) &&
+  const checkNewStore =
+    keepSetupDraft(organizationsQuery.error) &&
     state.session?.user.email_verified === true &&
     Boolean(userID);
   const storeStatus = useStoreStatus(checkNewStore ? userID : undefined, false);
-  const newStoreOnly = checkNewStore && storeStatus.isSuccess && !storeStatus.data.hasStore;
+  const newStoreOnly =
+    checkNewStore && storeStatus.isSuccess && !storeStatus.data.hasStore;
   const organizations =
     userID && !organizationsQuery.isError
       ? (organizationsQuery.data?.items ?? [])
       : [];
   const storeMode = newStoreOnly
-    ? (storeStatus.data?.canCreate ? 'multi' : 'single')
+    ? storeStatus.data?.canCreate
+      ? 'multi'
+      : 'single'
     : userID && !organizationsQuery.isError
       ? (organizationsQuery.data?.storeMode ?? null)
       : null;
@@ -181,12 +187,13 @@ export function OrganizationProvider({
   };
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['tenant'] });
-    if (checkNewStore && storeStatus.isError)
-      await storeStatus.refetch();
+    if (checkNewStore && storeStatus.isError) await storeStatus.refetch();
   };
-  const failure = newStoreOnly ? null :
-    (checkNewStore ? storeStatus.error : null) ??
-    organizationsQuery.error ?? contextQuery.error;
+  const failure = newStoreOnly
+    ? null
+    : ((checkNewStore ? storeStatus.error : null) ??
+      organizationsQuery.error ??
+      contextQuery.error);
   return (
     <OrganizationStateContext.Provider
       value={{
@@ -198,7 +205,8 @@ export function OrganizationProvider({
         refresh,
         loading:
           !!userID &&
-          (organizationsQuery.isPending || (!!orgID && contextQuery.isPending) ||
+          (organizationsQuery.isPending ||
+            (!!orgID && contextQuery.isPending) ||
             (checkNewStore && storeStatus.isPending)),
         error: failure instanceof Error ? failure.message : '',
         errorCode: failure instanceof ApiError ? failure.code : undefined,

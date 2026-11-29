@@ -1,145 +1,532 @@
 <!doctype html>
 <html lang="th">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Yam — ทดลองจัดจาน</title>
-<style>
-:root{color-scheme:light;--ink:#242018;--accent:#ffcf47;--paper:#fffdf6;--line:#dfd7c5}
-*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f7f3e8;font:1rem/1.55 "Noto Sans Thai","Leelawadee UI",sans-serif}
-header{background:linear-gradient(125deg,#ffda72,#f8ba34);padding:2rem max(1rem,calc((100vw - 70rem)/2));color:#2c2314}
-h1,h2,h3,p{margin:0 0 .5rem}h1{font-size:clamp(2rem,6vw,3.5rem)}h2{font-size:1.4rem}
-main{max-width:72rem;margin:auto;padding:1rem;display:grid;grid-template-columns:minmax(0,1fr) minmax(17rem,23rem);gap:1.25rem;align-items:start}
-section,aside{min-width:0}aside{position:sticky;top:1rem;background:var(--paper);border:1px solid var(--line);border-radius:1rem;padding:1rem}
-nav{display:flex;flex-wrap:wrap;gap:.5rem;margin:.25rem 0 1.25rem}a{color:inherit}
-nav a,button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.45rem .85rem;border:1px solid var(--line);border-radius:.65rem;background:var(--paper);color:inherit;font:inherit;font-weight:650;cursor:pointer}nav a{text-decoration:none}
-button.primary{background:var(--accent);border-color:transparent}button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:3px solid #744600;outline-offset:3px}
-.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem;margin-bottom:1.25rem}
-article{display:grid;grid-template-rows:auto 1fr;border:1px solid var(--line);border-radius:.85rem;overflow:hidden;background:var(--paper)}
-article img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#eadcc2}
-article div{padding:.75rem;display:grid;grid-template-rows:1fr auto auto;gap:.4rem}
-article h3{font-size:1.05rem;margin:0}small{font-size:.9rem}strong{font-variant-numeric:tabular-nums}
-dialog{width:min(33rem,calc(100% - 1rem));max-height:calc(100dvh - 1rem);color:inherit;border:1px solid var(--line);border-radius:1rem;background:var(--paper);padding:1rem}
-dialog::backdrop{background:#281d12a0}
-.row,.total{display:flex;align-items:center;justify-content:space-between;gap:.7rem}.total{border-top:1px solid var(--line);padding-top:.75rem;margin-top:.75rem}
-fieldset{min-width:0;margin:0 0 .65rem;padding:.35rem .65rem .65rem;border:1px solid var(--line);border-radius:.65rem}
-legend{font-weight:700}label{display:flex;align-items:center;gap:.6rem;min-height:44px;cursor:pointer}input{accent-color:#855300;width:1.2rem;height:1.2rem;flex:none}
-ul{padding:0;margin:0;list-style:none}li{padding:.65rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-#status{min-height:1.6em}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin-bottom:0}
-@media(max-width:760px){main{display:flex;flex-direction:column;gap:.85rem}main>section,aside{width:100%}aside{position:static}header{padding:1.25rem 1rem}}
-</style>
-<header><h1>ร้าน Yam</h1><p>ทดลองเลือกเมนู จัดจาน และดูใบสั่งครัว</p><small>เมนูและราคาเสนอสำหรับทดลอง ไม่มีการชำระเงินหรือส่งออเดอร์จริง</small></header>
-<main>
-  <section aria-label="รายการอาหาร"><nav id="links" aria-label="หมวดเมนู"><a href="#cart">ดูตะกร้า</a></nav><div id="menu"></div></section>
-  <aside id="cart" aria-labelledby="cart-title"><h2 id="cart-title" tabindex="-1">ตะกร้า</h2>
-    <p id="empty">ยังไม่มีรายการ เลือกเมนูเพื่อจัดจานได้เลย</p><ul id="lines"></ul>
-    <p class="total"><span>ยอดรวม</span><strong id="sum">฿0</strong></p>
-    <button id="ticket" type="button" disabled>ดูตัวอย่างใบสั่งครัว</button>
-    <div id="status" role="status"></div>
-  </aside>
-</main>
-<dialog id="choices" aria-labelledby="dish"><form id="form">
-  <div class="row"><h2 id="dish"></h2><button id="close" type="button">ปิด</button></div>
-  <div id="groups"></div>
-  <button class="primary" id="add" type="submit"></button>
-</form></dialog>
-<dialog id="kitchen" aria-labelledby="kitchen-title">
-  <div class="row"><h2 id="kitchen-title">ตัวอย่างใบสั่งครัว</h2><form method="dialog"><button>ปิด</button></form></div>
-  <pre id="ticket-lines"></pre>
-</dialog>
-<script>
-const q = (id) => document.getElementById(id);
-const el = (tag,text) => {const node=document.createElement(tag); if(text!==undefined) node.textContent=text;return node;};
-const money = (value) => '฿'+value.toLocaleString('th-TH');
-const size = (extra) => ['ขนาด', [['ธรรมดา',0],['พิเศษ (เพิ่มปริมาณ)',extra]]];
-const egg = ['ท็อปปิ้ง', [['เพิ่มไข่ดาว',10]], true];
-const noodles = ['ชนิดเส้น', [['เส้นใหญ่',0],['เส้นหมี่',0]]];
-const spice = ['ระดับความเผ็ด', [['เผ็ดปกติ',0],['เผ็ดน้อย',0],['ไม่เผ็ด',0]]];
-const catalog = [
- ['ข้าวจานเดียว',[
-  ['RICE-01','ข้าวกะเพรา',60,[['เนื้อสัตว์',[['หมูสับ',0],['ไก่',0],['เนื้อวัว',15]]],size(15),egg]],
-  ['RICE-02','ข้าวหมูกระเทียม',65,[size(15),egg]],
-  ['RICE-03','ข้าวคะน้าหมูกรอบ',75,[size(20),egg]],
-  ['RICE-04','ข้าวผัดกุ้ง',80,[size(20),egg]],
- ]],
- ['เมนูเส้น',[
-  ['NOODLE-01','ผัดซีอิ๊วหมู',65,[noodles,size(15)]],
-  ['NOODLE-02','ราดหน้าหมูหมัก',65,[noodles,size(15)]],
-  ['NOODLE-03','สุกี้แห้งไก่',70,[size(15)]],
- ]],
- ['ยำและกับข้าว',[
-  ['SIDE-01','ยำวุ้นเส้นหมูสับ',75,[spice,size(15)]],
-  ['SIDE-02','ยำรวมทะเล',99,[spice,size(25)]],
-  ['SIDE-03','ต้มจืดเต้าหู้หมูสับ',75,[]],
- ]],
- ['ของเพิ่มและเครื่องดื่ม',[
-  ['EXTRA-01','ไข่ดาว',10,[]],
-  ['EXTRA-02','ชาไทยเย็น',35,[['ระดับความหวาน',[['หวานปกติ',0],['หวานน้อย',0]]]]],
- ]],
-];
-const cart = new Map();
-let active, trigger;
-function add(item, selected) {
- const key=JSON.stringify([item[0],selected]);
- const current=cart.get(key);
- if(current) current.qty+=1;
- else cart.set(key,{name:item[1],selected,price:item[2]+selected.reduce((sum,pick)=>sum+pick[1],0),qty:1});
- renderCart();
- q('status').textContent='เพิ่ม '+item[1]+' แล้ว · '+[...cart.values()].reduce((sum,line)=>sum+line.qty,0)+' รายการ';
-}
-function selectedOptions() {
- return active[3].flatMap((group,i)=> {
-  const inputs=q('groups').querySelectorAll('input[name="group-'+i+'"]');
-  return [...inputs].filter(input=>input.checked).map(input=>group[1][Number(input.value)]);
- });
-}
-function selectDish(item,button) {
- if(!item[3].length){add(item,[]);return;}
- active=item;trigger=button;q('dish').textContent=item[1];q('groups').replaceChildren();
- item[3].forEach(([name,options,optional],i)=>{
-  const field=el('fieldset');field.append(el('legend',name+(optional?' (ไม่บังคับ)':' · เลือก 1')));
-  options.forEach(([caption,extra],j)=>{
-   const label=el('label');const input=el('input');input.name='group-'+i;input.type=optional?'checkbox':'radio';
-   input.value=j;input.checked=!optional&&j===0;
-   label.append(input,el('span',caption+(extra?' +'+money(extra):'')));field.append(label);
-  });q('groups').append(field);
- });
- updatePrice();q('choices').showModal();q('groups').querySelector('input').focus();
-}
-function updatePrice() {
- q('add').textContent='เพิ่มลงตะกร้า · '+money(active[2]+selectedOptions().reduce((sum,pick)=>sum+pick[1],0));
-}
-function renderCart() {
- q('lines').replaceChildren();let total=0;
- for(const [key,line] of cart){
-  const row=el('li');const top=el('div');top.className='row';
-  const details=el('div');details.append(el('strong',line.qty+' × '+line.name));
-  if(line.selected.length){details.append(el('br'),el('small',line.selected.map(pick=>pick[0]).join(' · ')));}
-  const remove=el('button','ลด 1');remove.type='button';remove.setAttribute('aria-label','ลดจำนวน '+line.name+' '+line.selected.map(p=>p[0]).join(' '));
-  remove.onclick=()=>{if(--line.qty===0)cart.delete(key);renderCart();q('cart-title').focus();q('status').textContent='ปรับจำนวนแล้ว';};
-  top.append(details,remove);row.append(top,el('small',money(line.price)+' ต่อหน่วย · '+money(line.price*line.qty)));
-  total+=line.price*line.qty;q('lines').append(row);
- }
- q('sum').textContent=money(total);q('empty').hidden=cart.size>0;q('ticket').disabled=cart.size===0;
-}
-catalog.forEach(([category,items],i)=>{
- const id='category-'+i,link=el('a',category),heading=el('h2',category),grid=el('div');
- link.href='#'+id;heading.id=id;grid.className='menu';q('links').append(link);
- for(const item of items){
-  const card=el('article'),image=el('img'),body=el('div'),button=el('button',item[3].length?'เลือกตัวเลือก':'เพิ่มลงตะกร้า');
-  image.src='../apps/web/public/images/yam-menu/YAM-'+item[0]+'.jpg';image.alt='';image.loading='lazy';
-  button.type='button';button.className='primary';button.setAttribute('aria-label',button.textContent+' '+item[1]);button.onclick=()=>selectDish(item,button);
-  body.append(el('h3',item[1]),el('strong',(item[3].some(group=>group[1].some(pick=>pick[1]>0))?'เริ่มต้น ':'')+money(item[2])),button);
-  card.append(image,body);grid.append(card);
- }q('menu').append(heading,grid);
-});
-q('form').addEventListener('change',updatePrice);
-q('form').addEventListener('submit',event=>{event.preventDefault();add(active,selectedOptions());q('choices').close();});
-q('close').onclick=()=>q('choices').close();
-q('choices').addEventListener('close',()=>trigger?.focus());
-q('ticket').onclick=()=>{
- q('ticket-lines').textContent=[...cart.values()].map(line=>line.qty+' × '+line.name+(line.selected.length?'\n'+line.selected.map(p=>p[0]).join(' · '):'')).join('\n\n');
- q('kitchen').showModal();
-};
-</script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Yam — ทดลองจัดจาน</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #242018;
+      --accent: #ffcf47;
+      --paper: #fffdf6;
+      --line: #dfd7c5;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: #f7f3e8;
+      font:
+        1rem/1.55 'Noto Sans Thai',
+        'Leelawadee UI',
+        sans-serif;
+    }
+    header {
+      background: linear-gradient(125deg, #ffda72, #f8ba34);
+      padding: 2rem max(1rem, calc((100vw - 70rem) / 2));
+      color: #2c2314;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0 0 0.5rem;
+    }
+    h1 {
+      font-size: clamp(2rem, 6vw, 3.5rem);
+    }
+    h2 {
+      font-size: 1.4rem;
+    }
+    main {
+      max-width: 72rem;
+      margin: auto;
+      padding: 1rem;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(17rem, 23rem);
+      gap: 1.25rem;
+      align-items: start;
+    }
+    section,
+    aside {
+      min-width: 0;
+    }
+    aside {
+      position: sticky;
+      top: 1rem;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: 1rem;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.25rem 0 1.25rem;
+    }
+    a {
+      color: inherit;
+    }
+    nav a,
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0.45rem 0.85rem;
+      border: 1px solid var(--line);
+      border-radius: 0.65rem;
+      background: var(--paper);
+      color: inherit;
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    nav a {
+      text-decoration: none;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: transparent;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    :focus-visible {
+      outline: 3px solid #744600;
+      outline-offset: 3px;
+    }
+    .menu {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    article {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      border: 1px solid var(--line);
+      border-radius: 0.85rem;
+      overflow: hidden;
+      background: var(--paper);
+    }
+    article img {
+      width: 100%;
+      aspect-ratio: 16/9;
+      object-fit: cover;
+      background: #eadcc2;
+    }
+    article div {
+      padding: 0.75rem;
+      display: grid;
+      grid-template-rows: 1fr auto auto;
+      gap: 0.4rem;
+    }
+    article h3 {
+      font-size: 1.05rem;
+      margin: 0;
+    }
+    small {
+      font-size: 0.9rem;
+    }
+    strong {
+      font-variant-numeric: tabular-nums;
+    }
+    dialog {
+      width: min(33rem, calc(100% - 1rem));
+      max-height: calc(100dvh - 1rem);
+      color: inherit;
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--paper);
+      padding: 1rem;
+    }
+    dialog::backdrop {
+      background: #281d12a0;
+    }
+    .row,
+    .total {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.7rem;
+    }
+    .total {
+      border-top: 1px solid var(--line);
+      padding-top: 0.75rem;
+      margin-top: 0.75rem;
+    }
+    fieldset {
+      min-width: 0;
+      margin: 0 0 0.65rem;
+      padding: 0.35rem 0.65rem 0.65rem;
+      border: 1px solid var(--line);
+      border-radius: 0.65rem;
+    }
+    legend {
+      font-weight: 700;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    input {
+      accent-color: #855300;
+      width: 1.2rem;
+      height: 1.2rem;
+      flex: none;
+    }
+    ul {
+      padding: 0;
+      margin: 0;
+      list-style: none;
+    }
+    li {
+      padding: 0.65rem 0;
+      border-bottom: 1px solid var(--line);
+      overflow-wrap: anywhere;
+    }
+    #status {
+      min-height: 1.6em;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: inherit;
+      margin-bottom: 0;
+    }
+    @media (max-width: 760px) {
+      main {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+      }
+      main > section,
+      aside {
+        width: 100%;
+      }
+      aside {
+        position: static;
+      }
+      header {
+        padding: 1.25rem 1rem;
+      }
+    }
+  </style>
+  <header>
+    <h1>ร้าน Yam</h1>
+    <p>ทดลองเลือกเมนู จัดจาน และดูใบสั่งครัว</p>
+    <small>เมนูและราคาเสนอสำหรับทดลอง ไม่มีการชำระเงินหรือส่งออเดอร์จริง</small>
+  </header>
+  <main>
+    <section aria-label="รายการอาหาร">
+      <nav id="links" aria-label="หมวดเมนู"><a href="#cart">ดูตะกร้า</a></nav>
+      <div id="menu"></div>
+    </section>
+    <aside id="cart" aria-labelledby="cart-title">
+      <h2 id="cart-title" tabindex="-1">ตะกร้า</h2>
+      <p id="empty">ยังไม่มีรายการ เลือกเมนูเพื่อจัดจานได้เลย</p>
+      <ul id="lines"></ul>
+      <p class="total"><span>ยอดรวม</span><strong id="sum">฿0</strong></p>
+      <button id="ticket" type="button" disabled>ดูตัวอย่างใบสั่งครัว</button>
+      <div id="status" role="status"></div>
+    </aside>
+  </main>
+  <dialog id="choices" aria-labelledby="dish">
+    <form id="form">
+      <div class="row">
+        <h2 id="dish"></h2>
+        <button id="close" type="button">ปิด</button>
+      </div>
+      <div id="groups"></div>
+      <button class="primary" id="add" type="submit"></button>
+    </form>
+  </dialog>
+  <dialog id="kitchen" aria-labelledby="kitchen-title">
+    <div class="row">
+      <h2 id="kitchen-title">ตัวอย่างใบสั่งครัว</h2>
+      <form method="dialog"><button>ปิด</button></form>
+    </div>
+    <pre id="ticket-lines"></pre>
+  </dialog>
+  <script>
+    const q = (id) => document.getElementById(id);
+    const el = (tag, text) => {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const money = (value) => '฿' + value.toLocaleString('th-TH');
+    const size = (extra) => [
+      'ขนาด',
+      [
+        ['ธรรมดา', 0],
+        ['พิเศษ (เพิ่มปริมาณ)', extra],
+      ],
+    ];
+    const egg = ['ท็อปปิ้ง', [['เพิ่มไข่ดาว', 10]], true];
+    const noodles = [
+      'ชนิดเส้น',
+      [
+        ['เส้นใหญ่', 0],
+        ['เส้นหมี่', 0],
+      ],
+    ];
+    const spice = [
+      'ระดับความเผ็ด',
+      [
+        ['เผ็ดปกติ', 0],
+        ['เผ็ดน้อย', 0],
+        ['ไม่เผ็ด', 0],
+      ],
+    ];
+    const catalog = [
+      [
+        'ข้าวจานเดียว',
+        [
+          [
+            'RICE-01',
+            'ข้าวกะเพรา',
+            60,
+            [
+              [
+                'เนื้อสัตว์',
+                [
+                  ['หมูสับ', 0],
+                  ['ไก่', 0],
+                  ['เนื้อวัว', 15],
+                ],
+              ],
+              size(15),
+              egg,
+            ],
+          ],
+          ['RICE-02', 'ข้าวหมูกระเทียม', 65, [size(15), egg]],
+          ['RICE-03', 'ข้าวคะน้าหมูกรอบ', 75, [size(20), egg]],
+          ['RICE-04', 'ข้าวผัดกุ้ง', 80, [size(20), egg]],
+        ],
+      ],
+      [
+        'เมนูเส้น',
+        [
+          ['NOODLE-01', 'ผัดซีอิ๊วหมู', 65, [noodles, size(15)]],
+          ['NOODLE-02', 'ราดหน้าหมูหมัก', 65, [noodles, size(15)]],
+          ['NOODLE-03', 'สุกี้แห้งไก่', 70, [size(15)]],
+        ],
+      ],
+      [
+        'ยำและกับข้าว',
+        [
+          ['SIDE-01', 'ยำวุ้นเส้นหมูสับ', 75, [spice, size(15)]],
+          ['SIDE-02', 'ยำรวมทะเล', 99, [spice, size(25)]],
+          ['SIDE-03', 'ต้มจืดเต้าหู้หมูสับ', 75, []],
+        ],
+      ],
+      [
+        'ของเพิ่มและเครื่องดื่ม',
+        [
+          ['EXTRA-01', 'ไข่ดาว', 10, []],
+          [
+            'EXTRA-02',
+            'ชาไทยเย็น',
+            35,
+            [
+              [
+                'ระดับความหวาน',
+                [
+                  ['หวานปกติ', 0],
+                  ['หวานน้อย', 0],
+                ],
+              ],
+            ],
+          ],
+        ],
+      ],
+    ];
+    const cart = new Map();
+    let active, trigger;
+    function add(item, selected) {
+      const key = JSON.stringify([item[0], selected]);
+      const current = cart.get(key);
+      if (current) current.qty += 1;
+      else
+        cart.set(key, {
+          name: item[1],
+          selected,
+          price: item[2] + selected.reduce((sum, pick) => sum + pick[1], 0),
+          qty: 1,
+        });
+      renderCart();
+      q('status').textContent =
+        'เพิ่ม ' +
+        item[1] +
+        ' แล้ว · ' +
+        [...cart.values()].reduce((sum, line) => sum + line.qty, 0) +
+        ' รายการ';
+    }
+    function selectedOptions() {
+      return active[3].flatMap((group, i) => {
+        const inputs = q('groups').querySelectorAll(
+          'input[name="group-' + i + '"]',
+        );
+        return [...inputs]
+          .filter((input) => input.checked)
+          .map((input) => group[1][Number(input.value)]);
+      });
+    }
+    function selectDish(item, button) {
+      if (!item[3].length) {
+        add(item, []);
+        return;
+      }
+      active = item;
+      trigger = button;
+      q('dish').textContent = item[1];
+      q('groups').replaceChildren();
+      item[3].forEach(([name, options, optional], i) => {
+        const field = el('fieldset');
+        field.append(
+          el('legend', name + (optional ? ' (ไม่บังคับ)' : ' · เลือก 1')),
+        );
+        options.forEach(([caption, extra], j) => {
+          const label = el('label');
+          const input = el('input');
+          input.name = 'group-' + i;
+          input.type = optional ? 'checkbox' : 'radio';
+          input.value = j;
+          input.checked = !optional && j === 0;
+          label.append(
+            input,
+            el('span', caption + (extra ? ' +' + money(extra) : '')),
+          );
+          field.append(label);
+        });
+        q('groups').append(field);
+      });
+      updatePrice();
+      q('choices').showModal();
+      q('groups').querySelector('input').focus();
+    }
+    function updatePrice() {
+      q('add').textContent =
+        'เพิ่มลงตะกร้า · ' +
+        money(
+          active[2] + selectedOptions().reduce((sum, pick) => sum + pick[1], 0),
+        );
+    }
+    function renderCart() {
+      q('lines').replaceChildren();
+      let total = 0;
+      for (const [key, line] of cart) {
+        const row = el('li');
+        const top = el('div');
+        top.className = 'row';
+        const details = el('div');
+        details.append(el('strong', line.qty + ' × ' + line.name));
+        if (line.selected.length) {
+          details.append(
+            el('br'),
+            el('small', line.selected.map((pick) => pick[0]).join(' · ')),
+          );
+        }
+        const remove = el('button', 'ลด 1');
+        remove.type = 'button';
+        remove.setAttribute(
+          'aria-label',
+          'ลดจำนวน ' +
+            line.name +
+            ' ' +
+            line.selected.map((p) => p[0]).join(' '),
+        );
+        remove.onclick = () => {
+          if (--line.qty === 0) cart.delete(key);
+          renderCart();
+          q('cart-title').focus();
+          q('status').textContent = 'ปรับจำนวนแล้ว';
+        };
+        top.append(details, remove);
+        row.append(
+          top,
+          el(
+            'small',
+            money(line.price) + ' ต่อหน่วย · ' + money(line.price * line.qty),
+          ),
+        );
+        total += line.price * line.qty;
+        q('lines').append(row);
+      }
+      q('sum').textContent = money(total);
+      q('empty').hidden = cart.size > 0;
+      q('ticket').disabled = cart.size === 0;
+    }
+    catalog.forEach(([category, items], i) => {
+      const id = 'category-' + i,
+        link = el('a', category),
+        heading = el('h2', category),
+        grid = el('div');
+      link.href = '#' + id;
+      heading.id = id;
+      grid.className = 'menu';
+      q('links').append(link);
+      for (const item of items) {
+        const card = el('article'),
+          image = el('img'),
+          body = el('div'),
+          button = el(
+            'button',
+            item[3].length ? 'เลือกตัวเลือก' : 'เพิ่มลงตะกร้า',
+          );
+        image.src =
+          '../apps/web/public/images/yam-menu/YAM-' + item[0] + '.jpg';
+        image.alt = '';
+        image.loading = 'lazy';
+        button.type = 'button';
+        button.className = 'primary';
+        button.setAttribute('aria-label', button.textContent + ' ' + item[1]);
+        button.onclick = () => selectDish(item, button);
+        body.append(
+          el('h3', item[1]),
+          el(
+            'strong',
+            (item[3].some((group) => group[1].some((pick) => pick[1] > 0))
+              ? 'เริ่มต้น '
+              : '') + money(item[2]),
+          ),
+          button,
+        );
+        card.append(image, body);
+        grid.append(card);
+      }
+      q('menu').append(heading, grid);
+    });
+    q('form').addEventListener('change', updatePrice);
+    q('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      add(active, selectedOptions());
+      q('choices').close();
+    });
+    q('close').onclick = () => q('choices').close();
+    q('choices').addEventListener('close', () => trigger?.focus());
+    q('ticket').onclick = () => {
+      q('ticket-lines').textContent = [...cart.values()]
+        .map(
+          (line) =>
+            line.qty +
+            ' × ' +
+            line.name +
+            (line.selected.length
+              ? '\n' + line.selected.map((p) => p[0]).join(' · ')
+              : ''),
+        )
+        .join('\n\n');
+      q('kitchen').showModal();
+    };
+  </script>
 </html>

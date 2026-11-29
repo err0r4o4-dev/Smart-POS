@@ -31,13 +31,13 @@ beforeEach(() => {
 
 it('offers a route back home without duplicating discovery or merchant actions', () => {
   header();
-  const nav = within(desktopNavigation());
-  expect(nav.getByRole('link', { name: 'กลับหน้าแรก' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'หน้าร้านออนไลน์' })).toHaveAttribute(
     'href',
-    '/',
+    '/shop',
   );
+  const nav = within(desktopNavigation());
   expect(nav.getByRole('button', { name: 'English' })).toBeVisible();
-  expect(nav.getAllByRole('link')).toHaveLength(1);
+  expect(nav.queryAllByRole('link')).toHaveLength(0);
 });
 
 it.each(['anonymous', 'authenticated', 'loading', 'none'])(

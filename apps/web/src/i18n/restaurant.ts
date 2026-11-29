@@ -3,24 +3,31 @@ import { defineMessages } from './defineMessages';
 export const restaurant = defineMessages({
   th: {
     manageDiningTables: 'โต๊ะและ QR',
-    manageDiningTablesDescription: 'เพิ่มโต๊ะ แก้ชื่อหรือจำนวนที่นั่ง และออก QR สำหรับพิมพ์ติดโต๊ะ',
+    manageDiningTablesDescription:
+      'เพิ่มโต๊ะ แก้ชื่อหรือจำนวนที่นั่ง และออก QR สำหรับพิมพ์ติดโต๊ะ',
     diningTableSave: 'บันทึกโต๊ะ',
     diningTableSaved: 'บันทึกโต๊ะแล้ว',
     diningTableReplaceFor: 'ออก QR ใหม่สำหรับ {code}',
     diningTableReplaceAction: 'ออก QR ทดแทน',
-    diningTableReplaceWarning: 'QR เดิมของโต๊ะนี้จะใช้ไม่ได้ ให้ดาวน์โหลดและเปลี่ยนป้ายเป็น QR ใหม่',
-    diningTableSaveUnconfirmed: 'บันทึกไม่สำเร็จหรือยังไม่ทราบผล กรุณาโหลดรายการล่าสุดก่อนลองใหม่',
+    diningTableReplaceWarning:
+      'QR เดิมของโต๊ะนี้จะใช้ไม่ได้ ให้ดาวน์โหลดและเปลี่ยนป้ายเป็น QR ใหม่',
+    diningTableSaveUnconfirmed:
+      'บันทึกไม่สำเร็จหรือยังไม่ทราบผล กรุณาโหลดรายการล่าสุดก่อนลองใหม่',
     tableQRTitle: 'QR สำหรับติดโต๊ะ',
-    tableQRPrintHelp: 'ดาวน์โหลดภาพ QR ของแต่ละโต๊ะแล้วพิมพ์ติดโต๊ะ ลูกค้าสแกนด้วยกล้องมือถือได้',
-    tableQRLocalOnly: 'ลิงก์นี้ใช้ได้เฉพาะเครื่องนี้ หากจะพิมพ์ใช้งานจริง ให้เปิดระบบจากที่อยู่ที่มือถือเข้าถึงได้ก่อนออกรหัส',
+    tableQRPrintHelp:
+      'ดาวน์โหลดภาพ QR ของแต่ละโต๊ะแล้วพิมพ์ติดโต๊ะ ลูกค้าสแกนด้วยกล้องมือถือได้',
+    tableQRLocalOnly:
+      'ลิงก์นี้ใช้ได้เฉพาะเครื่องนี้ หากจะพิมพ์ใช้งานจริง ให้เปิดระบบจากที่อยู่ที่มือถือเข้าถึงได้ก่อนออกรหัส',
     tableQRImage: 'QR สำหรับโต๊ะ {code}',
     tableQRDownloadFor: 'ดาวน์โหลด QR สำหรับโต๊ะ {code}',
     tableQRDownload: 'ดาวน์โหลดภาพ QR',
     tableQRScanTitle: 'สแกน QR โต๊ะ',
     tableMenuPage: 'เมนูประจำโต๊ะ',
     tableQRChecking: 'กำลังตรวจสอบโต๊ะ',
-    tableQRInvalid: 'QR นี้ใช้ไม่ได้แล้ว กรุณาสแกนป้ายล่าสุดที่โต๊ะหรือแจ้งพนักงาน',
-    tableQROrderingUnavailable: 'ยังไม่เปิดรับออเดอร์ผ่าน QR กรุณาสั่งอาหารกับพนักงาน',
+    tableQRInvalid:
+      'QR นี้ใช้ไม่ได้แล้ว กรุณาสแกนป้ายล่าสุดที่โต๊ะหรือแจ้งพนักงาน',
+    tableQROrderingUnavailable:
+      'ยังไม่เปิดรับออเดอร์ผ่าน QR กรุณาสั่งอาหารกับพนักงาน',
     tableQRMenu: 'เมนูอาหาร',
     tableQRMenuEmpty: 'ร้านยังไม่มีรายการเมนู',
     tableQRSearch: 'ค้นหาเมนูอาหาร',
@@ -32,7 +39,8 @@ export const restaurant = defineMessages({
     tableQRCart: 'ตะกร้าของโต๊ะ',
     tableQRCartEmpty: 'ยังไม่มีอาหารในตะกร้า',
     tableQRBackToMenu: 'กลับไปเลือกอาหาร',
-    tableQRStaffOrder: 'แสดงรายการนี้ให้พนักงานเพื่อสั่งอาหาร รายการยังไม่ได้ส่งเข้าครัว',
+    tableQRStaffOrder:
+      'แสดงรายการนี้ให้พนักงานเพื่อสั่งอาหาร รายการยังไม่ได้ส่งเข้าครัว',
     tableQREstimate: 'ยอดอาหารโดยประมาณ',
     tableQRFailed: 'ตรวจสอบโต๊ะไม่สำเร็จ กรุณาลองใหม่หรือแจ้งพนักงาน',
     availabilityTitle: 'เวลาเปิดรับออเดอร์',
@@ -120,28 +128,36 @@ export const restaurant = defineMessages({
   },
   en: {
     manageDiningTables: 'Tables and QR',
-    manageDiningTablesDescription: 'Add tables, edit names and seat counts, and issue printable QR codes.',
+    manageDiningTablesDescription:
+      'Add tables, edit names and seat counts, and issue printable QR codes.',
     diningTableSave: 'Save table',
     diningTableSaved: 'Table saved.',
     diningTableReplaceFor: 'Replace QR for {code}',
     diningTableReplaceAction: 'Issue replacement QR',
-    diningTableReplaceWarning: 'The old QR for this table will stop working. Download and put up the new QR.',
-    diningTableSaveUnconfirmed: 'The save failed or could not be confirmed. Reload the latest tables before trying again.',
+    diningTableReplaceWarning:
+      'The old QR for this table will stop working. Download and put up the new QR.',
+    diningTableSaveUnconfirmed:
+      'The save failed or could not be confirmed. Reload the latest tables before trying again.',
     tableQRTitle: 'Printable table QR codes',
-    tableQRPrintHelp: 'Download and print each table’s QR code. Customers can scan it with their phone camera.',
-    tableQRLocalOnly: 'This link only works on this device. To print codes for customers, open SmartPOS at an address their phones can reach before issuing codes.',
+    tableQRPrintHelp:
+      'Download and print each table’s QR code. Customers can scan it with their phone camera.',
+    tableQRLocalOnly:
+      'This link only works on this device. To print codes for customers, open SmartPOS at an address their phones can reach before issuing codes.',
     tableQRImage: 'QR code for table {code}',
     tableQRDownloadFor: 'Download QR code for table {code}',
     tableQRDownload: 'Download QR image',
     tableQRScanTitle: 'Table QR code',
     tableMenuPage: 'Table menu',
     tableQRChecking: 'Checking your table',
-    tableQRInvalid: 'This QR code is unavailable. Scan the latest code at your table or ask a staff member.',
-    tableQROrderingUnavailable: 'QR ordering is not open yet. Please order with a staff member.',
+    tableQRInvalid:
+      'This QR code is unavailable. Scan the latest code at your table or ask a staff member.',
+    tableQROrderingUnavailable:
+      'QR ordering is not open yet. Please order with a staff member.',
     tableQRMenu: 'Menu',
     tableQRMenuEmpty: 'No menu items yet.',
     tableQRSearch: 'Search menu items',
-    tableQRNoMatches: 'No matching menu items. Try another search or clear the filters.',
+    tableQRNoMatches:
+      'No matching menu items. Try another search or clear the filters.',
     tableQRAdd: 'Add',
     tableQRAddItem: 'Add {item} to cart',
     tableQRViewCart: 'View cart ({count})',
@@ -149,9 +165,11 @@ export const restaurant = defineMessages({
     tableQRCart: 'Your cart',
     tableQRCartEmpty: 'Your cart is empty.',
     tableQRBackToMenu: 'Back to menu',
-    tableQRStaffOrder: 'Show this list to a staff member to order. It has not been sent to the kitchen.',
+    tableQRStaffOrder:
+      'Show this list to a staff member to order. It has not been sent to the kitchen.',
     tableQREstimate: 'Estimated food subtotal',
-    tableQRFailed: 'Could not check your table. Try again or ask a staff member.',
+    tableQRFailed:
+      'Could not check your table. Try again or ask a staff member.',
     availabilityTitle: 'Ordering hours',
     availabilityDraft:
       'Saving these settings does not change storefront ordering yet.',

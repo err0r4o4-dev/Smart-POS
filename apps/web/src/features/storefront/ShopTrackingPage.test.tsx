@@ -158,7 +158,10 @@ it('opens tracking after the automatic checkout return is verified as paid', asy
   request.mockImplementation(async (path: string) =>
     path.endsWith('/payment/recover')
       ? { attempt: { ...attempt, state } }
-      : { ...order, payment_status: state === 'PAID' ? 'PAID_AT_STORE' : 'UNPAID' },
+      : {
+          ...order,
+          payment_status: state === 'PAID' ? 'PAID_AT_STORE' : 'UNPAID',
+        },
   );
   view('/shop/shop/orders/order?payment_return=1', true);
   const check = await screen.findByRole('button', {

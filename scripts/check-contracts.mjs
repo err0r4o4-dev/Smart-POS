@@ -571,7 +571,10 @@ for (const path of [...storefrontPaths, ...restaurantPaths]) {
       assert.deepEqual(operation.security, []);
       if (method === 'post') assert.ok(operation.responses['429']);
     }
-    if (path === '/api/v1/storefronts/{slug}/payment/checkout' && method === 'get') {
+    if (
+      path === '/api/v1/storefronts/{slug}/payment/checkout' &&
+      method === 'get'
+    ) {
       assert.deepEqual(Object.keys(operation.responses).sort(), ['303', '404']);
       assert.equal(operation.responses['303'].headers.Location.required, true);
       continue;
@@ -581,24 +584,48 @@ for (const path of [...storefrontPaths, ...restaurantPaths]) {
     assert.ok(operation.responses['503']);
   }
 }
-const storefrontAssistant = api.paths['/api/v1/storefronts/{slug}/assistant'].post;
+const storefrontAssistant =
+  api.paths['/api/v1/storefronts/{slug}/assistant'].post;
 const tableQR = api.paths['/api/v1/storefronts/table-qr/resolve'].post;
 assert.deepEqual(tableQR.security, []);
 assert.deepEqual(Object.keys(tableQR.responses).sort(), [
-  '200', '400', '403', '404', '429', '503',
+  '200',
+  '400',
+  '403',
+  '404',
+  '429',
+  '503',
 ]);
 assert.deepEqual(
-  Object.keys(tableQR.responses['200'].content['application/json'].schema.properties.data.properties).sort(),
+  Object.keys(
+    tableQR.responses['200'].content['application/json'].schema.properties.data
+      .properties,
+  ).sort(),
   ['code', 'name', 'restaurant'],
 );
-const qrRestaurant = tableQR.responses['200'].content['application/json'].schema.properties.data.properties.restaurant;
+const qrRestaurant =
+  tableQR.responses['200'].content['application/json'].schema.properties.data
+    .properties.restaurant;
 assert.deepEqual(qrRestaurant.required, ['name', 'menu']);
-assert.deepEqual(qrRestaurant.properties.menu.items.required, ['name', 'variant', 'category', 'price']);
-assert.equal(qrRestaurant.properties.menu.items.properties.price.type, 'string');
-const assistantQuestions = storefrontAssistant.requestBody.content['application/json'].schema.properties.questions;
+assert.deepEqual(qrRestaurant.properties.menu.items.required, [
+  'name',
+  'variant',
+  'category',
+  'price',
+]);
+assert.equal(
+  qrRestaurant.properties.menu.items.properties.price.type,
+  'string',
+);
+const assistantQuestions =
+  storefrontAssistant.requestBody.content['application/json'].schema.properties
+    .questions;
 assert.equal(assistantQuestions.maxItems, 4);
 assert.equal(assistantQuestions.items.maxLength, 240);
-assert.equal(api.components.schemas.StorefrontSettings.properties.assistant_enabled.type, 'boolean');
+assert.equal(
+  api.components.schemas.StorefrontSettings.properties.assistant_enabled.type,
+  'boolean',
+);
 const guestCreate = api.paths['/api/v1/storefronts/{slug}/orders'].post;
 const prepaidSettlement =
   api.paths['/api/v1/organizations/{id}/online-orders/{orderId}/settle-prepaid']

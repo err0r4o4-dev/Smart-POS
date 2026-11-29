@@ -120,6 +120,9 @@ func createProduct(ctx context.Context, authorization *organization.Authorizatio
 	if err != nil {
 		return Product{}, databaseError(err)
 	}
+	if err = syncRestaurantMenuCategory(ctx, tx, org, input.CategoryID); err != nil {
+		return Product{}, err
+	}
 	for _, variant := range input.Variants {
 		if err = authorization.Recheck(ctx); err != nil {
 			return Product{}, err
@@ -198,6 +201,9 @@ func (service *Service) UpdateProduct(ctx context.Context, user, org, id string,
 	}
 	_, err = tx.Exec(ctx, "UPDATE products SET name=$3,description=$4,category_id=$5,brand_id=$6,status=$7,revision=revision+1,updated_by=$8,updated_at=now() WHERE organization_id=$1 AND id=$2", org, id, input.Name, input.Description, input.CategoryID, input.BrandID, input.Status, user)
 	if err != nil {
+		return privateReadResult(ctx, authorization, Product{}, err)
+	}
+	if err = syncRestaurantMenuCategory(ctx, tx, org, input.CategoryID); err != nil {
 		return privateReadResult(ctx, authorization, Product{}, err)
 	}
 	if err = authorization.Recheck(ctx); err != nil {

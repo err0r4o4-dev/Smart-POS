@@ -725,7 +725,10 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           <Link className="button" to="/login?returnTo=%2Fsetup">
             {t('auth.signIn')}
           </Link>
-          <Link className="button button-secondary" to="/register?returnTo=%2Fsetup">
+          <Link
+            className="button button-secondary"
+            to="/register?returnTo=%2Fsetup"
+          >
             {t('organization.registerAccount')}
           </Link>
         </Card>

@@ -47,6 +47,9 @@ it('holds setup until a single verification and a refreshed matching session', a
     expect(screen.getByRole('status')).toHaveTextContent(/email verified/i),
   );
   expect(screen.queryByText('Setup content')).not.toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /continue/i })).toHaveAttribute('href', '/setup');
+  expect(screen.getByRole('link', { name: /continue/i })).toHaveAttribute(
+    'href',
+    '/setup',
+  );
   expect(requests.getSession).toHaveBeenCalledTimes(1);
 });

@@ -133,7 +133,8 @@ it.each([
   async (has_store, can_create_store, mode, requiresMFA) => {
     mocks.auth.session!.user.email_verified = true;
     mocks.request.mockImplementation(async (path: string) => {
-      if (path === '/organizations/store-status') return { has_store, can_create_store };
+      if (path === '/organizations/store-status')
+        return { has_store, can_create_store };
       throw new ApiError(403, 'Verify MFA', undefined, 'MFA_REQUIRED');
     });
     mount(true);

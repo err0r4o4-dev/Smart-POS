@@ -812,7 +812,7 @@ const tableSetup = {
   },
 };
 const issuedTokens = [
-  { table_id: 'table-1', code: 'T1', qr_token: 'test-secret-token' },
+  { table_id: 'table-1', code: 'T1', qr_token: 'a'.repeat(64) },
 ];
 
 it('shows the issued QR until readiness review or a restaurant change', async () => {
@@ -836,7 +836,9 @@ it('shows the issued QR until readiness review or a restaurant change', async ()
   const view = renderSetup(['/setup'], true);
   await screen.findByDisplayValue('โต๊ะ');
   fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
-  const image = await screen.findByRole('img', { name: 'QR code for table T1' });
+  const image = await screen.findByRole('img', {
+    name: 'QR code for table T1',
+  });
   const download = screen.getByRole('link', {
     name: 'Download QR code for table T1',
   });
@@ -900,7 +902,7 @@ it.each(['user', 'organization', 'branch'])(
   'shows issued secrets then clears them on %s change',
   async (scope) => {
     mocks.context = {
-      organization: { id: 'org-1' },
+      organization: { id: '11111111-1111-4111-8111-111111111111' },
       membership: { role: 'OWNER' },
     };
     mocks.request.mockImplementation(
@@ -920,7 +922,7 @@ it.each(['user', 'organization', 'branch'])(
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
     expect(
-      await screen.findByDisplayValue(/test-secret-token/),
+      await screen.findByRole('heading', { name: 'QR สำหรับติดโต๊ะ' }),
     ).toBeInTheDocument();
     expect(
       JSON.stringify(
@@ -929,19 +931,18 @@ it.each(['user', 'organization', 'branch'])(
           .getAll()
           .map((query) => query.state.data),
       ),
-    ).not.toContain('test-secret-token');
-    expect(screen.getByRole('button', { name: /คัดลอก/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /ดาวน์โหลด/ })).toBeEnabled();
+    ).not.toContain('a'.repeat(64));
+    expect(screen.getByRole('link', { name: /ดาวน์โหลด QR/ })).toBeVisible();
     if (scope === 'user') mocks.userID = 'another-user';
     if (scope === 'organization')
       mocks.context = {
-        organization: { id: 'org-2' },
+        organization: { id: '22222222-2222-4222-8222-222222222222' },
         membership: { role: 'OWNER' },
       };
     if (scope === 'branch') mocks.branchID = 'branch-2';
     view.refreshView();
     expect(
-      screen.queryByDisplayValue(/test-secret-token/),
+      screen.queryByRole('heading', { name: 'QR สำหรับติดโต๊ะ' }),
     ).not.toBeInTheDocument();
   },
 );
@@ -975,11 +976,11 @@ it('never displays or caches a deferred table token response after the user chan
   await screen.findByLabelText('ชื่อ/เลขโต๊ะ 1');
   await waitFor(() =>
     expect(
-      screen.queryByDisplayValue(/test-secret-token/),
+      screen.queryByRole('heading', { name: 'QR สำหรับติดโต๊ะ' }),
     ).not.toBeInTheDocument(),
   );
   expect(
-    screen.queryByRole('button', { name: /ดาวน์โหลดรหัสลับ/ }),
+    screen.queryByRole('link', { name: /ดาวน์โหลด QR/ }),
   ).not.toBeInTheDocument();
   expect(
     JSON.stringify(
@@ -988,14 +989,14 @@ it('never displays or caches a deferred table token response after the user chan
         .getAll()
         .map((query) => query.state.data),
     ),
-  ).not.toContain('test-secret-token');
+  ).not.toContain('a'.repeat(64));
 });
 
 it.each(['บันทึกไม่สำเร็จ', ''])(
   'discards possibly rotated secrets after table failure %j and allows retry',
   async (message) => {
     mocks.context = {
-      organization: { id: 'org-1' },
+      organization: { id: '11111111-1111-4111-8111-111111111111' },
       membership: { role: 'OWNER' },
     };
     let saves = 0;
@@ -1018,7 +1019,7 @@ it.each(['บันทึกไม่สำเร็จ', ''])(
       expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ'),
     );
     fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-    await screen.findByDisplayValue(/test-secret-token/);
+    await screen.findByRole('heading', { name: 'QR สำหรับติดโต๊ะ' });
     fireEvent.click(screen.getByRole('button', { name: /ย้อนกลับ/ }));
     fireEvent.change(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1'), {
       target: { value: 'โต๊ะใหม่' },
@@ -1030,120 +1031,14 @@ it.each(['บันทึกไม่สำเร็จ', ''])(
       'The secret rotation status may be uncertain.',
     );
     expect(
-      screen.queryByDisplayValue(/test-secret-token/),
+      screen.queryByRole('heading', { name: 'Printable table QR codes' }),
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Save and continue/ }));
     expect(
-      await screen.findByDisplayValue(/test-secret-token/),
+      await screen.findByRole('heading', { name: 'Printable table QR codes' }),
     ).toBeInTheDocument();
   },
 );
-
-it('offers manual selection when copying issued secrets fails', async () => {
-  mocks.context = {
-    organization: { id: 'org-1' },
-    membership: { role: 'OWNER' },
-  };
-  mocks.request.mockImplementation(
-    (path: string, options?: { method?: string }) =>
-      Promise.resolve(
-        options?.method === 'PUT' && path.endsWith('/tables')
-          ? { ...tableSetup, issued_table_qr_tokens: issuedTokens }
-          : tableSetup,
-      ),
-  );
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: undefined,
-  });
-  renderSetup();
-  await waitFor(() =>
-    expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ'),
-  );
-  fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-  await screen.findByDisplayValue(/test-secret-token/);
-  fireEvent.click(screen.getByRole('button', { name: /คัดลอก/ }));
-  expect(await screen.findByText(/^คัดลอกไม่สำเร็จ/)).toHaveAttribute(
-    'role',
-    'status',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'English' }));
-  expect(screen.getByText(/^Copy failed/)).toHaveAttribute('role', 'status');
-  expect(
-    (screen.getByLabelText('Table secret') as HTMLTextAreaElement).value,
-  ).toContain('test-secret-token');
-});
-
-it('shows download failure when creating the local secret export fails', async () => {
-  mocks.context = {
-    organization: { id: 'org-1' },
-    membership: { role: 'OWNER' },
-  };
-  mocks.request.mockImplementation(
-    (path: string, options?: { method?: string }) =>
-      Promise.resolve(
-        options?.method === 'PUT' && path.endsWith('/tables')
-          ? { ...tableSetup, issued_table_qr_tokens: issuedTokens }
-          : tableSetup,
-      ),
-  );
-  Object.defineProperty(URL, 'createObjectURL', {
-    configurable: true,
-    value: vi.fn(() => {
-      throw new Error('unsupported');
-    }),
-  });
-  renderSetup();
-  await waitFor(() =>
-    expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ'),
-  );
-  fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-  await screen.findByDisplayValue(/test-secret-token/);
-  fireEvent.click(screen.getByRole('button', { name: /ดาวน์โหลดรหัสลับ/ }));
-  expect(await screen.findByText(/^ดาวน์โหลดไม่สำเร็จ/)).toHaveAttribute(
-    'role',
-    'status',
-  );
-});
-
-it('shows download failure when revoking the local secret export URL fails', async () => {
-  mocks.context = {
-    organization: { id: 'org-1' },
-    membership: { role: 'OWNER' },
-  };
-  mocks.request.mockImplementation(
-    (path: string, options?: { method?: string }) =>
-      Promise.resolve(
-        options?.method === 'PUT' && path.endsWith('/tables')
-          ? { ...tableSetup, issued_table_qr_tokens: issuedTokens }
-          : tableSetup,
-      ),
-  );
-  Object.defineProperty(URL, 'createObjectURL', {
-    configurable: true,
-    value: vi.fn(() => 'blob:issued-secrets'),
-  });
-  Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true,
-    value: vi.fn(() => {
-      throw new Error('revoke failed');
-    }),
-  });
-  renderSetup();
-  await waitFor(() =>
-    expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ'),
-  );
-  fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-  await screen.findByDisplayValue(/test-secret-token/);
-  fireEvent.click(screen.getByRole('button', { name: /ดาวน์โหลดรหัสลับ/ }));
-  await waitFor(() =>
-    expect(screen.getByText(/^ดาวน์โหลดไม่สำเร็จ/)).toHaveAttribute(
-      'role',
-      'status',
-    ),
-  );
-  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:issued-secrets');
-});
 
 it('does not export deferred secrets after an owner becomes a non-owner', async () => {
   mocks.context = {
@@ -2059,7 +1954,9 @@ it('completes restaurant setup without a branch and returns to table management'
   renderSetup(['/setup?returnTo=%2Fsettings%2Ftables'], true);
   fireEvent.click(await screen.findByRole('button', { name: 'Open store' }));
 
-  expect(await screen.findByRole('heading', { name: 'Tables and QR' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Tables and QR' }),
+  ).toBeVisible();
   expect(mocks.request).toHaveBeenCalledWith(
     '/organizations/org-1/restaurant/setup',
     expect.anything(),

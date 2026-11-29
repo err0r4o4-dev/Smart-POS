@@ -194,10 +194,10 @@ for (const width of [320, 375, 768, 1440]) {
     await page
       .getByRole('button', { name: 'Open VELO Assistant chat', exact: true })
       .click();
-    const chat = page.getByRole('dialog', { name: /Restaurant guide|ไกด์หาร้านอาหาร/ });
-    await expect(
-      chat.getByText(/Ask for a store by name/),
-    ).toBeVisible();
+    const chat = page.getByRole('dialog', {
+      name: /Restaurant guide|ไกด์หาร้านอาหาร/,
+    });
+    await expect(chat.getByText(/Ask for a store by name/)).toBeVisible();
     await chat
       .getByRole('textbox', { name: 'Type your message' })
       .fill('ข้อความของฉัน My message');
@@ -205,9 +205,7 @@ for (const width of [320, 375, 768, 1440]) {
     await expect(
       chat.getByRole('textbox', { name: 'พิมพ์ข้อความ' }),
     ).toHaveValue('ข้อความของฉัน My message');
-    await expect(
-      chat.getByText(/ลองถามชื่อร้าน ประเภทร้าน/),
-    ).toBeVisible();
+    await expect(chat.getByText(/ลองถามชื่อร้าน ประเภทร้าน/)).toBeVisible();
     await chat.getByRole('textbox', { name: 'พิมพ์ข้อความ' }).focus();
     await page.keyboard.press('Escape');
     await expect(chat).not.toBeVisible();

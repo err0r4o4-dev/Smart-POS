@@ -355,12 +355,16 @@ export function HelpPage() {
             type="search"
             className="help-search-input"
             placeholder={t(
-              isGuest ? 'help.guestSearchPlaceholder' : 'help.searchPlaceholder',
+              isGuest
+                ? 'help.guestSearchPlaceholder'
+                : 'help.searchPlaceholder',
             )}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             aria-label={t(
-              isGuest ? 'help.guestSearchPlaceholder' : 'help.searchPlaceholder',
+              isGuest
+                ? 'help.guestSearchPlaceholder'
+                : 'help.searchPlaceholder',
             )}
           />
           {search && (
@@ -441,7 +445,11 @@ export function HelpPage() {
           {filteredGuides.map((guide) => {
             const Icon = guide.icon;
             return (
-              <article id={guide.id} key={guide.id} className="help-guide-card card">
+              <article
+                id={guide.id}
+                key={guide.id}
+                className="help-guide-card card"
+              >
                 <div className="help-guide-card-icon" aria-hidden="true">
                   <Icon size={24} className="help-icon" />
                 </div>

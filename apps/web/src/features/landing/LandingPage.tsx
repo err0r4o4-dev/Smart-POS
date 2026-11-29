@@ -67,7 +67,6 @@ const merchantFeatures: { label: TranslationKey; icon: LucideIcon }[] = [
   { label: 'landing.merchantReports', icon: ChartLine },
 ];
 
-
 function shopSearch(query: string) {
   return `${paths.shop}?q=${encodeURIComponent(query)}`;
 }
@@ -262,20 +261,27 @@ function MerchantActions() {
   const { state, refresh } = useAuth();
   const user = state.session?.user;
   const stores = useStoreStatus(user?.email_verified ? user.id : undefined);
-  const checking = state.status === 'loading' ||
-    (user?.email_verified && stores.isPending);
-  const target = state.status === 'anonymous'
-    ? paths.setup
-    : user?.email_verified === false
-      ? authLink(paths.verifyEmail, paths.setup)
-      : stores.data?.hasStore
-        ? paths.workspace
-        : stores.data?.canCreate ? paths.setup : null;
+  const checking =
+    state.status === 'loading' || (user?.email_verified && stores.isPending);
+  const target =
+    state.status === 'anonymous'
+      ? paths.setup
+      : user?.email_verified === false
+        ? authLink(paths.verifyEmail, paths.setup)
+        : stores.data?.hasStore
+          ? paths.workspace
+          : stores.data?.canCreate
+            ? paths.setup
+            : null;
 
   return (
     <div className="landing-merchant-actions">
       {checking ? (
-        <button className="button landing-merchant-action" type="button" disabled>
+        <button
+          className="button landing-merchant-action"
+          type="button"
+          disabled
+        >
           {t('landing.checking')}
         </button>
       ) : state.status === 'error' || stores.isError ? (
@@ -285,15 +291,25 @@ function MerchantActions() {
             className="button button-secondary"
             type="button"
             disabled={stores.isFetching}
-            onClick={() => void (state.status === 'error' ? refresh() : stores.refetch())}
+            onClick={() =>
+              void (state.status === 'error' ? refresh() : stores.refetch())
+            }
           >
             {t('common.retry')}
           </button>
         </>
       ) : target ? (
         <>
-          <Link className="button landing-merchant-action" to={target} onClick={clearGoogleReturn}>
-            {t(target === paths.workspace ? 'auth.manageStore' : 'landing.merchantSignUp')}
+          <Link
+            className="button landing-merchant-action"
+            to={target}
+            onClick={clearGoogleReturn}
+          >
+            {t(
+              target === paths.workspace
+                ? 'auth.manageStore'
+                : 'landing.merchantSignUp',
+            )}
             <ArrowRight size={18} aria-hidden="true" />
           </Link>
           {state.status === 'anonymous' && (
@@ -377,8 +393,7 @@ function RecommendedShops() {
           icon={isAuthenticated ? Star : MapPin}
           title={sectionTitle}
           action={{ to: paths.shop, label: t('landing.viewAllShops') }}
-        >
-        </SectionHeading>
+        ></SectionHeading>
         {directory.isPending && (
           <Loading>{t('storefront.loadingStorefronts')}</Loading>
         )}
@@ -395,10 +410,7 @@ function RecommendedShops() {
                 {t('storefront.noPublishedStoresYet')}
               </p>
             ) : (
-              <ul
-                className="landing-shops"
-                aria-label={sectionTitle}
-              >
+              <ul className="landing-shops" aria-label={sectionTitle}>
                 {shops.map((shop) => (
                   <li key={shop.slug}>
                     <LandingShopCard

@@ -829,7 +829,12 @@ describe('storefront reference layout', () => {
       'เปิด 24 ชั่วโมงทุกวัน ไม่มีวันหยุด',
       'ปิดรับออเดอร์ชั่วคราว',
     ],
-    [true, 'Store info', 'Open 24 hours every day', 'Orders temporarily closed'],
+    [
+      true,
+      'Store info',
+      'Open 24 hours every day',
+      'Orders temporarily closed',
+    ],
   ] as const)(
     'shows Yam open 24/7 without overriding a pause in online orders (English=%s)',
     async (english, tab, hours, paused) => {
@@ -1016,4 +1021,3 @@ it('enriches a known pilot store with rating, phone, hours and area-free pickup 
   const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
   expect(within(reviews).getByText(/4.8 จาก 5 · 142 รีวิว/)).toBeVisible();
 });
-

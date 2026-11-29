@@ -51,7 +51,9 @@ for (const width of [
       'ค้นหาร้านอาหารในชุมชนของคุณ',
     );
     await expect(
-      page.getByRole('list', { name: 'ร้านค้าใกล้เคียง' }).getByRole('listitem'),
+      page
+        .getByRole('list', { name: 'ร้านค้าใกล้เคียง' })
+        .getByRole('listitem'),
     ).toHaveCount(4);
     await expect(
       page.getByRole('navigation', { name: 'Main navigation' }),
@@ -157,7 +159,10 @@ test('filters published stores, keeps favorites, and opens the shop cart selecto
   await page.getByRole('link', { name: 'เริ่มร้านค้า' }).click();
   await expect(page).toHaveURL('/setup');
   await page.goto('/');
-  await page.getByRole('banner').getByRole('link', { name: 'เข้าสู่ระบบ', exact: true }).click();
+  await page
+    .getByRole('banner')
+    .getByRole('link', { name: 'เข้าสู่ระบบ', exact: true })
+    .click();
   await expect(page).toHaveURL(/\/login$/);
 });
 

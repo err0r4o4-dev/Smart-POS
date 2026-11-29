@@ -32,7 +32,12 @@
   --shadow-floating: 0 14px 40px rgba(43, 34, 20, 0.1);
   --shadow-control: 0 2px 5px rgba(32, 38, 53, 0.035);
   --focus-ring: 0 0 0 4px rgba(255, 197, 47, 0.22);
-  --brand-gradient: linear-gradient(180deg, #ffdc32 0%, #ffc514 42%, #ffab08 100%);
+  --brand-gradient: linear-gradient(
+    180deg,
+    #ffdc32 0%,
+    #ffc514 42%,
+    #ffab08 100%
+  );
   --brand-soft-gradient: linear-gradient(135deg, #fff8e5, #ffe6a0);
   --discovery-hero-background: radial-gradient(
     ellipse at 46% 45%,

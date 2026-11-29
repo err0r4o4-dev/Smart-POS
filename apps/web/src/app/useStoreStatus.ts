@@ -16,11 +16,15 @@ export function useStoreStatus(userID?: string, refetchOnWindowFocus = true) {
         { signal },
       );
       if (
-        typeof result !== 'object' || result === null ||
-        !('has_store' in result) || typeof result.has_store !== 'boolean' ||
-        !('can_create_store' in result) || typeof result.can_create_store !== 'boolean' ||
+        typeof result !== 'object' ||
+        result === null ||
+        !('has_store' in result) ||
+        typeof result.has_store !== 'boolean' ||
+        !('can_create_store' in result) ||
+        typeof result.can_create_store !== 'boolean' ||
         (result.has_store && result.can_create_store)
-      ) throw new ApiError(502, 'Unexpected store status response');
+      )
+        throw new ApiError(502, 'Unexpected store status response');
       return { hasStore: result.has_store, canCreate: result.can_create_store };
     },
     gcTime: 0,

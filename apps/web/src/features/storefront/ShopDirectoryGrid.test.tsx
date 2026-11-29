@@ -306,4 +306,3 @@ it('enriches known pilot store cards with categories and baseline reviews when u
   expect(card.getByText('98 รีวิว')).toBeVisible();
   expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
 });
-

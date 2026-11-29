@@ -138,6 +138,8 @@ it('adds a table without a manual code input and displays the server-generated c
     }),
   );
   expect(
-    await screen.findByRole('link', { name: 'Download QR code for table TABLE_3' }),
+    await screen.findByRole('link', {
+      name: 'Download QR code for table TABLE_3',
+    }),
   ).toBeVisible();
 });

@@ -110,20 +110,32 @@ for (const width of [360, 390, 1280]) {
     await fixture(page, baseURL!);
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'สำรวจร้านตามพื้นที่' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'พื้นที่', exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'สำรวจร้านตามพื้นที่' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'พื้นที่', exact: true }),
+    ).toHaveCount(0);
     const search = page.getByRole('button', { name: 'ค้นหา', exact: true });
     await search.focus();
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/shop$/);
-    await expect(page.getByRole('link', { name: 'พื้นที่', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('combobox', { name: 'เลือกพื้นที่' })).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'พื้นที่', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('combobox', { name: 'เลือกพื้นที่' }),
+    ).toHaveCount(0);
     const shop = page.getByRole('link', { name: store.name, exact: true });
     await expect(shop).toBeVisible();
     await page.addStyleTag({ content: 'html { font-size: 200%; }' });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
     await shop.click();
-    await expect(page.getByRole('heading', { level: 1, name: store.name })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: store.name }),
+    ).toBeVisible();
   });
 }
 
@@ -136,8 +148,12 @@ test('legacy area links redirect to the directory and keep supported filters', a
   await expect(page).toHaveURL(/\/shop$/);
   await page.goto('/areas/campus?q=fixture&filter=open&sort=name&view=cart');
   await expect(page).toHaveURL(/\/shop\?q=fixture&filter=open&sort=name$/);
-  await expect(page.getByRole('searchbox', { name: 'ค้นหาร้าน' })).toHaveValue('fixture');
-  await expect(page.getByRole('button', { name: 'เปิดรับออเดอร์' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('searchbox', { name: 'ค้นหาร้าน' })).toHaveValue(
+    'fixture',
+  );
+  await expect(
+    page.getByRole('button', { name: 'เปิดรับออเดอร์' }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('directory restores its filters and scroll after visiting a store', async ({
@@ -155,7 +171,10 @@ test('directory restores its filters and scroll after visiting a store', async (
   await page.getByRole('button', { name: 'ค้นหา', exact: true }).click();
   await expect(page).toHaveURL(/\/shop$/);
   await expect(
-    page.getByRole('heading', { name: 'ค้นหาร้านอาหารในชุมชนของคุณ', level: 1 }),
+    page.getByRole('heading', {
+      name: 'ค้นหาร้านอาหารในชุมชนของคุณ',
+      level: 1,
+    }),
   ).toBeVisible();
   const search = page.getByRole('searchbox', {
     name: 'ค้นหาร้าน',
@@ -178,7 +197,6 @@ test('directory restores its filters and scroll after visiting a store', async (
   await expect
     .poll(() => page.evaluate(() => window.scrollY))
     .toBe(previousScroll);
-
 });
 
 test('mobile directory keeps the quick filters and reveals store types on demand', async ({

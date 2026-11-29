@@ -140,7 +140,8 @@ export const help = defineMessages({
     guestFaqStoreQ: 'หากต้องการเปิดร้านค้ากับ VELOPOS ต้องเริ่มต้นอย่างไร?',
     guestFaqStoreA:
       'กดสมัครสมาชิกและยืนยันอีเมล จากนั้นเลือกเมนูเริ่มต้นสร้างร้านค้าเพื่อกรอกข้อมูลสาขาและเผยแพร่หน้าร้านออนไลน์',
-    guestFaqSupportQ: 'หากพบปัญหาเกี่ยวกับคำสั่งซื้อหรือการใช้งานควรติดต่อช่องทางใด?',
+    guestFaqSupportQ:
+      'หากพบปัญหาเกี่ยวกับคำสั่งซื้อหรือการใช้งานควรติดต่อช่องทางใด?',
     guestFaqSupportA:
       'สามารถติดต่อร้านค้าโดยตรงผ่านข้อมูลติดต่อในหน้าร้านนั้น หรือติดต่อทีมสนับสนุน VELOPOS ในช่วงเวลาทำการ 08:00 - 22:00 น.',
     guestSupportContact:
@@ -289,7 +290,8 @@ export const help = defineMessages({
     guestFaqStoreQ: 'How do I get started opening a store on VELOPOS?',
     guestFaqStoreA:
       'Create an account, verify your email address, and go to store setup to configure your branch and online menu.',
-    guestFaqSupportQ: 'Who should I contact if there is an issue with an order?',
+    guestFaqSupportQ:
+      'Who should I contact if there is an issue with an order?',
     guestFaqSupportA:
       'Reach out to the restaurant using the contact details on its storefront page, or contact VELOPOS support during operating hours (08:00 - 22:00).',
     guestSupportContact:

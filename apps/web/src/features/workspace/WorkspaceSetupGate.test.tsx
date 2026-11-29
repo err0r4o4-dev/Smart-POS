@@ -205,7 +205,9 @@ it('opens table management with completed restaurant setup even when a branch re
     return { complete: true };
   });
   mount('/settings/tables');
-  expect(await screen.findByRole('heading', { name: 'Tables and QR' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'Tables and QR' }),
+  ).toBeVisible();
   expect(mocks.getSetup).toHaveBeenCalledExactlyOnceWith(
     { organizationID: 'org-1', branchID: '' },
     expect.any(AbortSignal),
@@ -220,7 +222,9 @@ it('sends table management to restaurant setup when only the old branch is compl
   expect(
     await screen.findByRole('heading', { name: 'Setup for Tables and QR' }),
   ).toBeVisible();
-  expect(screen.queryByRole('heading', { name: 'Tables and QR' })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('heading', { name: 'Tables and QR' }),
+  ).not.toBeInTheDocument();
 });
 
 it('does not mount work while completion is unknown', async () => {

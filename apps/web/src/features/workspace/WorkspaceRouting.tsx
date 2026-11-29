@@ -56,8 +56,7 @@ function SetupCompletionGate({
     );
   if (setup.isPending || !setup.isFetchedAfterMount)
     return <Loading>{t('organization.setupLoading')}</Loading>;
-  if (setup.data.complete !== true)
-    return <Navigate to={setupPath} replace />;
+  if (setup.data.complete !== true) return <Navigate to={setupPath} replace />;
   return <Outlet />;
 }
 

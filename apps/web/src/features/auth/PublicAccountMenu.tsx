@@ -109,17 +109,17 @@ function AccountDisclosure({
           <span>{t('auth.myAccount')}</span>
         </Link>
         {verified && stores.data?.hasStore && !stores.isError && (
-            <Link
-              to={paths.workspace}
-              className="account-menu-item"
-              onClick={clearGoogleReturn}
-            >
-              <span className="account-menu-item-icon" aria-hidden="true">
-                <Store size={16} />
-              </span>
-              <span>{t('auth.manageStore')}</span>
-            </Link>
-          )}
+          <Link
+            to={paths.workspace}
+            className="account-menu-item"
+            onClick={clearGoogleReturn}
+          >
+            <span className="account-menu-item-icon" aria-hidden="true">
+              <Store size={16} />
+            </span>
+            <span>{t('auth.manageStore')}</span>
+          </Link>
+        )}
         {verified && stores.isError && (
           <button
             type="button"

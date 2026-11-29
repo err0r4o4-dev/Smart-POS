@@ -14,9 +14,7 @@ export function useShopDirectory(enabled = true) {
         signal,
         storeMode: () => {},
       });
-      return Array.isArray(entries)
-        ? enrichDirectoryEntries(entries)
-        : entries;
+      return Array.isArray(entries) ? enrichDirectoryEntries(entries) : entries;
     },
     retry: false,
   });

@@ -51,10 +51,12 @@ async function mockAccount(
       case '/api/v1/organizations/store-status':
         expect(signedIn).toBe(true);
         return route.fulfill({
-          json: { data: {
-            has_store: access !== 'customer',
-            can_create_store: access === 'customer',
-          } },
+          json: {
+            data: {
+              has_store: access !== 'customer',
+              can_create_store: access === 'customer',
+            },
+          },
         });
       case '/api/v1/organizations':
         return access === 'mfa'
@@ -97,7 +99,8 @@ for (const { width, access, enlarged } of [
     await page.goto(directory);
     const storeAccess = page.waitForResponse(
       (response) =>
-        new URL(response.url()).pathname === '/api/v1/organizations/store-status',
+        new URL(response.url()).pathname ===
+        '/api/v1/organizations/store-status',
     );
     await page
       .getByRole('banner')
@@ -170,10 +173,14 @@ test('store enrollment keeps the setup destination for an existing account', asy
   await page.goto('/');
   await page.getByRole('link', { name: 'เริ่มร้านค้า', exact: true }).click();
   await expect(page).toHaveURL('/setup');
-  await expect(page.getByRole('link', { name: 'สมัครบัญชี', exact: true })).toHaveAttribute('href', '/register?returnTo=%2Fsetup');
+  await expect(
+    page.getByRole('link', { name: 'สมัครบัญชี', exact: true }),
+  ).toHaveAttribute('href', '/register?returnTo=%2Fsetup');
   await page.getByRole('link', { name: 'เข้าสู่ระบบ', exact: true }).click();
   await expect(page).toHaveURL('/login?returnTo=%2Fsetup');
-  await page.getByLabel('ที่อยู่อีเมล', { exact: true }).fill('person@example.test');
+  await page
+    .getByLabel('ที่อยู่อีเมล', { exact: true })
+    .fill('person@example.test');
   await page.getByLabel('รหัสผ่าน', { exact: true }).fill('fixture-password');
   await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click();
   await expect(page).toHaveURL('/setup');

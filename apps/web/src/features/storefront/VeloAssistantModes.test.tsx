@@ -76,9 +76,13 @@ it('answers a merchant with the kitchen help article', () => {
 it('offers an editable unsent report when the store cannot accept orders', () => {
   setup({ mode: 'merchant', organizationName: 'Corner Bistro' });
   ask('We cannot accept orders right now');
-  fireEvent.click(screen.getByRole('button', { name: 'Prepare a report for this issue' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Prepare a report for this issue' }),
+  );
   const draft = screen.getByRole('textbox', { name: 'Problem report draft' });
   expect((draft as HTMLTextAreaElement).value).toContain('Corner Bistro');
-  expect((draft as HTMLTextAreaElement).value).toContain('Unable to accept orders');
+  expect((draft as HTMLTextAreaElement).value).toContain(
+    'Unable to accept orders',
+  );
   expect(screen.getByText(/hasn.t been sent/)).toBeInTheDocument();
 });

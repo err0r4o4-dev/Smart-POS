@@ -111,7 +111,9 @@ function DiningTables({
         [
           ...(tables ?? []).filter((table) => table.code !== result.table.code),
           result.table,
-        ].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })),
+        ].sort((a, b) =>
+          a.code.localeCompare(b.code, undefined, { numeric: true }),
+        ),
       );
       const returnedQR = result.issued_qr;
       if (returnedQR) setIssued((items) => [...items, returnedQR]);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
-const coverPattern = /^\/images\/[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif)$/;
+const coverPattern =
+  /^\/images\/[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif)$/;
 
 export function ShopCoverImage({
   cover,

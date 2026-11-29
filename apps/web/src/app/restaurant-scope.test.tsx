@@ -147,6 +147,7 @@ it('exposes only clean root restaurant paths in sidebar navigation', () => {
     '/orders',
     '/kitchen',
     '/menu',
+    '/settings/tables',
     '/sales',
     '/receipts',
     '/refunds',

@@ -30,10 +30,12 @@
 ### Task 1: Storefront Profile Enrichment Module & Tests
 
 **Files:**
+
 - Create: `apps/web/src/features/storefront/storefront-profiles.ts`
 - Test: `apps/web/src/features/storefront/storefront-profiles.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `STOREFRONT_PROFILES: Readonly<Record<string, StorefrontProfile>>`
   - `cleanPickupInstructions(text: string | undefined): string`
@@ -49,6 +51,7 @@
 ### Task 2: Integrate Enrichment into Directory, Storefront Views & Remove Area Copy
 
 **Files:**
+
 - Modify: `apps/web/src/features/storefront/useShopDirectory.ts`
 - Modify: `apps/web/src/features/storefront/ShopDirectoryGrid.tsx`
 - Modify: `apps/web/src/features/storefront/ShopCatalog.tsx`
@@ -58,6 +61,7 @@
 - Test: `apps/web/src/features/landing/LandingPage.test.tsx`, `apps/web/src/features/storefront/ShopDirectoryGrid.test.tsx`, `apps/web/src/features/storefront/StorefrontPage.test.tsx`
 
 **Interfaces:**
+
 - Consumes: `enrichDirectoryEntries`, `enrichShopSettings`, `enrichDirectoryEntry` from `./storefront-profiles`
 
 - [ ] **Step 1: Add tests in `ShopDirectoryGrid.test.tsx` and `StorefrontPage.test.tsx` verifying known store category/rating enrichment and soi-free pickup instructions**

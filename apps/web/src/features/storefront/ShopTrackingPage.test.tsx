@@ -266,37 +266,49 @@ it('blocks provider navigation if session storage cannot save the tracking token
   write.mockRestore();
 });
 
-it('rejects a provider link containing the private tracking token', async () => {
-  request.mockImplementation(async (path: string) =>
-    path.endsWith('/track')
-      ? order
-      : {
-          attempt,
-          url: `https://checkout.stripe.com/c/pay/cs_test_123?access=${token}`,
-        },
-  );
-  view();
-  fireEvent.click(await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }));
-  expect(await screen.findByRole('alert')).toBeVisible();
-  expect(
-    screen.queryByRole('link', { name: 'ไปหน้าชำระเงิน' }),
-  ).not.toBeInTheDocument();
-});
-it('starts checkout only on request and offers a validated provider link', async () => {
-  view();
-  const start = await screen.findByRole('button', { name: 'เริ่มชำระเงิน' });
-  expect(request).toHaveBeenCalledTimes(1);
-  fireEvent.click(start);
-  expect(
-    await screen.findByRole('link', { name: 'ไปหน้าชำระเงิน' }),
-  ).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/cs_test_123');
-  expect(request).toHaveBeenCalledWith(
-    '/shop/payment/checkout',
-    expect.objectContaining({
-      body: { order_id: 'order', access_token: token },
-    }),
-  );
-});
+it.each(['/c/pay/', '/pay/c/'])(
+  'rejects a %s provider link containing the private tracking token',
+  async (pathPrefix) => {
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track')
+        ? order
+        : {
+            attempt,
+            url: `https://checkout.stripe.com${pathPrefix}cs_test_123?access=${token}`,
+          },
+    );
+    view();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }),
+    );
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+    ).not.toBeInTheDocument();
+  },
+);
+it.each(['/c/pay/', '/pay/c/'])(
+  'starts checkout only on request and offers a validated %s provider link',
+  async (pathPrefix) => {
+    const url = `https://checkout.stripe.com${pathPrefix}cs_test_123#provider%2Ffragment`;
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track') ? order : { attempt, url },
+    );
+    view();
+    const start = await screen.findByRole('button', { name: 'เริ่มชำระเงิน' });
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.click(start);
+    expect(
+      await screen.findByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+    ).toHaveAttribute('href', url);
+    expect(request).toHaveBeenCalledWith(
+      '/shop/payment/checkout',
+      expect.objectContaining({
+        body: { order_id: 'order', access_token: token },
+      }),
+    );
+  },
+);
 it('rejects an unsafe checkout URL', async () => {
   request.mockImplementation(async (path: string) =>
     path.endsWith('/track')

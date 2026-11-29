@@ -805,6 +805,22 @@ paths:
           required: true,
           schema: { type: string, pattern: '^[a-z][a-z0-9-]{2,49}$' },
         }
+    get:
+      operationId: redirectToCustomerCheckoutPage
+      security: []
+      description: Redirects a direct visit to the storefront Checkout page without starting a payment. Request query parameters are not forwarded.
+      responses:
+        '303':
+          description: Open the storefront Checkout page.
+          headers:
+            Location:
+              required: true
+              schema: { type: string, format: uri-reference }
+        '404':
+          description: Invalid storefront slug.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorefrontError' }
     post:
       operationId: createCustomerCheckout
       security: []

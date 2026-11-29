@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"smartpos/api/internal/platform/httpx"
 	"smartpos/api/internal/platform/stripe"
 )
 
@@ -16,25 +17,47 @@ type CustomerCheckout struct {
 
 func (service *Service) CreateCustomerCheckout(ctx context.Context, slug string, input TrackingInput) (CustomerCheckout, error) {
 	if service.CustomerPayments == nil || !service.CustomerPayments.Enabled() {
-		return CustomerCheckout{}, stripe.ErrUnavailable
+		return CustomerCheckout{}, service.logCheckoutFailure(ctx, "configuration", stripe.ErrUnavailable)
 	}
 	if _, err := service.BeginCustomerPayment(ctx, slug, input); err != nil {
-		return CustomerCheckout{}, err
+		return CustomerCheckout{}, service.logCheckoutFailure(ctx, "begin_payment", err)
 	}
 	attempt, charge, err := service.prepareCustomerDispatch(ctx, slug, input)
 	if err != nil {
-		return CustomerCheckout{}, err
+		return CustomerCheckout{}, service.logCheckoutFailure(ctx, "prepare_dispatch", err)
 	}
 	if attempt.SessionID != nil {
-		return service.RecoverCustomerCheckout(ctx, slug, input)
+		result, err := service.RecoverCustomerCheckout(ctx, slug, input)
+		return result, service.logCheckoutFailure(ctx, "recover_session", err)
 	}
 	network, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	session, err := service.CustomerPayments.CreateCustomerCheckout(network, charge)
 	if err != nil {
+		service.logCheckoutFailure(ctx, "create_session", err)
 		return CustomerCheckout{}, paymentError(err)
 	}
-	return service.recordCustomerObservation(ctx, slug, input, session, "CREATE_RESPONSE")
+	result, err := service.recordCustomerObservation(ctx, slug, input, session, "CREATE_RESPONSE")
+	return result, service.logCheckoutFailure(ctx, "record_observation", err)
+}
+
+func (service *Service) logCheckoutFailure(ctx context.Context, stage string, err error) error {
+	if err == nil || service.CheckoutLogger == nil {
+		return err
+	}
+	reason, status := stripe.CustomerCheckoutDiagnostic(err)
+	if reason == "" && (errors.Is(err, ErrNotFound) || errors.Is(err, ErrInput)) {
+		return err
+	}
+	fields := []any{"request_id", httpx.RequestID(ctx), "stage", stage}
+	if reason != "" {
+		fields = append(fields, "reason", reason)
+	}
+	if status != 0 {
+		fields = append(fields, "provider_status", status)
+	}
+	service.CheckoutLogger.WarnContext(ctx, "customer_checkout_failed", fields...)
+	return err
 }
 
 func (service *Service) RecoverCustomerCheckout(ctx context.Context, slug string, input TrackingInput) (CustomerCheckout, error) {

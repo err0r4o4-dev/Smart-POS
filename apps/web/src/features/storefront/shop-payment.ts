@@ -91,7 +91,7 @@ function checkoutUrl(value: unknown, token: string): string {
       url.host === 'checkout.stripe.com' &&
       !url.username &&
       !url.password &&
-      /^\/c\/pay\/cs_test_[A-Za-z0-9]{1,220}$/.test(url.pathname) &&
+      /^\/(?:c\/pay|pay\/c)\/cs_test_[A-Za-z0-9]{1,220}$/.test(url.pathname) &&
       !decodeURIComponent(url.href).toLowerCase().includes(token.toLowerCase())
     )
       return url.href;

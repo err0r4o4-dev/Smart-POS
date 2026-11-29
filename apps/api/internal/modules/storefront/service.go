@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"log/slog"
 	"smartpos/api/internal/modules/inventory"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/platform/stripe"
@@ -25,6 +26,7 @@ type CustomerPaymentGateway interface {
 type Service struct {
 	Organization     *organization.Service
 	CustomerPayments CustomerPaymentGateway
+	CheckoutLogger   *slog.Logger
 }
 
 func dbError(err error) error {

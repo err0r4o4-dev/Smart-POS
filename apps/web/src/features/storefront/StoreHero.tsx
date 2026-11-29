@@ -101,24 +101,6 @@ export function StoreHero(
                 </span>
               </span>
             )}
-            {table ? (
-              <span className="customer-store-status">{table.label}</span>
-            ) : (
-              store && (
-                <span
-                  className={
-                    store.accepting_orders
-                      ? 'customer-store-status is-open'
-                      : 'customer-store-status'
-                  }
-                >
-                  <span className="customer-status-dot" aria-hidden="true" />
-                  {store.accepting_orders
-                    ? t('storefront.acceptingOrders')
-                    : t('storefront.notAcceptingOrders')}
-                </span>
-              )
-            )}
           </div>
         </div>
       </div>

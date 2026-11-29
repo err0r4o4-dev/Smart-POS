@@ -77,12 +77,17 @@ type refundObject struct {
 }
 
 func (client *Client) request(ctx context.Context, method, path, key string, form url.Values, result any) error {
+	_, err := client.requestWithStatus(ctx, method, path, key, form, result)
+	return err
+}
+
+func (client *Client) requestWithStatus(ctx context.Context, method, path, key string, form url.Values, result any) (int, error) {
 	if !client.Configured() {
-		return ErrUnavailable
+		return 0, ErrUnavailable
 	}
 	request, err := http.NewRequestWithContext(ctx, method, "https://api.stripe.com/v1"+path, strings.NewReader(form.Encode()))
 	if err != nil {
-		return ErrUnavailable
+		return 0, ErrUnavailable
 	}
 	request.SetBasicAuth(client.secret, "")
 	request.Header.Set("Stripe-Version", stripeAPIVersion)
@@ -93,29 +98,30 @@ func (client *Client) request(ctx context.Context, method, path, key string, for
 	response, err := client.http.Do(request)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return 0, ctx.Err()
 		}
-		return ErrUnavailable
+		return 0, ErrUnavailable
 	}
 	defer response.Body.Close()
-	if response.StatusCode == http.StatusNotFound {
-		return ErrNotFound
+	status := response.StatusCode
+	if status == http.StatusNotFound {
+		return status, ErrNotFound
 	}
-	if response.StatusCode == http.StatusConflict {
-		return ErrConflict
+	if status == http.StatusConflict {
+		return status, ErrConflict
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return ErrUnavailable
+	if status < 200 || status >= 300 {
+		return status, ErrUnavailable
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, (1<<20)+1))
 	if err != nil || len(body) > 1<<20 {
-		return ErrUnavailable
+		return status, ErrUnavailable
 	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	if decoder.Decode(result) != nil || decoder.Decode(new(any)) != io.EOF {
-		return ErrUnavailable
+		return status, ErrUnavailable
 	}
-	return nil
+	return status, nil
 }
 func (value checkoutObject) validate(scope Scope, expected string) error {
 	if !scope.owns(value.Metadata) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"smartpos/api/internal/platform/httpx"
 )
 
 type customerPaymentService interface {
@@ -74,6 +75,14 @@ func noStore(next http.Handler) http.Handler {
 func (handler Handler) customerPaymentRoutes(router chi.Router) {
 	service := handler.Service
 	router.Post("/storefront-payments/stripe/webhook", customerPaymentWebhookEndpoint(service))
+	router.With(noStore).Get("/storefronts/{slug}/payment/checkout", func(writer http.ResponseWriter, request *http.Request) {
+		slug := chi.URLParam(request, "slug")
+		if !slugPattern.MatchString(slug) {
+			httpx.Error(writer, request, http.StatusNotFound, "NOT_FOUND", "Endpoint not found")
+			return
+		}
+		http.Redirect(writer, request, "/shop/"+slug+"/checkout", http.StatusSeeOther)
+	})
 	router.With(noStore, handler.Authentication.RequirePublicWrite("storefront.payment.checkout", 20, time.Hour)).Post("/storefronts/{slug}/payment/checkout", customerCheckoutEndpoint(service, false))
 	router.With(noStore, handler.Authentication.RequirePublicWrite("storefront.payment.recover", 120, time.Minute)).Post("/storefronts/{slug}/payment/recover", customerCheckoutEndpoint(service, true))
 	router.With(noStore, handler.Authentication.RequirePublicWrite("storefront.payment.status", 120, time.Minute)).Post("/storefronts/{slug}/payment/status", customerPaymentStatusEndpoint(service))

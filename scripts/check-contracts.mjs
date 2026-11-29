@@ -571,6 +571,11 @@ for (const path of [...storefrontPaths, ...restaurantPaths]) {
       assert.deepEqual(operation.security, []);
       if (method === 'post') assert.ok(operation.responses['429']);
     }
+    if (path === '/api/v1/storefronts/{slug}/payment/checkout' && method === 'get') {
+      assert.deepEqual(Object.keys(operation.responses).sort(), ['303', '404']);
+      assert.equal(operation.responses['303'].headers.Location.required, true);
+      continue;
+    }
     if (!path.endsWith('/assistant') && !path.endsWith('/table-qr/resolve'))
       assert.ok(operation.responses['409']);
     assert.ok(operation.responses['503']);

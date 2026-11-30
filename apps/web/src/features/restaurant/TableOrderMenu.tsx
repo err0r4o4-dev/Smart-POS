@@ -7,6 +7,7 @@ import {
   Minus,
   Package,
   Plus,
+  ShoppingBag,
   ShoppingCart,
   Trash2,
   UtensilsCrossed,
@@ -33,6 +34,7 @@ export function TableOrderCart({
 }) {
   const { t } = useLanguage();
   const [staffView, setStaffView] = useState(false);
+  const [diningType, setDiningType] = useState<'dine-in' | 'takeaway'>('dine-in');
 
   const focusHeading = useCallback((node: HTMLHeadingElement | null) => {
     node?.focus();
@@ -251,31 +253,63 @@ export function TableOrderCart({
             )}
           </section>
 
-          <aside className="shop-cart-summary">
+          <aside className="shop-cart-summary table-qr-summary">
             <div className="table-qr-summary-block">
-              <h3 className="table-qr-summary-heading">
+              <h3
+                id="table-qr-fulfillment-title"
+                className="table-qr-summary-heading"
+              >
                 <UtensilsCrossed size={18} aria-hidden="true" />
                 <span>{t('storefront.customer.fulfillmentTitle')}</span>
               </h3>
-              <div className="customer-fulfillment-options">
-                <div className="customer-fulfillment-option selected">
-                  <span className="table-qr-fulfillment-label">
-                    <UtensilsCrossed size={17} aria-hidden="true" />
-                    <span className="table-qr-fulfillment-text">
-                      <span>{t('storefront.customer.fulfillmentDineIn')}</span>
-                      {tableName && (
-                        <small className="table-qr-fulfillment-sub">
-                          {tableLabel}
-                        </small>
-                      )}
-                    </span>
+              <div
+                className="customer-fulfillment-options"
+                role="group"
+                aria-labelledby="table-qr-fulfillment-title"
+              >
+                <button
+                  type="button"
+                  className="customer-fulfillment-option"
+                  aria-pressed={diningType === 'dine-in'}
+                  disabled={staffView}
+                  onClick={() => setDiningType('dine-in')}
+                >
+                  <UtensilsCrossed size={18} aria-hidden="true" />
+                  <span className="table-qr-fulfillment-text">
+                    <span>{t('restaurant.tableQRFulfillmentDineIn')}</span>
+                    {(tableName || tableLabel) && (
+                      <small className="table-qr-fulfillment-sub">
+                        {tableLabel}
+                      </small>
+                    )}
                   </span>
-                  <Check
-                    size={16}
-                    className="customer-fulfillment-check"
-                    aria-hidden="true"
-                  />
-                </div>
+                  {diningType === 'dine-in' && (
+                    <Check
+                      size={16}
+                      className="customer-fulfillment-check"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="customer-fulfillment-option"
+                  aria-pressed={diningType === 'takeaway'}
+                  disabled={staffView}
+                  onClick={() => setDiningType('takeaway')}
+                >
+                  <ShoppingBag size={18} aria-hidden="true" />
+                  <span className="table-qr-fulfillment-text">
+                    <span>{t('restaurant.tableQRFulfillmentTakeaway')}</span>
+                  </span>
+                  {diningType === 'takeaway' && (
+                    <Check
+                      size={16}
+                      className="customer-fulfillment-check"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -303,15 +337,19 @@ export function TableOrderCart({
                 <span>
                   {t('restaurant.tableQRItemCount', { count: totalCount })}
                 </span>
-                <span>{totalCount}</span>
+                <span className="table-qr-summary-amount">
+                  ฿{moneyText(centsText(total))}
+                </span>
               </div>
               <div className="table-qr-summary-row">
                 <span>{t('restaurant.tableQRDiscount')}</span>
                 <span>—</span>
               </div>
               <div className="shop-cart-estimated-total" role="status">
-                <span>{t('restaurant.tableQREstimate')}</span>
-                <strong>฿{moneyText(centsText(total))}</strong>
+                <strong>{t('restaurant.tableQREstimate')}</strong>
+                <strong className="table-qr-estimated-value">
+                  ฿{moneyText(centsText(total))}
+                </strong>
               </div>
             </div>
 

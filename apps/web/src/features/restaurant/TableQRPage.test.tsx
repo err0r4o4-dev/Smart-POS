@@ -151,7 +151,16 @@ it('selects food and reviews the exact table cart without submitting an order', 
   expect(screen.getByRole('heading', { name: 'Your cart' })).toHaveFocus();
   const cart = screen.getByRole('region', { name: 'Your cart' });
   expect(within(cart).getByText('Dine in · Table T1')).toBeVisible();
-  expect(within(cart).getByText('฿216.25')).toBeVisible();
+  const fulfillmentGroup = within(cart).getByRole('group', { name: 'How to get your food' });
+  const fulfillmentButtons = within(fulfillmentGroup).getAllByRole('button');
+  expect(fulfillmentButtons).toHaveLength(2);
+  expect(fulfillmentButtons[0]).toHaveAttribute('aria-pressed', 'true');
+  expect(fulfillmentButtons[1]).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(fulfillmentButtons[1]);
+  expect(fulfillmentButtons[0]).toHaveAttribute('aria-pressed', 'false');
+  expect(fulfillmentButtons[1]).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(fulfillmentButtons[0]);
+  expect(within(within(cart).getByRole('status')).getByText('฿216.25')).toBeVisible();
   expect(
     within(cart).getByText(/Show this list to a staff member/),
   ).toBeVisible();
@@ -160,7 +169,7 @@ it('selects food and reviews the exact table cart without submitting an order', 
       name: 'Decrease quantity for Basil rice (Regular)',
     }),
   );
-  expect(within(cart).getByText('฿150.75')).toBeVisible();
+  expect(within(within(cart).getByRole('status')).getByText('฿150.75')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }));
   expect(screen.getByRole('heading', { name: 'Baan Khao' })).toHaveFocus();
   expect(screen.getByRole('button', { name: 'View Order (2)' })).toBeVisible();
@@ -209,7 +218,7 @@ it('keeps the selected table and food when browsing by category, search, and lis
   const cart = screen.getByRole('region', { name: 'Your cart' });
   expect(within(cart).getByText('Dine in · Table T1')).toBeVisible();
   expect(within(cart).getByText('Thai tea')).toBeVisible();
-  expect(within(cart).getByText('฿125.25')).toBeVisible();
+  expect(within(within(cart).getByRole('status')).getByText('฿125.25')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Back to menu' }));
   expect(screen.getByRole('searchbox')).toHaveValue(' LARGE ');
   expect(

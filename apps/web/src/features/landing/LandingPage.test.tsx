@@ -368,15 +368,59 @@ it('keeps session actions disabled while checking authentication', () => {
   for (const action of pending) expect(action).toBeDisabled();
 });
 
-it('shows recommended stores instead of nearby stores when signed in', async () => {
+it('shows all user stores instead of nearby stores when signed in', async () => {
   mocks.status = 'authenticated';
-  mockStoreStatus(false, true);
+  const myStores = [
+    { slug: 'my-1', name: 'ร้านของฉัน 1', accepting_orders: true },
+    { slug: 'my-2', name: 'ร้านของฉัน 2', accepting_orders: true },
+    { slug: 'my-3', name: 'ร้านของฉัน 3', accepting_orders: false },
+    { slug: 'my-4', name: 'ร้านของฉัน 4', accepting_orders: true },
+    { slug: 'my-5', name: 'ร้านของฉัน 5', accepting_orders: false },
+  ];
+  fetchMock.mockImplementation(async (path) => ({
+    ok: true,
+    json: async () => ({
+      data:
+        path === '/api/v1/organizations/store-status'
+          ? { has_store: true, can_create_store: false }
+          : path === '/api/v1/storefronts/mine'
+            ? myStores
+            : shops,
+    }),
+  }));
   renderLanding();
   expect(
-    await screen.findByRole('heading', { name: 'ร้านแนะนำ' }),
+    await screen.findByRole('heading', { name: 'ร้านค้าของคุณ' }),
   ).toBeVisible();
   expect(
     screen.queryByRole('heading', { name: 'ร้านค้าใกล้เคียง' }),
   ).not.toBeInTheDocument();
-  expect(await screen.findByRole('list', { name: 'ร้านแนะนำ' })).toBeVisible();
+  const list = await screen.findByRole('list', { name: 'ร้านค้าของคุณ' });
+  expect(within(list).getAllByRole('listitem')).toHaveLength(5);
+  expect(within(list).getByRole('link', { name: 'ร้านของฉัน 5' })).toBeVisible();
+  expect(
+    fetchMock.mock.calls.some(([url]) => url === '/api/v1/storefronts/mine'),
+  ).toBe(true);
+});
+
+it('shows an empty message when signed in with no published stores', async () => {
+  mocks.status = 'authenticated';
+  fetchMock.mockImplementation(async (path) => ({
+    ok: true,
+    json: async () => ({
+      data:
+        path === '/api/v1/organizations/store-status'
+          ? { has_store: false, can_create_store: true }
+          : path === '/api/v1/storefronts/mine'
+            ? []
+            : shops,
+    }),
+  }));
+  renderLanding();
+  expect(
+    await screen.findByRole('heading', { name: 'ร้านค้าของคุณ' }),
+  ).toBeVisible();
+  expect(
+    await screen.findByText('ยังไม่มีร้านค้าของคุณที่เปิดเผยแพร่'),
+  ).toBeVisible();
 });

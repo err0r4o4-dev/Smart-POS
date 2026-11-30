@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { requestData } from '../../lib/api';
 import {
   storefrontRequest,
   type ShopDirectoryEntry,
@@ -14,6 +15,21 @@ export function useShopDirectory(enabled = true) {
         signal,
         storeMode: () => {},
       });
+      return Array.isArray(entries) ? enrichDirectoryEntries(entries) : entries;
+    },
+    retry: false,
+  });
+}
+
+export function useMyShopDirectory(userID?: string) {
+  return useQuery({
+    queryKey: ['my-storefronts', userID ?? ''],
+    enabled: Boolean(userID),
+    queryFn: async ({ signal }) => {
+      const entries = await requestData<ShopDirectoryEntry[]>(
+        '/api/v1/storefronts/mine',
+        { signal },
+      );
       return Array.isArray(entries) ? enrichDirectoryEntries(entries) : entries;
     },
     retry: false,

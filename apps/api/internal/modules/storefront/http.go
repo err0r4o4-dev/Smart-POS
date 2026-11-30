@@ -106,6 +106,12 @@ func (handler Handler) PublicRoutes(router chi.Router) {
 		writer.Header().Set("X-SmartPOS-Store-Mode", service.Organization.StoreMode())
 		endpoint(200, func(ctx context.Context, _, _ string, _ *http.Request) (any, error) { return service.Directory(ctx) })(writer, request)
 	})
+	router.With(noStore, handler.Authentication.RequireAuth).Get("/storefronts/mine", func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("X-SmartPOS-Store-Mode", service.Organization.StoreMode())
+		endpoint(200, func(ctx context.Context, user, _ string, _ *http.Request) (any, error) {
+			return service.UserDirectory(ctx, user)
+		})(writer, request)
+	})
 	router.Route("/storefronts/{slug}", func(public chi.Router) {
 		public.Get("/", endpoint(200, func(ctx context.Context, _, _ string, request *http.Request) (any, error) {
 			settings, err := service.PublicSettings(ctx, chi.URLParam(request, "slug"))

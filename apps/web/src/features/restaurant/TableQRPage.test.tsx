@@ -309,3 +309,41 @@ it('renders the platform footer with copyright and policy links', async () => {
     within(footer).getByRole('link', { name: 'Privacy Policy' }),
   ).toHaveAttribute('href', '/help');
 });
+
+it('supports storefront-style steps, staff display mode, item removal, and empty state', async () => {
+  request.mockResolvedValue({
+    ...table,
+    restaurant: { name: 'Baan Khao', menu },
+  });
+  scan();
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  addFood('Basil rice', 'Regular');
+  fireEvent.click(screen.getByRole('button', { name: 'View Order (1)' }));
+
+  const cart = screen.getByRole('region', { name: 'Your cart' });
+  const steps = within(cart).getByRole('navigation', { name: 'Order steps' });
+  expect(within(steps).getByText('Table cart').closest('li')).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+  expect(within(cart).getByText('Window')).toBeVisible();
+  expect(within(cart).getByText('Dine-in')).toBeVisible();
+  expect(within(cart).getByText('Order summary')).toBeVisible();
+
+  fireEvent.click(
+    within(cart).getByRole('button', { name: 'Show order to staff' }),
+  );
+  expect(within(steps).getByText('Show staff').closest('li')).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
+  expect(
+    within(cart).queryByRole('button', { name: 'Remove' }),
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(within(cart).getByRole('button', { name: 'Edit items' }));
+  fireEvent.click(within(cart).getByRole('button', { name: 'Remove' }));
+  expect(within(cart).getByText('Your cart is empty.')).toBeVisible();
+  fireEvent.click(within(cart).getByRole('button', { name: 'Browse menu' }));
+  expect(screen.getByRole('heading', { name: 'Baan Khao' })).toHaveFocus();
+});

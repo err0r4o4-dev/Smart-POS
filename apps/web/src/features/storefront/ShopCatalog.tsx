@@ -606,6 +606,7 @@ export function ShopCatalog({
           items={cart.items}
           update={cart.update}
           tableLabel={table.label}
+          tableName={table.tableName}
           onBack={closeTableCart}
         />
       )}

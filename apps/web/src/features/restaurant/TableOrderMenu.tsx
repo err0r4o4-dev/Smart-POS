@@ -5,7 +5,6 @@ import {
   Check,
   ClipboardList,
   Minus,
-  Package,
   Plus,
   ShoppingBag,
   ShoppingCart,
@@ -158,7 +157,7 @@ export function TableOrderCart({
                       <img src={item.image_url} alt={item.product_name} />
                     ) : (
                       <div className="shop-cart-product-fallback">
-                        <Package size={24} aria-hidden="true" />
+                        <UtensilsCrossed size={24} aria-hidden="true" />
                       </div>
                     )}
                   </div>
@@ -259,7 +258,7 @@ export function TableOrderCart({
                 id="table-qr-fulfillment-title"
                 className="table-qr-summary-heading"
               >
-                <UtensilsCrossed size={18} aria-hidden="true" />
+                <UtensilsCrossed size={21} aria-hidden="true" />
                 <span>{t('storefront.customer.fulfillmentTitle')}</span>
               </h3>
               <div

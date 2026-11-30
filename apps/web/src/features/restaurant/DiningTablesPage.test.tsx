@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -71,14 +71,24 @@ it('edits a table without rotating its QR and downloads a separately issued repl
       body: { ...table, name: 'Patio' },
     }),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Replace QR for T1' }));
-  expect(screen.getByText(/old QR/i)).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Issue replacement QR' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show QR for T1' }));
+  expect(screen.queryByText(/old QR/i)).toBeNull();
+  const row = screen.getByText('Patio').closest('li');
+  expect(row).not.toBeNull();
   expect(
-    await screen.findByRole('button', {
+    await within(row!).findByRole('button', {
       name: 'Download QR code for table T1',
     }),
   ).toBeVisible();
+  expect(
+    within(row!).getByRole('img', { name: 'QR code for table T1' }),
+  ).toBeVisible();
+  fireEvent.click(
+    within(row!).getByRole('button', { name: 'Hide QR code for table T1' }),
+  );
+  expect(
+    within(row!).queryByRole('img', { name: 'QR code for table T1' }),
+  ).toBeNull();
   expect(mocks.request).toHaveBeenNthCalledWith(
     3,
     expect.any(String),
@@ -139,9 +149,15 @@ it('adds a table without a manual code input and displays the server-generated c
       body: { name: 'Garden', seats: 4 },
     }),
   );
+  const createdRow = screen.getByText('Garden').closest('li');
+  expect(createdRow).not.toBeNull();
+  expect(within(createdRow!).getByText('Table #3')).toBeVisible();
   expect(
-    await screen.findByRole('button', {
+    within(createdRow!).queryByRole('img', { name: 'QR code for table TABLE_3' }),
+  ).toBeNull();
+  expect(
+    within(createdRow!).queryByRole('button', {
       name: 'Download QR code for table TABLE_3',
     }),
-  ).toBeVisible();
+  ).toBeNull();
 });

@@ -7,8 +7,9 @@ export const restaurant = defineMessages({
       'เพิ่มโต๊ะ แก้ชื่อหรือจำนวนที่นั่ง และออก QR สำหรับพิมพ์ติดโต๊ะ',
     diningTableSave: 'บันทึกโต๊ะ',
     diningTableSaved: 'บันทึกโต๊ะแล้ว',
-    diningTableReplaceFor: 'ออก QR ใหม่สำหรับ {code}',
-    diningTableReplaceAction: 'ออก QR ทดแทน',
+    diningTableOrderLabel: 'ลำดับโต๊ะที่ {number}',
+    diningTableReplaceFor: 'แสดง QR สำหรับ {code}',
+    diningTableReplaceAction: 'แสดง QR',
     diningTableReplaceWarning:
       'QR เดิมของโต๊ะนี้จะใช้ไม่ได้ ให้ดาวน์โหลดและเปลี่ยนป้ายเป็น QR ใหม่',
     diningTableSaveUnconfirmed:
@@ -21,6 +22,8 @@ export const restaurant = defineMessages({
     tableQRImage: 'QR สำหรับโต๊ะ {code}',
     tableQRDownloadFor: 'ดาวน์โหลด QR สำหรับโต๊ะ {code}',
     tableQRDownload: 'ดาวน์โหลดภาพ QR',
+    tableQRHide: 'ซ่อน QR',
+    tableQRHideFor: 'ซ่อน QR สำหรับโต๊ะ {code}',
     tableQRScanTitle: 'สแกน QR โต๊ะ',
     tableMenuPage: 'เมนูประจำโต๊ะ',
     tableQRChecking: 'กำลังตรวจสอบโต๊ะ',
@@ -150,8 +153,9 @@ export const restaurant = defineMessages({
       'Add tables, edit names and seat counts, and issue printable QR codes.',
     diningTableSave: 'Save table',
     diningTableSaved: 'Table saved.',
-    diningTableReplaceFor: 'Replace QR for {code}',
-    diningTableReplaceAction: 'Issue replacement QR',
+    diningTableOrderLabel: 'Table #{number}',
+    diningTableReplaceFor: 'Show QR for {code}',
+    diningTableReplaceAction: 'Show QR',
     diningTableReplaceWarning:
       'The old QR for this table will stop working. Download and put up the new QR.',
     diningTableSaveUnconfirmed:
@@ -164,6 +168,8 @@ export const restaurant = defineMessages({
     tableQRImage: 'QR code for table {code}',
     tableQRDownloadFor: 'Download QR code for table {code}',
     tableQRDownload: 'Download QR image',
+    tableQRHide: 'Hide QR',
+    tableQRHideFor: 'Hide QR code for table {code}',
     tableQRScanTitle: 'Table QR code',
     tableMenuPage: 'Table menu',
     tableQRChecking: 'Checking your table',

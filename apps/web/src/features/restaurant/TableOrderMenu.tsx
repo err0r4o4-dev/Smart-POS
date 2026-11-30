@@ -1,9 +1,12 @@
+import { useMutation } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   ClipboardList,
+  CreditCard,
   Minus,
   Plus,
   ShoppingBag,
@@ -14,28 +17,69 @@ import {
 import { useLanguage } from '../../app/language';
 import { Button } from '../../components/ui/primitives';
 import { exactDecimal, MAX_LINE_QUANTITY, moneyText } from '../../lib/pos-api';
-import { centsText, estimatedLine } from '../../lib/storefront-api';
-import { cartLineKey, type ConfiguredCartEntry } from '../storefront/shop-cart';
+import {
+  centsText,
+  estimatedLine,
+  storefrontRequest,
+  type ShopQuote,
+} from '../../lib/storefront-api';
+import {
+  cartLineInput,
+  cartLineKey,
+  writeShopCart,
+  type ConfiguredCartEntry,
+} from '../storefront/shop-cart';
+import { ShopError } from '../storefront/shop-feedback';
 import '../storefront/shop-customer.css';
+
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function TableOrderCart({
   items,
   update,
+  slug,
+  tableToken,
   tableLabel,
   tableName,
   onBack,
 }: {
   items: ConfiguredCartEntry[];
   update: (items: ConfiguredCartEntry[]) => void;
+  slug?: string;
+  tableToken?: string;
   tableLabel: string;
   tableName?: string;
   onBack: () => void;
 }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [staffView, setStaffView] = useState(false);
   const [diningType, setDiningType] = useState<'dine-in' | 'takeaway'>(
     'dine-in',
   );
+  const canCheckout = Boolean(
+    slug &&
+      tableToken &&
+      items.length > 0 &&
+      items.every((item) => uuidPattern.test(item.variant_id)),
+  );
+  const quote = useMutation({
+    mutationFn: () =>
+      storefrontRequest<ShopQuote & { shipping_fee?: string }>(`/${slug}/quote`, {
+        body: {
+          fulfillment: 'PICKUP',
+          table_token: tableToken,
+          items: items.map(cartLineInput),
+        },
+      }),
+    onSuccess: (result) => {
+      if (!slug || !tableToken) return;
+      writeShopCart(slug, items);
+      navigate(`/shop/${slug}/checkout?table=${encodeURIComponent(tableToken)}`, {
+        state: { quote: result, diningType },
+      });
+    },
+  });
 
   const focusHeading = useCallback((node: HTMLHeadingElement | null) => {
     node?.focus();
@@ -73,9 +117,11 @@ export function TableOrderCart({
   const steps = [
     t('restaurant.tableQRStepMenu'),
     t('restaurant.tableQRStepCart'),
-    t('restaurant.tableQRStepStaff'),
+    canCheckout
+      ? t('restaurant.tableQRStepConfirm')
+      : t('restaurant.tableQRStepStaff'),
   ];
-  const activeStep = staffView ? 3 : 2;
+  const activeStep = !canCheckout && staffView ? 3 : 2;
 
   return (
     <section
@@ -315,21 +361,38 @@ export function TableOrderCart({
             </div>
 
             <div className="table-qr-status-box">
-              <div className="table-qr-status-title">
-                <ClipboardList size={17} aria-hidden="true" />
-                <span>{t('restaurant.tableQROrderStatus')}</span>
-              </div>
-              <div className="table-qr-status-row">
-                <span className="table-qr-status-dot" aria-hidden="true" />
-                <div>
-                  <strong>{t('restaurant.tableQRNotSent')}</strong>
-                  <p>
-                    {staffView
-                      ? t('restaurant.tableQRStaffViewHint')
-                      : t('restaurant.tableQRStaffOrder')}
-                  </p>
-                </div>
-              </div>
+              {canCheckout ? (
+                <>
+                  <div className="table-qr-status-title">
+                    <CreditCard size={17} aria-hidden="true" />
+                    <span>{t('restaurant.tableQRPaymentStatus')}</span>
+                  </div>
+                  <div className="table-qr-status-row">
+                    <span className="table-qr-status-dot" aria-hidden="true" />
+                    <div>
+                      <p>{t('restaurant.tableQRPaymentStatusHint')}</p>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="table-qr-status-title">
+                    <ClipboardList size={17} aria-hidden="true" />
+                    <span>{t('restaurant.tableQROrderStatus')}</span>
+                  </div>
+                  <div className="table-qr-status-row">
+                    <span className="table-qr-status-dot" aria-hidden="true" />
+                    <div>
+                      <strong>{t('restaurant.tableQRNotSent')}</strong>
+                      <p>
+                        {staffView
+                          ? t('restaurant.tableQRStaffViewHint')
+                          : t('restaurant.tableQRStaffOrder')}
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="table-qr-summary-totals">
@@ -347,25 +410,47 @@ export function TableOrderCart({
                 <span>—</span>
               </div>
               <div className="shop-cart-estimated-total" role="status">
-                <strong>{t('restaurant.tableQREstimate')}</strong>
+                <strong>
+                  {canCheckout
+                    ? t('storefront.estimatedCartTotal')
+                    : t('restaurant.tableQREstimate')}
+                </strong>
                 <strong className="table-qr-estimated-value">
                   ฿{moneyText(centsText(total))}
                 </strong>
               </div>
             </div>
 
-            <Button
-              type="button"
-              className="table-qr-primary-cta"
-              onClick={() => setStaffView((prev) => !prev)}
-            >
-              <span>
-                {staffView
-                  ? t('restaurant.tableQRBackToEdit')
-                  : t('restaurant.tableQRShowStaff')}
-              </span>
-              {!staffView && <ArrowRight size={18} aria-hidden="true" />}
-            </Button>
+            {quote.error && <ShopError error={quote.error} />}
+
+            {canCheckout ? (
+              <Button
+                type="button"
+                className="table-qr-primary-cta"
+                disabled={quote.isPending}
+                onClick={() => quote.mutate()}
+              >
+                <span>
+                  {quote.isPending
+                    ? t('common.loading')
+                    : t('storefront.reviewItemsAndLatestTotal')}
+                </span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className="table-qr-primary-cta"
+                onClick={() => setStaffView((prev) => !prev)}
+              >
+                <span>
+                  {staffView
+                    ? t('restaurant.tableQRBackToEdit')
+                    : t('restaurant.tableQRShowStaff')}
+                </span>
+                {!staffView && <ArrowRight size={18} aria-hidden="true" />}
+              </Button>
+            )}
           </aside>
         </div>
       )}

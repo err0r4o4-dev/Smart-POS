@@ -2,11 +2,14 @@ import { exactDecimal } from '../../lib/pos-api';
 import type { ShopCatalogPage, ShopProduct } from '../../lib/storefront-api';
 
 export type TableCatalog = {
+  slug?: string;
+  tableToken?: string;
   name: string;
   label: string;
   tableName?: string;
   cover_image_url?: string;
   menu: {
+    variant_id?: string;
     name: string;
     variant: string;
     category: string;
@@ -39,7 +42,7 @@ export function tableCatalogPage(
     return [
       {
         // QR menus have no checkout identifiers; this key lives only within a scan.
-        variant_id: `table-menu-${index}`,
+        variant_id: item.variant_id || `table-menu-${index}`,
         product_name: item.name,
         variant_name: item.variant,
         category_name: item.category,

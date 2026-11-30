@@ -364,3 +364,81 @@ it('supports storefront-style steps, staff display mode, item removal, and empty
   fireEvent.click(within(cart).getByRole('button', { name: 'Browse menu' }));
   expect(screen.getByRole('heading', { name: 'Baan Khao' })).toHaveFocus();
 });
+
+it('reviews quote and navigates to storefront checkout when slug and variant_id are present', async () => {
+  const variantA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const quoteResponse = {
+    quote_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    items: [
+      {
+        variant_id: variantA,
+        product_name: 'Basil rice',
+        variant_name: 'Regular',
+        quantity: '1.000',
+        unit_price: '65.50',
+        line_total: '65.50',
+      },
+    ],
+    estimated_total: '65.50',
+    table_code: 'T1',
+  };
+  request
+    .mockResolvedValueOnce({
+      ...table,
+      restaurant: {
+        slug: 'baan-khao',
+        name: 'Baan Khao',
+        menu: [{ ...menu[0], variant_id: variantA }],
+      },
+    })
+    .mockResolvedValueOnce(quoteResponse);
+
+  function CheckoutProbe() {
+    const loc = useLocation();
+    return (
+      <div data-testid="checkout-probe">
+        {loc.pathname}
+        {loc.search}
+      </div>
+    );
+  }
+
+  renderInEnglish(
+    <MemoryRouter initialEntries={[`/table/${restaurantID}#${token}`]}>
+      <Routes>
+        <Route path={tableQRRoute} element={<TableQRPage />} />
+        <Route path="/shop/:slug/checkout" element={<CheckoutProbe />} />
+      </Routes>
+    </MemoryRouter>,
+    { wrapper: QueryWrapper },
+  );
+
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  addFood('Basil rice', 'Regular');
+  fireEvent.click(screen.getByRole('button', { name: 'View Order (1)' }));
+
+  const cart = screen.getByRole('region', { name: 'Your cart' });
+  expect(within(cart).getByText('Payment status')).toBeVisible();
+  expect(
+    within(cart).getByText(
+      'Unpaid. The store will confirm the total after submission.',
+    ),
+  ).toBeVisible();
+  expect(within(cart).getByText('Estimated cart total')).toBeVisible();
+
+  const reviewButton = within(cart).getByRole('button', {
+    name: 'Review items and latest total',
+  });
+  fireEvent.click(reviewButton);
+
+  const probe = await screen.findByTestId('checkout-probe');
+  expect(probe).toHaveTextContent(`/shop/baan-khao/checkout?table=${token}`);
+  expect(request).toHaveBeenNthCalledWith(2, '/baan-khao/quote', {
+    body: {
+      fulfillment: 'PICKUP',
+      table_token: token,
+      items: [{ variant_id: variantA, quantity: '1.000' }],
+    },
+  });
+  expect(localStorage.getItem('shop-cart:baan-khao')).toContain(variantA);
+});

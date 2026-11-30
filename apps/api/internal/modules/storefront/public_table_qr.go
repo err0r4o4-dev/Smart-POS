@@ -15,17 +15,19 @@ type publicTableQR struct {
 }
 
 type qrRestaurant struct {
+	Slug          string       `json:"slug,omitempty"`
 	Name          string       `json:"name"`
 	Menu          []qrMenuItem `json:"menu"`
 	CoverImageURL string       `json:"cover_image_url,omitempty"`
 }
 
 type qrMenuItem struct {
-	Name     string `json:"name"`
-	Variant  string `json:"variant"`
-	Category string `json:"category"`
-	Price    string `json:"price"`
-	ImageURL string `json:"image_url,omitempty"`
+	VariantID string `json:"variant_id,omitempty"`
+	Name      string `json:"name"`
+	Variant   string `json:"variant"`
+	Category  string `json:"category"`
+	Price     string `json:"price"`
+	ImageURL  string `json:"image_url,omitempty"`
 }
 
 var tableMenuImagePattern = regexp.MustCompile(`^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif|svg)$`)
@@ -66,8 +68,9 @@ func (service *Service) PublicTableQR(ctx context.Context, org, token string) (p
 	}
 	result := publicTableQR{NativeTableQRContext: table}
 	if showMenu {
-		var cover string
-		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT cover_image_url FROM storefronts WHERE organization_id=$1),'')`, id).Scan(&cover); err != nil {
+		var slug, cover string
+		err := tx.QueryRow(ctx, `SELECT CASE WHEN published THEN COALESCE(slug,'') ELSE '' END, COALESCE(cover_image_url,'') FROM storefronts WHERE organization_id=$1`, id).Scan(&slug, &cover)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return publicTableQR{}, err
 		}
 		if len(cover) > 300 || !coverImagePattern.MatchString(cover) {
@@ -77,13 +80,13 @@ func (service *Service) PublicTableQR(ctx context.Context, org, token string) (p
 		if err != nil {
 			return publicTableQR{}, err
 		}
-		result.Restaurant = &qrRestaurant{Name: name, Menu: menu, CoverImageURL: cover}
+		result.Restaurant = &qrRestaurant{Slug: slug, Name: name, Menu: menu, CoverImageURL: cover}
 	}
 	return result, nil
 }
 
 func readQRMenu(ctx context.Context, tx pgx.Tx, org string) ([]qrMenuItem, error) {
-	rows, err := tx.Query(ctx, `SELECT p.name,v.name,c.name,v.selling_price::text,COALESCE(v.attributes->>'storefront_image_url','')
+	rows, err := tx.Query(ctx, `SELECT v.id::text,p.name,v.name,c.name,v.selling_price::text,COALESCE(v.attributes->>'storefront_image_url','')
 		FROM restaurant_menu_items m
 		JOIN products p ON (p.organization_id,p.id)=(m.organization_id,m.product_id)
 		JOIN product_variants v ON (v.organization_id,v.product_id,v.id)=(m.organization_id,m.product_id,m.variant_id)
@@ -101,7 +104,7 @@ func readQRMenu(ctx context.Context, tx pgx.Tx, org string) ([]qrMenuItem, error
 	menu := []qrMenuItem{}
 	for rows.Next() {
 		var item qrMenuItem
-		if err := rows.Scan(&item.Name, &item.Variant, &item.Category, &item.Price, &item.ImageURL); err != nil {
+		if err := rows.Scan(&item.VariantID, &item.Name, &item.Variant, &item.Category, &item.Price, &item.ImageURL); err != nil {
 			return nil, err
 		}
 		item.ImageURL = tableMenuImage(item.ImageURL)

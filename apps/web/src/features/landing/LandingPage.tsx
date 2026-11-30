@@ -23,7 +23,10 @@ import type { TranslationKey } from '../../i18n';
 import { foodCategories } from '../storefront/food-categories';
 import { ShopError } from '../storefront/shop-feedback';
 import { useShopFavorites } from '../storefront/shop-favorites';
-import { useShopDirectory } from '../storefront/useShopDirectory';
+import {
+  useMyShopDirectory,
+  useShopDirectory,
+} from '../storefront/useShopDirectory';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
 import { LandingFooter } from './LandingFooter';
 import { LandingHeader } from './LandingHeader';
@@ -372,15 +375,19 @@ function RecommendedShops() {
   const { t } = useLanguage();
   const { state } = useAuth();
   const isAuthenticated = state.status === 'authenticated';
+  const userID = isAuthenticated ? state.session?.user.id : undefined;
   const sectionTitle = t(
-    isAuthenticated ? 'landing.recommendedTitle' : 'landing.nearbyTitle',
+    isAuthenticated ? 'landing.myStoresTitle' : 'landing.nearbyTitle',
   );
-  const directory = useShopDirectory();
+  const publicDirectory = useShopDirectory(!isAuthenticated);
+  const myDirectory = useMyShopDirectory(userID);
+  const directory = isAuthenticated ? myDirectory : publicDirectory;
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
-  const shops = [...(directory.data ?? [])]
-    .sort((a, b) => Number(b.accepting_orders) - Number(a.accepting_orders))
-    .slice(0, 4);
+  const sorted = [...(directory.data ?? [])].sort(
+    (a, b) => Number(b.accepting_orders) - Number(a.accepting_orders),
+  );
+  const shops = isAuthenticated ? sorted : sorted.slice(0, 4);
 
   return (
     <section
@@ -407,7 +414,11 @@ function RecommendedShops() {
           <div aria-live="polite">
             {shops.length === 0 ? (
               <p className="landing-shop-empty" role="status">
-                {t('storefront.noPublishedStoresYet')}
+                {t(
+                  isAuthenticated
+                    ? 'landing.noMyStoresYet'
+                    : 'storefront.noPublishedStoresYet',
+                )}
               </p>
             ) : (
               <ul className="landing-shops" aria-label={sectionTitle}>

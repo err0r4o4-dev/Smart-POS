@@ -121,6 +121,95 @@ func (service *Service) Directory(ctx context.Context) (json.RawMessage, error) 
 	return json.RawMessage(result), dbError(err)
 }
 
+type DirectoryEntry struct {
+	Slug            string   `json:"slug"`
+	Name            string   `json:"name"`
+	AcceptingOrders bool     `json:"accepting_orders"`
+	CategoryCodes   []string `json:"category_codes"`
+	DeliveryEnabled bool     `json:"delivery_enabled"`
+	AverageRating   *float64 `json:"average_rating"`
+	ReviewCount     int      `json:"review_count"`
+	CoverImageURL   string   `json:"cover_image_url,omitempty"`
+}
+
+func (service *Service) UserDirectory(ctx context.Context, userID string) ([]DirectoryEntry, error) {
+	if userID == "" {
+		return nil, organization.ErrDenied
+	}
+	tx, err := service.Organization.Pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT set_config('app.organization_id','',true),set_config('app.user_id',$1,true)", userID); err != nil {
+		return nil, err
+	}
+	var singleOrg any
+	if service.Organization.SingleStoreOrganizationID != "" {
+		singleOrg = service.Organization.SingleStoreOrganizationID
+	}
+	rows, err := tx.Query(ctx, `SELECT o.id
+		FROM organizations o
+		JOIN organization_memberships m ON m.organization_id = o.id
+		WHERE m.user_id = $1
+		  AND m.status = 'ACTIVE'
+		  AND o.status = 'ACTIVE'
+		  AND ($2::uuid IS NULL OR o.id = $2)
+		ORDER BY o.name, o.id`, userID, singleOrg)
+	if err != nil {
+		return nil, err
+	}
+	var orgIDs []string
+	for rows.Next() {
+		var orgID string
+		if err := rows.Scan(&orgID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		orgIDs = append(orgIDs, orgID)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	entries := []DirectoryEntry{}
+	for _, orgID := range orgIDs {
+		if _, err = tx.Exec(ctx, "SELECT set_config('app.organization_id',$1,true)", orgID); err != nil {
+			return nil, err
+		}
+		var entry DirectoryEntry
+		err = tx.QueryRow(ctx, `SELECT shop.slug, shop.name, shop.accepting_orders, shop.category_codes,
+			       shop.delivery_enabled, reviews.average_rating::float8, reviews.review_count,
+			       shop.cover_image_url
+			FROM storefronts shop
+			CROSS JOIN LATERAL (
+				SELECT round(avg(rating), 1) AS average_rating, count(*) AS review_count
+				FROM storefront_ratings WHERE organization_id = shop.organization_id
+			) reviews
+			WHERE shop.organization_id = $1 AND shop.published`, orgID).Scan(
+			&entry.Slug,
+			&entry.Name,
+			&entry.AcceptingOrders,
+			&entry.CategoryCodes,
+			&entry.DeliveryEnabled,
+			&entry.AverageRating,
+			&entry.ReviewCount,
+			&entry.CoverImageURL,
+		)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, dbError(err)
+		}
+		if entry.CategoryCodes == nil {
+			entry.CategoryCodes = []string{}
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
+}
+
 func (service *Service) resolvedOrganizationAllowed(org *string) bool {
 	return org != nil && uuidPattern.MatchString(*org) && service.Organization.AllowsOrganization(*org)
 }

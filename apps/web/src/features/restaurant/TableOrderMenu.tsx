@@ -33,7 +33,9 @@ export function TableOrderCart({
 }) {
   const { t } = useLanguage();
   const [staffView, setStaffView] = useState(false);
-  const [diningType, setDiningType] = useState<'dine-in' | 'takeaway'>('dine-in');
+  const [diningType, setDiningType] = useState<'dine-in' | 'takeaway'>(
+    'dine-in',
+  );
 
   const focusHeading = useCallback((node: HTMLHeadingElement | null) => {
     node?.focus();

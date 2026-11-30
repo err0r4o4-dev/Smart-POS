@@ -202,7 +202,8 @@ export const restaurant = defineMessages({
     tableQRDiscount: 'Discount',
     tableQRShowStaff: 'Show order to staff',
     tableQRBackToEdit: 'Edit items',
-    tableQRStaffViewHint: 'Show this screen to a staff member to confirm your order.',
+    tableQRStaffViewHint:
+      'Show this screen to a staff member to confirm your order.',
     tableQRChooseMenu: 'Browse menu',
     tableQRFailed:
       'Could not check your table. Try again or ask a staff member.',

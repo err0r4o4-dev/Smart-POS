@@ -164,42 +164,41 @@ export function TableOrderCart({
                   </div>
 
                   <div className="shop-cart-product-content">
-                    <div className="table-qr-product-top">
-                      <div className="table-qr-product-info">
-                        <h3>{item.product_name}</h3>
-                        {variant && (
-                          <p className="table-qr-product-variant">{variant}</p>
-                        )}
-                        {optionsText && (
-                          <p className="menu-option-summary">{optionsText}</p>
-                        )}
-                        <p className="table-qr-unit-price">
-                          <strong>฿{moneyText(item.unit_price)}</strong>
-                          {item.unit ? ` / ${item.unit}` : ''}
-                        </p>
-                      </div>
+                    <div className="table-qr-product-info">
+                      <h3>{item.product_name}</h3>
+                      {variant && (
+                        <p className="table-qr-product-variant">{variant}</p>
+                      )}
+                      {optionsText && (
+                        <p className="menu-option-summary">{optionsText}</p>
+                      )}
+                      <p className="table-qr-unit-price">
+                        <strong>฿{moneyText(item.unit_price)}</strong>
+                        {item.unit ? <span> / {item.unit}</span> : null}
+                      </p>
+                    </div>
 
+                    <div className="shop-cart-line-actions">
                       {!staffView && (
                         <button
                           type="button"
                           className="shop-cart-remove-button"
                           onClick={() => removeLine(key)}
                         >
-                          <Trash2 size={15} aria-hidden="true" />
+                          <Trash2 size={16} aria-hidden="true" />
                           <span>{t('restaurant.tableQRRemoveItem')}</span>
                         </button>
                       )}
-                    </div>
 
-                    <div className="shop-cart-line-actions">
                       {staffView ? (
                         <span className="table-qr-staff-qty">
                           × {Number(item.quantity)}
                         </span>
                       ) : (
-                        <div className="table-qr-stepper">
-                          <Button
-                            className="button-secondary"
+                        <div className="shop-cart-quantity-control table-qr-quantity-control">
+                          <button
+                            type="button"
+                            className="shop-cart-quantity-button table-qr-quantity-button"
                             aria-label={t(
                               'storefront.decreaseQuantityForValue0',
                               { value0: label },
@@ -208,13 +207,14 @@ export function TableOrderCart({
                               changeQuantity(key, item.quantity, -1000n)
                             }
                           >
-                            <Minus size={16} aria-hidden="true" />
-                          </Button>
-                          <span className="table-qr-stepper-value">
+                            <Minus size={17} aria-hidden="true" />
+                          </button>
+                          <span className="table-qr-quantity-value">
                             {Number(item.quantity)}
                           </span>
-                          <Button
-                            className="button-secondary"
+                          <button
+                            type="button"
+                            className="shop-cart-quantity-button table-qr-quantity-button"
                             aria-label={t(
                               'storefront.increaseQuantityForValue02',
                               { value0: label },
@@ -227,8 +227,8 @@ export function TableOrderCart({
                               changeQuantity(key, item.quantity, 1000n)
                             }
                           >
-                            <Plus size={16} aria-hidden="true" />
-                          </Button>
+                            <Plus size={17} aria-hidden="true" />
+                          </button>
                         </div>
                       )}
 

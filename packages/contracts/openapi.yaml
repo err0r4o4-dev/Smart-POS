@@ -1250,6 +1250,7 @@ paths:
                         description: Omitted when the restaurant has not completed setup or dine-in is disabled.
                         required: [name, menu]
                         properties:
+                          slug: { type: string }
                           name: { type: string }
                           cover_image_url:
                             type: string
@@ -1262,6 +1263,7 @@ paths:
                               additionalProperties: false
                               required: [name, variant, category, price]
                               properties:
+                                variant_id: { type: string, format: uuid }
                                 name: { type: string }
                                 variant: { type: string }
                                 category: { type: string }

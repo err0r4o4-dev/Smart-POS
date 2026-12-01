@@ -605,6 +605,8 @@ export function ShopCatalog({
         <TableOrderCart
           items={cart.items}
           update={cart.update}
+          slug={table.slug}
+          tableToken={table.tableToken}
           tableLabel={table.label}
           tableName={table.tableName}
           onBack={closeTableCart}

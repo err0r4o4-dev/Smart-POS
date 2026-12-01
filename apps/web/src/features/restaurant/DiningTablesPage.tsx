@@ -3,15 +3,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
 import {
   AlertCircle,
-  AlertTriangle,
   CheckCircle2,
+  Download,
+  Info,
   LayoutGrid,
   Pencil,
   Plus,
   QrCode,
-  RotateCcw,
   Save,
   Users,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthProvider';
 import { useLanguage } from '../../app/language';
@@ -21,7 +22,12 @@ import { StandardPageHeader } from '../../components/ui/StandardPage';
 import { Button, ErrorState, Loading } from '../../components/ui/primitives';
 import { ApiError } from '../../lib/api';
 import { organizationRequest } from '../../lib/organization-api';
-import { IssuedTableQRCards } from '../organization/IssuedTableQRCards';
+import {
+  buildTableQRCard,
+  downloadTableQRCard,
+  isLocalQRHost,
+  type TableQRCardData,
+} from '../organization/IssuedTableQRCards';
 import { MFARequiredState } from '../organization/MFARequiredState';
 import type { IssuedTableQRToken } from '../organization/setup-api';
 import '../organization/settings.css';
@@ -81,24 +87,41 @@ function DiningTables({
     refetchOnWindowFocus: false,
   });
   const [draft, setDraft] = useState<Draft>(empty);
-  const [rotate, setRotate] = useState<Table>();
   const [issued, setIssued] = useState<IssuedTableQRToken[]>([]);
+  const [downloadingID, setDownloadingID] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<unknown>();
   const locked = useRef(false);
   const mounted = useRef(true);
   const form = useRef<HTMLFormElement>(null);
-  const confirmation = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  useEffect(() => {
-    if (rotate) confirmation.current?.focus();
-  }, [rotate]);
+  function formatTableCode(code: string) {
+    const match = /^TABLE_(\d+)$/i.exec(code.trim());
+    if (match) {
+      return t('restaurant.diningTableOrderLabel', { number: match[1] });
+    }
+    return code;
+  }
+
+  const { origin, hostname } = window.location;
+  const localOnly = isLocalQRHost(hostname);
+
+  async function handleDownload(card: TableQRCardData) {
+    setDownloadingID(card.id);
+    try {
+      await downloadTableQRCard(card);
+    } finally {
+      if (mounted.current) {
+        setDownloadingID((current) => (current === card.id ? null : current));
+      }
+    }
+  }
   const requiresMFA = [query.error, error].some(
     (issue) => issue instanceof ApiError && issue.code === 'MFA_REQUIRED',
   );
@@ -127,9 +150,13 @@ function DiningTables({
         ),
       );
       const returnedQR = result.issued_qr;
-      if (returnedQR) setIssued((items) => [...items, returnedQR]);
+      if (rotateQR && returnedQR) {
+        setIssued((items) => [
+          ...items.filter((item) => item.code !== returnedQR.code),
+          returnedQR,
+        ]);
+      }
       setDraft(empty);
-      setRotate(undefined);
       setSaved(true);
       if (returnedQR) void query.refetch();
     } catch (failure) {
@@ -144,7 +171,6 @@ function DiningTables({
     const result = await query.refetch();
     if (!mounted.current || !result.isSuccess) return;
     setDraft(empty);
-    setRotate(undefined);
     setError(undefined);
   }
 
@@ -200,9 +226,6 @@ function DiningTables({
           <span>{t('restaurant.diningTableSaved')}</span>
         </p>
       )}
-      {issued.length > 0 && (
-        <IssuedTableQRCards organizationID={organization} tokens={issued} />
-      )}
       {query.data && !query.isError && (
         <div className="dining-tables-layout">
           <section
@@ -235,6 +258,18 @@ function DiningTables({
                 const isEditing =
                   draft.revision === table.revision &&
                   draft.code === table.code;
+                const displayCode = formatTableCode(table.code);
+                const issuedToken = issued.find(
+                  (item) => item.code === table.code,
+                );
+                const qrCard = issuedToken
+                  ? buildTableQRCard(
+                      origin,
+                      organization,
+                      issuedToken,
+                      displayCode,
+                    )
+                  : null;
                 return (
                   <li
                     key={table.code}
@@ -247,7 +282,7 @@ function DiningTables({
                         </strong>
                         <p className="dining-table-meta">
                           <span className="dining-table-code-badge">
-                            {table.code}
+                            {displayCode}
                           </span>
                           <span className="dining-table-seats">
                             <Users size={13} aria-hidden="true" />
@@ -265,7 +300,6 @@ function DiningTables({
                             code: table.code,
                           })}
                           onClick={() => {
-                            setRotate(undefined);
                             setDraft(table);
                             form.current
                               ?.querySelector<HTMLInputElement>('[name="name"]')
@@ -277,44 +311,71 @@ function DiningTables({
                         </Button>
                         <Button
                           className="button-secondary dining-table-btn"
-                          disabled={pending || !!error}
+                          disabled={pending || query.isFetching || !!error}
                           aria-label={t('restaurant.diningTableReplaceFor', {
-                            code: table.code,
+                            code: displayCode,
                           })}
-                          onClick={() => setRotate(table)}
+                          onClick={() => void save(table, true)}
                         >
-                          <RotateCcw size={14} aria-hidden="true" />
+                          <QrCode size={14} aria-hidden="true" />
                           <span>
                             {t('restaurant.diningTableReplaceAction')}
                           </span>
                         </Button>
                       </div>
                     </div>
-                    {rotate?.code === table.code && (
-                      <div className="dining-table-confirm">
-                        <p className="dining-table-confirm-text">
-                          <AlertTriangle size={16} aria-hidden="true" />
-                          <span>
-                            {t('restaurant.diningTableReplaceWarning')}
-                          </span>
-                        </p>
-                        <div className="dining-table-actions">
-                          <button
-                            ref={confirmation}
-                            className="button button-secondary dining-table-btn"
-                            type="button"
-                            disabled={pending}
-                            onClick={() => setRotate(undefined)}
-                          >
-                            {t('common.cancel')}
-                          </button>
-                          <Button
-                            className="dining-table-btn"
-                            disabled={pending || query.isFetching || !!error}
-                            onClick={() => void save(rotate, true)}
-                          >
-                            {t('restaurant.diningTableReplaceAction')}
-                          </Button>
+                    {qrCard && (
+                      <div className="dining-table-qr-inline">
+                        {localOnly && (
+                          <p className="table-qr-local-banner" role="status">
+                            <Info size={16} aria-hidden="true" />
+                            <span>{t('restaurant.tableQRLocalOnly')}</span>
+                          </p>
+                        )}
+                        <div className="dining-table-qr-body">
+                          <img
+                            className="dining-table-qr-image"
+                            src={qrCard.image}
+                            alt={t('restaurant.tableQRImage', {
+                              code: qrCard.code,
+                            })}
+                          />
+                          <div className="dining-table-qr-meta">
+                            <span className="dining-table-code-badge">
+                              {displayCode}
+                            </span>
+                            <div className="dining-table-actions">
+                              <button
+                                type="button"
+                                className="button button-secondary dining-table-btn"
+                                onClick={() => void handleDownload(qrCard)}
+                                disabled={downloadingID === qrCard.id}
+                                aria-label={t('restaurant.tableQRDownloadFor', {
+                                  code: qrCard.code,
+                                })}
+                              >
+                                <Download size={14} aria-hidden="true" />
+                                <span>{t('restaurant.tableQRDownload')}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="button button-secondary dining-table-btn"
+                                aria-label={t('restaurant.tableQRHideFor', {
+                                  code: qrCard.code,
+                                })}
+                                onClick={() =>
+                                  setIssued((items) =>
+                                    items.filter(
+                                      (item) => item.code !== table.code,
+                                    ),
+                                  )
+                                }
+                              >
+                                <X size={14} aria-hidden="true" />
+                                <span>{t('restaurant.tableQRHide')}</span>
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -345,11 +406,13 @@ function DiningTables({
                 </p>
               </div>
             </div>
-            <fieldset disabled={pending || !!error || Boolean(rotate)}>
+            <fieldset disabled={pending || !!error}>
               {draft.revision && draft.code && (
                 <p className="settings-help dining-table-editing-code">
                   {t('restaurant.tableCode')}:{' '}
-                  <span className="dining-table-code-badge">{draft.code}</span>
+                  <span className="dining-table-code-badge">
+                    {formatTableCode(draft.code)}
+                  </span>
                 </p>
               )}
               <label className="settings-field-group">

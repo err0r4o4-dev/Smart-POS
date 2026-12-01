@@ -121,6 +121,16 @@ function readCart(value: string): ConfiguredCartEntry[] {
     return [];
   }
 }
+export function writeShopCart(slug: string, next: ConfiguredCartEntry[]) {
+  const serialized = JSON.stringify(next);
+  try {
+    localStorage.setItem(`shop-cart:${slug}`, serialized);
+    memory.delete(slug);
+  } catch {
+    memory.set(slug, serialized);
+  }
+  window.dispatchEvent(new CustomEvent(cartEvent, { detail: slug }));
+}
 export function useShopCart(slug?: string, currentVisitOnly = false) {
   const [visitItems, setVisitItems] = useState<ConfiguredCartEntry[]>([]);
   const visitSnapshot = useRef(visitItems);
@@ -156,14 +166,7 @@ export function useShopCart(slug?: string, currentVisitOnly = false) {
       return;
     }
     if (!slug) return;
-    const serialized = JSON.stringify(next);
-    try {
-      localStorage.setItem(`shop-cart:${slug}`, serialized);
-      memory.delete(slug);
-    } catch {
-      memory.set(slug, serialized);
-    }
-    window.dispatchEvent(new CustomEvent(cartEvent, { detail: slug }));
+    writeShopCart(slug, next);
   };
   return {
     items,

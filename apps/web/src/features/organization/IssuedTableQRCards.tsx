@@ -59,6 +59,45 @@ function triggerDownload(href: string, filename: string) {
   anchor.remove();
 }
 
+export type TableQRCardData = {
+  id: string;
+  code: string;
+  image: string;
+  width: number;
+  height: number;
+  filename: string;
+};
+
+export function isLocalQRHost(hostname: string) {
+  return ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(hostname);
+}
+
+export function buildTableQRCard(
+  origin: string,
+  organizationID: string,
+  table: IssuedTableQRToken,
+  displayLabel?: string,
+): TableQRCardData | null {
+  const link = tableQRLink(origin, organizationID, table.qr_token);
+  if (!link) return null;
+  const { svg, width, height } = qrSVG(link, displayLabel ?? table.code);
+  const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  const filename = `table-${table.code.replace(/[^a-z0-9_-]/gi, '-')}-qr.png`;
+  return {
+    id: table.table_id,
+    code: table.code,
+    image,
+    width,
+    height,
+    filename,
+  };
+}
+
+export async function downloadTableQRCard(card: TableQRCardData) {
+  const pngURL = await svgToPNGDataURL(card.image, card.width, card.height);
+  triggerDownload(pngURL, card.filename);
+}
+
 export function IssuedTableQRCards({
   organizationID,
   tokens,
@@ -72,34 +111,18 @@ export function IssuedTableQRCards({
   const cards = useMemo(
     () =>
       tokens.flatMap((table) => {
-        const link = tableQRLink(origin, organizationID, table.qr_token);
-        if (!link) return [];
-        const { svg, width, height } = qrSVG(link, table.code);
-        const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-        const filename = `table-${table.code.replace(/[^a-z0-9_-]/gi, '-')}-qr.png`;
-        return [
-          {
-            id: table.table_id,
-            code: table.code,
-            image,
-            width,
-            height,
-            filename,
-          },
-        ];
+        const card = buildTableQRCard(origin, organizationID, table);
+        return card ? [card] : [];
       }),
     [organizationID, origin, tokens],
   );
   if (!cards.length) return null;
-  const localOnly = ['localhost', '127.0.0.1', '[::1]', '0.0.0.0'].includes(
-    hostname,
-  );
+  const localOnly = isLocalQRHost(hostname);
 
-  async function handleDownload(card: (typeof cards)[number]) {
+  async function handleDownload(card: TableQRCardData) {
     setDownloadingID(card.id);
     try {
-      const pngURL = await svgToPNGDataURL(card.image, card.width, card.height);
-      triggerDownload(pngURL, card.filename);
+      await downloadTableQRCard(card);
     } finally {
       setDownloadingID((current) => (current === card.id ? null : current));
     }

@@ -350,7 +350,7 @@ func quoteForTable(ctx context.Context, tx pgx.Tx, org string, shop Settings, in
 	if err != nil {
 		return result, "", err
 	}
-	if tableID != "" {
+	if tableCode != "" {
 		result.TableCode = tableCode
 		result.ID = digest(struct{ QuoteID, TableID, TableCode string }{result.ID, tableID, tableCode})
 	}

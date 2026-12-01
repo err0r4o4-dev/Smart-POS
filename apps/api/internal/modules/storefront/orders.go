@@ -20,7 +20,14 @@ func dineInTable(ctx context.Context, tx pgx.Tx, org, branch, token string) (str
 	var id, code string
 	err := tx.QueryRow(ctx, `SELECT id::text,code FROM restaurant_tables WHERE organization_id=$1 AND branch_id=$2 AND status='ACTIVE' AND qr_token_hash=$3 FOR SHARE`, org, branch, accessHash(token)).Scan(&id, &code)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", ErrInput
+		table, nativeErr := restaurant.ResolveNativeTableQR(ctx, tx, org, token)
+		if nativeErr == nil {
+			return "", table.Code, nil
+		}
+		if errors.Is(nativeErr, restaurant.ErrNotFound) || errors.Is(nativeErr, pgx.ErrNoRows) {
+			return "", "", ErrInput
+		}
+		return "", "", nativeErr
 	}
 	if err != nil {
 		return "", "", dbError(err)

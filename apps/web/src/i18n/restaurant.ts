@@ -7,8 +7,9 @@ export const restaurant = defineMessages({
       'เพิ่มโต๊ะ แก้ชื่อหรือจำนวนที่นั่ง และออก QR สำหรับพิมพ์ติดโต๊ะ',
     diningTableSave: 'บันทึกโต๊ะ',
     diningTableSaved: 'บันทึกโต๊ะแล้ว',
-    diningTableReplaceFor: 'ออก QR ใหม่สำหรับ {code}',
-    diningTableReplaceAction: 'ออก QR ทดแทน',
+    diningTableOrderLabel: 'ลำดับโต๊ะที่ {number}',
+    diningTableReplaceFor: 'แสดง QR สำหรับ {code}',
+    diningTableReplaceAction: 'แสดง QR',
     diningTableReplaceWarning:
       'QR เดิมของโต๊ะนี้จะใช้ไม่ได้ ให้ดาวน์โหลดและเปลี่ยนป้ายเป็น QR ใหม่',
     diningTableSaveUnconfirmed:
@@ -21,6 +22,8 @@ export const restaurant = defineMessages({
     tableQRImage: 'QR สำหรับโต๊ะ {code}',
     tableQRDownloadFor: 'ดาวน์โหลด QR สำหรับโต๊ะ {code}',
     tableQRDownload: 'ดาวน์โหลดภาพ QR',
+    tableQRHide: 'ซ่อน QR',
+    tableQRHideFor: 'ซ่อน QR สำหรับโต๊ะ {code}',
     tableQRScanTitle: 'สแกน QR โต๊ะ',
     tableMenuPage: 'เมนูประจำโต๊ะ',
     tableQRChecking: 'กำลังตรวจสอบโต๊ะ',
@@ -45,6 +48,10 @@ export const restaurant = defineMessages({
     tableQRStepMenu: 'เลือกเมนู',
     tableQRStepCart: 'ตะกร้าของโต๊ะ',
     tableQRStepStaff: 'แสดงให้พนักงาน',
+    tableQRStepConfirm: 'ยืนยันคำสั่งซื้อ',
+    tableQRPaymentStatus: 'สถานะการชำระเงิน',
+    tableQRPaymentStatusHint:
+      'ยังไม่ชำระเงิน ร้านจะตรวจสอบยอดหลังส่งคำสั่งซื้อ',
     tableQRStepsLabel: 'ขั้นตอนการสั่งอาหาร',
     tableQRRemoveItem: 'ลบรายการ',
     tableQRLineTotal: 'ราคารวม',
@@ -61,6 +68,23 @@ export const restaurant = defineMessages({
     tableQRStaffViewHint: 'ยื่นหน้าจอนี้ให้พนักงานเพื่อยืนยันรายการเข้าครัว',
     tableQRChooseMenu: 'เลือกอาหารเลย',
     tableQRFailed: 'ตรวจสอบโต๊ะไม่สำเร็จ กรุณาลองใหม่หรือแจ้งพนักงาน',
+    tableQRBackToCart: 'กลับไปตะกร้าของโต๊ะ',
+    tableQRConfirmCheckbox: 'ฉันตรวจสอบรายการและยอดล่าสุดแล้ว',
+    tableQRMissingCustomerDetails:
+      'กรุณากรอกชื่อผู้สั่งซื้อและเบอร์ติดต่อให้ถูกต้อง',
+    tableQRMissingConfirmCheck:
+      'กรุณายืนยันว่าได้ตรวจสอบรายการและยอดล่าสุดแล้ว',
+    tableQROrderSentTitle: 'ส่งคำสั่งซื้อเรียบร้อยแล้ว',
+    tableQROrderSentHint:
+      'ร้านได้รับรายการของโต๊ะแล้ว กรุณารอสักครู่หรือแจ้งพนักงานหากต้องการสั่งเพิ่ม',
+    tableQROrderNumber: 'เลขคำสั่งซื้อ',
+    tableQRConfirmTitle: 'ตรวจสอบและยืนยันคำสั่งซื้อ',
+    tableQRConfirmHint: 'ตรวจสอบรายการ ยอดล่าสุด และข้อมูลก่อนยืนยันคำสั่งซื้อ',
+    tableQRVerifiedItems: 'รายการที่ตรวจสอบแล้ว',
+    tableQRLatestShopTotal: 'ยอดล่าสุดจากระบบร้าน',
+    tableQRCustomerDetails: 'ข้อมูลผู้สั่งซื้อ',
+    tableQRCustomerName: 'ชื่อผู้สั่งซื้อ',
+    tableQRConfirmAndSend: 'ยืนยันและส่งคำสั่งซื้อ',
     availabilityTitle: 'เวลาเปิดรับออเดอร์',
     availabilityDraft: 'การบันทึกค่านี้ยังไม่เปลี่ยนการรับออเดอร์ของหน้าร้าน',
     availabilityLoading: 'กำลังโหลดเวลาเปิดรับออเดอร์',
@@ -150,8 +174,9 @@ export const restaurant = defineMessages({
       'Add tables, edit names and seat counts, and issue printable QR codes.',
     diningTableSave: 'Save table',
     diningTableSaved: 'Table saved.',
-    diningTableReplaceFor: 'Replace QR for {code}',
-    diningTableReplaceAction: 'Issue replacement QR',
+    diningTableOrderLabel: 'Table #{number}',
+    diningTableReplaceFor: 'Show QR for {code}',
+    diningTableReplaceAction: 'Show QR',
     diningTableReplaceWarning:
       'The old QR for this table will stop working. Download and put up the new QR.',
     diningTableSaveUnconfirmed:
@@ -164,6 +189,8 @@ export const restaurant = defineMessages({
     tableQRImage: 'QR code for table {code}',
     tableQRDownloadFor: 'Download QR code for table {code}',
     tableQRDownload: 'Download QR image',
+    tableQRHide: 'Hide QR',
+    tableQRHideFor: 'Hide QR code for table {code}',
     tableQRScanTitle: 'Table QR code',
     tableMenuPage: 'Table menu',
     tableQRChecking: 'Checking your table',
@@ -189,6 +216,10 @@ export const restaurant = defineMessages({
     tableQRStepMenu: 'Select menu',
     tableQRStepCart: 'Table cart',
     tableQRStepStaff: 'Show staff',
+    tableQRStepConfirm: 'Confirm order',
+    tableQRPaymentStatus: 'Payment status',
+    tableQRPaymentStatusHint:
+      'Unpaid. The store will confirm the total after submission.',
     tableQRStepsLabel: 'Order steps',
     tableQRRemoveItem: 'Remove',
     tableQRLineTotal: 'Line total',
@@ -207,6 +238,23 @@ export const restaurant = defineMessages({
     tableQRChooseMenu: 'Browse menu',
     tableQRFailed:
       'Could not check your table. Try again or ask a staff member.',
+    tableQRBackToCart: 'Back to table cart',
+    tableQRConfirmCheckbox: 'I have reviewed the items and latest total',
+    tableQRMissingCustomerDetails: 'Enter a valid name and contact phone',
+    tableQRMissingConfirmCheck:
+      'Please confirm that you have reviewed the items and latest total',
+    tableQROrderSentTitle: 'Order sent to restaurant',
+    tableQROrderSentHint:
+      'Your table order has been received. Please wait or ask staff if you need anything else.',
+    tableQROrderNumber: 'Order number',
+    tableQRConfirmTitle: 'Review and confirm order',
+    tableQRConfirmHint:
+      'Review your items, latest total, and details before confirming.',
+    tableQRVerifiedItems: 'Verified items',
+    tableQRLatestShopTotal: 'Latest store total',
+    tableQRCustomerDetails: 'Customer details',
+    tableQRCustomerName: 'Customer name',
+    tableQRConfirmAndSend: 'Confirm and send order',
     availabilityTitle: 'Ordering hours',
     availabilityDraft:
       'Saving these settings does not change storefront ordering yet.',

@@ -84,3 +84,35 @@ func TestOrderTableContextValidation(t *testing.T) {
 		t.Fatal("table order must not allow delivery")
 	}
 }
+
+type nativeFallbackTx struct {
+	pgx.Tx
+	calls int
+}
+
+func (tx *nativeFallbackTx) QueryRow(_ context.Context, _ string, _ ...any) pgx.Row {
+	tx.calls++
+	if tx.calls == 1 {
+		return tableLookupRow{err: pgx.ErrNoRows}
+	}
+	return nativeTableLookupRow{}
+}
+
+type nativeTableLookupRow struct{}
+
+func (nativeTableLookupRow) Scan(destinations ...any) error {
+	*destinations[0].(*string) = "native-table-id"
+	*destinations[1].(*string) = "TABLE_1"
+	*destinations[2].(*string) = "Table 1"
+	*destinations[3].(*string) = "hash"
+	return nil
+}
+
+func TestDineInTableFallbackToNativeDiningTables(t *testing.T) {
+	token := strings.Repeat("b", 64)
+	tx := &nativeFallbackTx{}
+	id, code, err := dineInTable(context.Background(), tx, "org", "branch", token)
+	if err != nil || id != "" || code != "TABLE_1" || tx.calls != 2 {
+		t.Fatalf("unexpected native fallback lookup: id=%q code=%q err=%v calls=%d", id, code, err, tx.calls)
+	}
+}

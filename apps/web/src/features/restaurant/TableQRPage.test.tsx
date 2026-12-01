@@ -391,7 +391,12 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
         menu: [{ ...menu[0], variant_id: variantA }],
       },
     })
-    .mockResolvedValueOnce(quoteResponse);
+    .mockResolvedValueOnce(quoteResponse)
+    .mockResolvedValueOnce({
+      id: 'order-table-1',
+      number: 'TB-1001',
+      estimated_total: '59.00',
+    });
 
   function CheckoutProbe() {
     const loc = useLocation();
@@ -431,8 +436,11 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
   });
   fireEvent.click(reviewButton);
 
-  const probe = await screen.findByTestId('checkout-probe');
-  expect(probe).toHaveTextContent(`/shop/baan-khao/checkout?table=${token}`);
+  const confirmRegion = await screen.findByRole('region', {
+    name: 'Review and confirm order',
+  });
+  expect(screen.queryByTestId('checkout-probe')).toBeNull();
+  expect(localStorage.getItem('shop-cart:baan-khao')).toBeNull();
   expect(request).toHaveBeenNthCalledWith(2, '/baan-khao/quote', {
     body: {
       fulfillment: 'PICKUP',
@@ -440,5 +448,28 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
       items: [{ variant_id: variantA, quantity: '1.000' }],
     },
   });
-  expect(localStorage.getItem('shop-cart:baan-khao')).toContain(variantA);
+  expect(within(confirmRegion).getByText('Latest store total')).toBeVisible();
+
+  fireEvent.change(within(confirmRegion).getByLabelText('Customer name'), {
+    target: { value: 'Table Guest' },
+  });
+  fireEvent.change(within(confirmRegion).getByLabelText('Contact phone'), {
+    target: { value: '0812345678' },
+  });
+  fireEvent.click(
+    within(confirmRegion).getByLabelText(
+      'I have reviewed the items and latest total',
+    ),
+  );
+  fireEvent.click(
+    within(confirmRegion).getByRole('button', {
+      name: 'Confirm and send order',
+    }),
+  );
+
+  expect(
+    await screen.findByRole('heading', { name: 'Order sent to restaurant' }),
+  ).toBeVisible();
+  expect(screen.getByText(/#TB-1001/)).toBeVisible();
+  expect(screen.queryByTestId('checkout-probe')).toBeNull();
 });

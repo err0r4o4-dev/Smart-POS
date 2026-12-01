@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
   ClipboardList,
   CreditCard,
   Minus,
@@ -20,19 +20,26 @@ import { exactDecimal, MAX_LINE_QUANTITY, moneyText } from '../../lib/pos-api';
 import {
   centsText,
   estimatedLine,
+  newTrackingToken,
   storefrontRequest,
+  type OnlineOrder,
   type ShopQuote,
 } from '../../lib/storefront-api';
 import {
   cartLineInput,
   cartLineKey,
-  writeShopCart,
   type ConfiguredCartEntry,
 } from '../storefront/shop-cart';
 import { ShopError } from '../storefront/shop-feedback';
 import '../storefront/shop-customer.css';
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const phonePattern = /^[0-9+\-() ]{6,30}$/;
+
+function displayQuantity(value: string) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? String(numeric) : value;
+}
 
 export function TableOrderCart({
   items,
@@ -52,17 +59,29 @@ export function TableOrderCart({
   onBack: () => void;
 }) {
   const { t } = useLanguage();
-  const navigate = useNavigate();
   const [staffView, setStaffView] = useState(false);
   const [diningType, setDiningType] = useState<'dine-in' | 'takeaway'>(
     'dine-in',
   );
+  const [reviewedQuote, setReviewedQuote] = useState<ShopQuote | null>(null);
+  const [submittedOrder, setSubmittedOrder] = useState<OnlineOrder | null>(null);
+  const [customerName, setCustomerName] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [customerNote, setCustomerNote] = useState('');
+  const [reviewedConfirmed, setReviewedConfirmed] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(() => ({
+    key: crypto.randomUUID(),
+    token: newTrackingToken(),
+  }));
+
   const canCheckout = Boolean(
     slug &&
       tableToken &&
       items.length > 0 &&
       items.every((item) => uuidPattern.test(item.variant_id)),
   );
+
   const quote = useMutation({
     mutationFn: () =>
       storefrontRequest<ShopQuote & { shipping_fee?: string }>(`/${slug}/quote`, {
@@ -73,11 +92,40 @@ export function TableOrderCart({
         },
       }),
     onSuccess: (result) => {
-      if (!slug || !tableToken) return;
-      writeShopCart(slug, items);
-      navigate(`/shop/${slug}/checkout?table=${encodeURIComponent(tableToken)}`, {
-        state: { quote: result, diningType },
+      setFormError(null);
+      setReviewedConfirmed(false);
+      setReviewedQuote(result);
+    },
+  });
+
+  const submission = useMutation({
+    mutationFn: () => {
+      if (!slug || !tableToken || !reviewedQuote) {
+        throw new Error('Table order context is incomplete');
+      }
+      return storefrontRequest<OnlineOrder>(`/${slug}/orders`, {
+        key: attempt.key,
+        body: {
+          fulfillment: 'PICKUP',
+          table_token: tableToken,
+          quote_id: reviewedQuote.quote_id,
+          customer_name: customerName.trim(),
+          contact_phone: contactPhone.trim(),
+          customer_note: customerNote.trim(),
+          access_token: attempt.token,
+          items: items.map(cartLineInput),
+        },
       });
+    },
+    onSuccess: (order) => {
+      setSubmittedOrder(order);
+      setReviewedQuote(null);
+      setFormError(null);
+      setAttempt({
+        key: crypto.randomUUID(),
+        token: newTrackingToken(),
+      });
+      update([]);
     },
   });
 
@@ -99,6 +147,7 @@ export function TableOrderCart({
   const changeQuantity = (lineKey: string, quantity: string, delta: bigint) => {
     const next = (exactDecimal(quantity, 3) ?? 0n) + delta;
     if (next > MAX_LINE_QUANTITY) return;
+    setReviewedQuote(null);
     update(
       items.flatMap((item) =>
         cartLineKey(item) !== lineKey
@@ -111,17 +160,272 @@ export function TableOrderCart({
   };
 
   const removeLine = (lineKey: string) => {
+    setReviewedQuote(null);
     update(items.filter((item) => cartLineKey(item) !== lineKey));
+  };
+
+  const backToTableCart = () => {
+    setReviewedQuote(null);
+    setFormError(null);
+    submission.reset();
+  };
+
+  const submitTableOrder = () => {
+    if (!customerName.trim() || !phonePattern.test(contactPhone.trim())) {
+      setFormError(t('restaurant.tableQRMissingCustomerDetails'));
+      return;
+    }
+    if (!reviewedConfirmed) {
+      setFormError(t('restaurant.tableQRMissingConfirmCheck'));
+      return;
+    }
+    setFormError(null);
+    submission.mutate();
   };
 
   const steps = [
     t('restaurant.tableQRStepMenu'),
     t('restaurant.tableQRStepCart'),
-    canCheckout
+    canCheckout || reviewedQuote || submittedOrder
       ? t('restaurant.tableQRStepConfirm')
       : t('restaurant.tableQRStepStaff'),
   ];
-  const activeStep = !canCheckout && staffView ? 3 : 2;
+  const activeStep = submittedOrder || reviewedQuote
+    ? 3
+    : !canCheckout && staffView
+      ? 3
+      : 2;
+
+  if (submittedOrder) {
+    return (
+      <section
+        className="shop-cart-page table-qr-cart-page table-qr-review-page"
+        aria-labelledby="table-qr-confirmed-heading"
+      >
+        <div className="table-qr-empty-card table-qr-confirmed-card">
+          <CheckCircle2 size={44} aria-hidden="true" />
+          <h2 id="table-qr-confirmed-heading" ref={focusHeading} tabIndex={-1}>
+            {t('restaurant.tableQROrderSentTitle')}
+          </h2>
+          <p className="table-qr-confirmed-meta">
+            <strong>{tableName || tableLabel}</strong>
+            {' · '}
+            <span>
+              {t('restaurant.tableQROrderNumber')}: #{submittedOrder.number}
+            </span>
+          </p>
+          <p className="table-qr-confirmed-total">
+            ฿{moneyText(submittedOrder.estimated_total)}
+          </p>
+          <p>{t('restaurant.tableQROrderSentHint')}</p>
+          <Button
+            type="button"
+            onClick={() => {
+              setSubmittedOrder(null);
+              setReviewedQuote(null);
+              onBack();
+            }}
+          >
+            {t('restaurant.tableQRBackToMenu')}
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  if (reviewedQuote) {
+    return (
+      <section
+        className="shop-cart-page shop-review-page table-qr-cart-page table-qr-review-page"
+        aria-labelledby="table-qr-confirm-heading"
+      >
+        <div className="shop-page-heading">
+          <h2 id="table-qr-confirm-heading" ref={focusHeading} tabIndex={-1}>
+            {t('restaurant.tableQRConfirmTitle')}
+          </h2>
+          <button
+            type="button"
+            className="shop-secondary-action"
+            onClick={backToTableCart}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t('restaurant.tableQRBackToCart')}
+          </button>
+        </div>
+
+        <nav
+          className="shop-order-steps"
+          aria-label={t('restaurant.tableQRStepsLabel')}
+        >
+          <ol>
+            {steps.map((label, index) => {
+              const stepNumber = index + 1;
+              const complete = stepNumber < activeStep;
+              const current = stepNumber === activeStep;
+              return (
+                <li
+                  key={label}
+                  aria-current={current ? 'step' : undefined}
+                  data-complete={complete}
+                >
+                  <span className="shop-step-number" aria-hidden="true">
+                    {complete ? <Check size={16} /> : stepNumber}
+                  </span>
+                  <span>{label}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        <p className="table-qr-review-hint">{t('restaurant.tableQRConfirmHint')}</p>
+
+        <div className="shop-review-layout">
+          <section
+            className="table-qr-review-card"
+            aria-label={t('restaurant.tableQRVerifiedItems')}
+          >
+            <h3 className="table-qr-review-title">
+              <ShoppingBag size={21} aria-hidden="true" />
+              <span>{t('restaurant.tableQRVerifiedItems')}</span>
+            </h3>
+
+            <p className="customer-cart-store">
+              <UtensilsCrossed size={18} aria-hidden="true" />
+              <span>
+                {tableName || tableLabel}
+                {' · '}
+                {diningType === 'dine-in'
+                  ? t('restaurant.tableQRFulfillmentDineIn')
+                  : t('restaurant.tableQRFulfillmentTakeaway')}
+              </span>
+            </p>
+
+            {reviewedQuote.items.map((item) => (
+              <div
+                key={item.line_key ?? item.variant_id}
+                className="table-qr-review-line"
+              >
+                <div>
+                  <strong>{item.product_name}</strong>
+                  <div className="table-qr-review-line-meta">
+                    {item.variant_name} · {displayQuantity(item.quantity)}{' '}
+                    {item.unit}
+                  </div>
+                  {item.selected_options?.length ? (
+                    <div className="menu-option-summary">
+                      {item.selected_options
+                        .map((option) => option.option_label)
+                        .join(', ')}
+                    </div>
+                  ) : null}
+                </div>
+                <strong>฿{moneyText(item.line_total)}</strong>
+              </div>
+            ))}
+
+            <div className="shop-cart-estimated-total table-qr-verified-total">
+              <strong>{t('restaurant.tableQRLatestShopTotal')}</strong>
+              <strong className="table-qr-estimated-value">
+                ฿{moneyText(reviewedQuote.estimated_total)}
+              </strong>
+            </div>
+
+            <p className="table-qr-review-payment-note">
+              {t('restaurant.tableQRPaymentStatusHint')}
+            </p>
+          </section>
+
+          <section
+            className="table-qr-review-card"
+            aria-label={t('restaurant.tableQRCustomerDetails')}
+          >
+            <h3 className="table-qr-review-title">
+              <span>{t('restaurant.tableQRCustomerDetails')}</span>
+            </h3>
+
+            <div className="table-qr-review-fields">
+              <label className="table-qr-field">
+                <span>{t('restaurant.tableQRCustomerName')}</span>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(event) => setCustomerName(event.target.value)}
+                  disabled={submission.isPending}
+                />
+              </label>
+
+              <label className="table-qr-field">
+                <span>{t('storefront.contactPhone')}</span>
+                <input
+                  type="tel"
+                  value={contactPhone}
+                  onChange={(event) => setContactPhone(event.target.value)}
+                  disabled={submission.isPending}
+                />
+              </label>
+
+              <label className="table-qr-field">
+                <span>{t('storefront.noteToStore')}</span>
+                <textarea
+                  rows={3}
+                  value={customerNote}
+                  onChange={(event) => setCustomerNote(event.target.value)}
+                  disabled={submission.isPending}
+                />
+              </label>
+
+              <label className="table-qr-confirm-checkbox">
+                <input
+                  type="checkbox"
+                  checked={reviewedConfirmed}
+                  onChange={(event) =>
+                    setReviewedConfirmed(event.target.checked)
+                  }
+                  disabled={submission.isPending}
+                />
+                <span>{t('restaurant.tableQRConfirmCheckbox')}</span>
+              </label>
+            </div>
+
+            {formError && (
+              <div className="error-state" role="alert">
+                <p>{formError}</p>
+              </div>
+            )}
+
+            {submission.error && <ShopError error={submission.error} />}
+
+            <div className="table-qr-review-actions">
+              <Button
+                type="button"
+                className="table-qr-primary-cta"
+                disabled={submission.isPending}
+                onClick={submitTableOrder}
+              >
+                <span>
+                  {submission.isPending
+                    ? t('common.loading')
+                    : t('restaurant.tableQRConfirmAndSend')}
+                </span>
+                <ArrowRight size={18} aria-hidden="true" />
+              </Button>
+
+              <button
+                type="button"
+                className="shop-secondary-action table-qr-review-back-btn"
+                onClick={backToTableCart}
+                disabled={submission.isPending}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                {t('restaurant.tableQRBackToCart')}
+              </button>
+            </div>
+          </section>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -324,11 +628,7 @@ export function TableOrderCart({
                   <UtensilsCrossed size={18} aria-hidden="true" />
                   <span className="table-qr-fulfillment-text">
                     <span>{t('restaurant.tableQRFulfillmentDineIn')}</span>
-                    {(tableName || tableLabel) && (
-                      <small className="table-qr-fulfillment-sub">
-                        {tableLabel}
-                      </small>
-                    )}
+                    <small>{tableLabel}</small>
                   </span>
                   {diningType === 'dine-in' && (
                     <Check

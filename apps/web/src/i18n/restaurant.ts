@@ -50,7 +50,8 @@ export const restaurant = defineMessages({
     tableQRStepStaff: 'แสดงให้พนักงาน',
     tableQRStepConfirm: 'ยืนยันคำสั่งซื้อ',
     tableQRPaymentStatus: 'สถานะการชำระเงิน',
-    tableQRPaymentStatusHint: 'ยังไม่ชำระเงิน ร้านจะตรวจสอบยอดหลังส่งคำสั่งซื้อ',
+    tableQRPaymentStatusHint:
+      'ยังไม่ชำระเงิน ร้านจะตรวจสอบยอดหลังส่งคำสั่งซื้อ',
     tableQRStepsLabel: 'ขั้นตอนการสั่งอาหาร',
     tableQRRemoveItem: 'ลบรายการ',
     tableQRLineTotal: 'ราคารวม',
@@ -69,8 +70,10 @@ export const restaurant = defineMessages({
     tableQRFailed: 'ตรวจสอบโต๊ะไม่สำเร็จ กรุณาลองใหม่หรือแจ้งพนักงาน',
     tableQRBackToCart: 'กลับไปตะกร้าของโต๊ะ',
     tableQRConfirmCheckbox: 'ฉันตรวจสอบรายการและยอดล่าสุดแล้ว',
-    tableQRMissingCustomerDetails: 'กรุณากรอกชื่อผู้สั่งซื้อและเบอร์ติดต่อให้ถูกต้อง',
-    tableQRMissingConfirmCheck: 'กรุณายืนยันว่าได้ตรวจสอบรายการและยอดล่าสุดแล้ว',
+    tableQRMissingCustomerDetails:
+      'กรุณากรอกชื่อผู้สั่งซื้อและเบอร์ติดต่อให้ถูกต้อง',
+    tableQRMissingConfirmCheck:
+      'กรุณายืนยันว่าได้ตรวจสอบรายการและยอดล่าสุดแล้ว',
     tableQROrderSentTitle: 'ส่งคำสั่งซื้อเรียบร้อยแล้ว',
     tableQROrderSentHint:
       'ร้านได้รับรายการของโต๊ะแล้ว กรุณารอสักครู่หรือแจ้งพนักงานหากต้องการสั่งเพิ่ม',
@@ -215,7 +218,8 @@ export const restaurant = defineMessages({
     tableQRStepStaff: 'Show staff',
     tableQRStepConfirm: 'Confirm order',
     tableQRPaymentStatus: 'Payment status',
-    tableQRPaymentStatusHint: 'Unpaid. The store will confirm the total after submission.',
+    tableQRPaymentStatusHint:
+      'Unpaid. The store will confirm the total after submission.',
     tableQRStepsLabel: 'Order steps',
     tableQRRemoveItem: 'Remove',
     tableQRLineTotal: 'Line total',

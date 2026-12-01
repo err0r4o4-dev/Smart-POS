@@ -153,7 +153,9 @@ it('adds a table without a manual code input and displays the server-generated c
   expect(createdRow).not.toBeNull();
   expect(within(createdRow!).getByText('Table #3')).toBeVisible();
   expect(
-    within(createdRow!).queryByRole('img', { name: 'QR code for table TABLE_3' }),
+    within(createdRow!).queryByRole('img', {
+      name: 'QR code for table TABLE_3',
+    }),
   ).toBeNull();
   expect(
     within(createdRow!).queryByRole('button', {

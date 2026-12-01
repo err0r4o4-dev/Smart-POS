@@ -410,7 +410,9 @@ function DiningTables({
               {draft.revision && draft.code && (
                 <p className="settings-help dining-table-editing-code">
                   {t('restaurant.tableCode')}:{' '}
-                  <span className="dining-table-code-badge">{formatTableCode(draft.code)}</span>
+                  <span className="dining-table-code-badge">
+                    {formatTableCode(draft.code)}
+                  </span>
                 </p>
               )}
               <label className="settings-field-group">

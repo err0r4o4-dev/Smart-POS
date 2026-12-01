@@ -64,7 +64,9 @@ export function TableOrderCart({
     'dine-in',
   );
   const [reviewedQuote, setReviewedQuote] = useState<ShopQuote | null>(null);
-  const [submittedOrder, setSubmittedOrder] = useState<OnlineOrder | null>(null);
+  const [submittedOrder, setSubmittedOrder] = useState<OnlineOrder | null>(
+    null,
+  );
   const [customerName, setCustomerName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [customerNote, setCustomerNote] = useState('');
@@ -77,20 +79,23 @@ export function TableOrderCart({
 
   const canCheckout = Boolean(
     slug &&
-      tableToken &&
-      items.length > 0 &&
-      items.every((item) => uuidPattern.test(item.variant_id)),
+    tableToken &&
+    items.length > 0 &&
+    items.every((item) => uuidPattern.test(item.variant_id)),
   );
 
   const quote = useMutation({
     mutationFn: () =>
-      storefrontRequest<ShopQuote & { shipping_fee?: string }>(`/${slug}/quote`, {
-        body: {
-          fulfillment: 'PICKUP',
-          table_token: tableToken,
-          items: items.map(cartLineInput),
+      storefrontRequest<ShopQuote & { shipping_fee?: string }>(
+        `/${slug}/quote`,
+        {
+          body: {
+            fulfillment: 'PICKUP',
+            table_token: tableToken,
+            items: items.map(cartLineInput),
+          },
         },
-      }),
+      ),
     onSuccess: (result) => {
       setFormError(null);
       setReviewedConfirmed(false);
@@ -190,11 +195,8 @@ export function TableOrderCart({
       ? t('restaurant.tableQRStepConfirm')
       : t('restaurant.tableQRStepStaff'),
   ];
-  const activeStep = submittedOrder || reviewedQuote
-    ? 3
-    : !canCheckout && staffView
-      ? 3
-      : 2;
+  const activeStep =
+    submittedOrder || reviewedQuote ? 3 : !canCheckout && staffView ? 3 : 2;
 
   if (submittedOrder) {
     return (
@@ -278,7 +280,9 @@ export function TableOrderCart({
           </ol>
         </nav>
 
-        <p className="table-qr-review-hint">{t('restaurant.tableQRConfirmHint')}</p>
+        <p className="table-qr-review-hint">
+          {t('restaurant.tableQRConfirmHint')}
+        </p>
 
         <div className="shop-review-layout">
           <section

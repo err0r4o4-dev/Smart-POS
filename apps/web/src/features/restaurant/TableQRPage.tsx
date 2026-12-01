@@ -9,7 +9,10 @@ import { TableMenuLayout } from './TableMenuLayout';
 import { validTableQR } from './table-qr-link';
 import './table-qr.css';
 
-type Restaurant = Pick<TableCatalog, 'slug' | 'name' | 'menu' | 'cover_image_url'>;
+type Restaurant = Pick<
+  TableCatalog,
+  'slug' | 'name' | 'menu' | 'cover_image_url'
+>;
 type Table = { code: string; name: string; restaurant?: Restaurant };
 type Scan =
   | { status: 'loading' | 'invalid' | 'error' }

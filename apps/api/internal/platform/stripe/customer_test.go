@@ -83,6 +83,8 @@ func TestCustomerCheckoutDistinguishesRejectedSessionFromProviderConflict(test *
 		{"different checkout path with matching ID", "url", "https://checkout.stripe.com/pay/" + testSessionID, "session_url_checkout_path"},
 		{"wrong session ID", "url", "https://checkout.stripe.com/c/pay/cs_test_other", "session_url_session_mismatch"},
 		{"wrong session ID on alternate path", "url", "https://checkout.stripe.com/pay/c/cs_test_other", "session_url_session_mismatch"},
+		{"wrong session ID on hosted path", "url", "https://checkout.stripe.com/g/pay/cs_test_other", "session_url_session_mismatch"},
+		{"encoded separator on hosted path", "url", "https://checkout.stripe.com/g%2Fpay/" + testSessionID, "session_url_checkout_path"},
 		{"encoded separator on alternate path", "url", "https://checkout.stripe.com/pay%2Fc/" + testSessionID, "session_url_checkout_path"},
 	} {
 		test.Run(item.name, func(test *testing.T) {
@@ -128,7 +130,7 @@ func customerSessionObject() map[string]any {
 }
 
 func TestCustomerCheckoutAcceptsProviderURLFragment(test *testing.T) {
-	for _, path := range []string{"/c/pay/", "/pay/c/"} {
+	for _, path := range []string{"/c/pay/", "/pay/c/", "/g/pay/"} {
 		test.Run(path, func(test *testing.T) {
 			wantURL := "https://checkout.stripe.com" + path + testSessionID + "#provider%2Ffragment"
 			client := customerClient(test, func(*http.Request) (*http.Response, error) {

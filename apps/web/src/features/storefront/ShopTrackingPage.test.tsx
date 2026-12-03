@@ -269,7 +269,7 @@ it('blocks provider navigation if session storage cannot save the tracking token
   write.mockRestore();
 });
 
-it.each(['/c/pay/', '/pay/c/'])(
+it.each(['/c/pay/', '/pay/c/', '/g/pay/'])(
   'rejects a %s provider link containing the private tracking token',
   async (pathPrefix) => {
     request.mockImplementation(async (path: string) =>
@@ -290,7 +290,7 @@ it.each(['/c/pay/', '/pay/c/'])(
     ).not.toBeInTheDocument();
   },
 );
-it.each(['/c/pay/', '/pay/c/'])(
+it.each(['/c/pay/', '/pay/c/', '/g/pay/'])(
   'starts checkout only on request and offers a validated %s provider link',
   async (pathPrefix) => {
     const url = `https://checkout.stripe.com${pathPrefix}cs_test_123#provider%2Ffragment`;

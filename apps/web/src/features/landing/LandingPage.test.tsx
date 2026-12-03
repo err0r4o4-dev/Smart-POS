@@ -98,7 +98,7 @@ it('shows a directory rating, distinguishes zero reviews, and omits unavailable 
   });
   renderLanding();
   const cards = within(
-    await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' }),
+    await screen.findByRole('list', { name: 'ร้านแนะนำ' }),
   ).getAllByRole('article');
   expect(within(cards[0]).getByText('4.8 / 5')).toBeVisible();
   expect(within(cards[0]).getByText('126 รีวิว')).toBeVisible();
@@ -173,7 +173,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   ).not.toBeInTheDocument();
   for (const name of [
     'ประเภทอาหาร',
-    'ร้านค้าใกล้เคียง',
+    'ร้านแนะนำ',
     'สั่งอาหารง่าย ๆ ใน 3 ขั้นตอน',
     'มีร้านอาหารเป็นของตัวเอง?',
   ])
@@ -187,7 +187,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
 it('opens published restaurants and keeps favorites after returning to the home page', async () => {
   const home = renderLanding();
   const list = await screen.findByRole('list', {
-    name: 'ร้านค้าใกล้เคียง',
+    name: 'ร้านแนะนำ',
   });
   expect(
     within(list).getByRole('link', { name: 'ครัวกะเพรา' }),
@@ -231,7 +231,7 @@ it('includes an orderable store even when it follows four closed stores', async 
   });
   renderLanding();
 
-  const list = await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' });
+  const list = await screen.findByRole('list', { name: 'ร้านแนะนำ' });
   expect(within(list).getAllByRole('link')).toHaveLength(4);
   expect(within(list).getByRole('link', { name: 'ครัวกะเพรา' })).toBeVisible();
 });
@@ -368,14 +368,13 @@ it('keeps session actions disabled while checking authentication', () => {
   for (const action of pending) expect(action).toBeDisabled();
 });
 
-it('shows all user stores instead of nearby stores when signed in', async () => {
-  mocks.status = 'authenticated';
-  const myStores = [
-    { slug: 'my-1', name: 'ร้านของฉัน 1', accepting_orders: true },
-    { slug: 'my-2', name: 'ร้านของฉัน 2', accepting_orders: true },
-    { slug: 'my-3', name: 'ร้านของฉัน 3', accepting_orders: false },
-    { slug: 'my-4', name: 'ร้านของฉัน 4', accepting_orders: true },
-    { slug: 'my-5', name: 'ร้านของฉัน 5', accepting_orders: false },
+it('shows the same four public recommendations in the same order after signing in', async () => {
+  const publicShops = [
+    shops[1],
+    { slug: 'bakery', name: 'ร้านขนม', accepting_orders: false },
+    { slug: 'grill', name: 'ร้านปิ้งย่าง', accepting_orders: false },
+    { slug: 'cafe', name: 'ร้านกาแฟ', accepting_orders: false },
+    shops[0],
   ];
   fetchMock.mockImplementation(async (path) => ({
     ok: true,
@@ -384,43 +383,61 @@ it('shows all user stores instead of nearby stores when signed in', async () => 
         path === '/api/v1/organizations/store-status'
           ? { has_store: true, can_create_store: false }
           : path === '/api/v1/storefronts/mine'
-            ? myStores
-            : shops,
+            ? [{ slug: 'mine', name: 'ร้านของฉัน', accepting_orders: true }]
+            : publicShops,
     }),
   }));
+  const shopLinks = async () => {
+    const list = await screen.findByRole('list', {
+      name: /ร้านแนะนำ|ร้านค้าใกล้เคียง|ร้านค้าของคุณ/,
+    });
+    return within(list)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+  };
+
+  const guest = renderLanding();
+  const guestLinks = await shopLinks();
+  expect(guestLinks).toEqual([
+    '/shop/krapao',
+    '/shop/tea',
+    '/shop/bakery',
+    '/shop/grill',
+  ]);
+  guest.unmount();
+
+  mocks.status = 'authenticated';
   renderLanding();
+  expect(await shopLinks()).toEqual(guestLinks);
   expect(
-    await screen.findByRole('heading', { name: 'ร้านค้าของคุณ' }),
+    screen.getByRole('heading', { name: 'ร้านแนะนำ' }),
   ).toBeVisible();
   expect(
-    screen.queryByRole('heading', { name: 'ร้านค้าใกล้เคียง' }),
-  ).not.toBeInTheDocument();
-  const list = await screen.findByRole('list', { name: 'ร้านค้าของคุณ' });
-  expect(within(list).getAllByRole('listitem')).toHaveLength(5);
-  expect(within(list).getByRole('link', { name: 'ร้านของฉัน 5' })).toBeVisible();
-  expect(
-    fetchMock.mock.calls.some(([url]) => url === '/api/v1/storefronts/mine'),
-  ).toBe(true);
+    within(screen.getByRole('region', { name: 'ร้านแนะนำ' })).getByRole('link', {
+      name: 'ดูร้านทั้งหมด',
+    }),
+  ).toHaveAttribute('href', '/shop');
 });
 
-it('shows an empty message when signed in with no published stores', async () => {
-  mocks.status = 'authenticated';
-  fetchMock.mockImplementation(async (path) => ({
-    ok: true,
-    json: async () => ({
-      data:
-        path === '/api/v1/organizations/store-status'
-          ? { has_store: false, can_create_store: true }
-          : path === '/api/v1/storefronts/mine'
-            ? []
-            : shops,
-    }),
-  }));
-  renderLanding();
-  expect(
-    await screen.findByRole('heading', { name: 'ร้านค้าของคุณ' }),
-  ).toBeVisible();
-  expect(
-    await screen.findByText('ยังไม่มีร้านค้าของคุณที่เปิดเผยแพร่'),
-  ).toBeVisible();
-});
+it.each(['anonymous', 'authenticated'])(
+  'shows the public empty message when no stores are published (%s)',
+  async (status) => {
+    mocks.status = status;
+    fetchMock.mockImplementation(async (path) => ({
+      ok: true,
+      json: async () => ({
+        data:
+          path === '/api/v1/organizations/store-status'
+            ? { has_store: false, can_create_store: true }
+            : [],
+      }),
+    }));
+    renderLanding();
+    const recommendations = within(
+      screen.getByRole('region', { name: 'ร้านแนะนำ' }),
+    );
+    expect(
+      await recommendations.findByText('ยังไม่มีร้านที่เปิดเผยแพร่'),
+    ).toHaveAttribute('role', 'status');
+  },
+);

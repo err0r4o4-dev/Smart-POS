@@ -52,7 +52,7 @@ for (const width of [
     );
     await expect(
       page
-        .getByRole('list', { name: 'ร้านค้าใกล้เคียง' })
+        .getByRole('list', { name: 'ร้านแนะนำ' })
         .getByRole('listitem'),
     ).toHaveCount(4);
     await expect(
@@ -134,7 +134,7 @@ test('filters published stores, keeps favorites, and opens the shop cart selecto
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const list = page.getByRole('list', {
-    name: 'ร้านค้าใกล้เคียง',
+    name: 'ร้านแนะนำ',
   });
   await page.getByRole('button', { name: 'เปิดรับออเดอร์' }).click();
   await expect(

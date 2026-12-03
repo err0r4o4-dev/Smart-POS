@@ -148,18 +148,21 @@ func customerCheckoutURLRejection(raw, sessionID string) string {
 	case parsed.User != nil:
 		return "session_url_credentials"
 	}
-	path := parsed.EscapedPath()
-	// Stripe-hosted Checkout path prefixes observed from the pinned API version.
-	for _, prefix := range []string{"/c/pay/", "/pay/c/", "/g/pay/"} {
-		if path == prefix+sessionID {
-			return ""
-		}
-		if strings.HasPrefix(path, prefix) {
-			return "session_url_session_mismatch"
-		}
+	// Stripe changes the short hosted prefix (/c/pay, /g/pay) without notice.
+	// Accept one or two lowercase letters before /pay/ or the /pay/c/ form; the
+	// exact host and the session ID still have to match.
+	match := checkoutPathPattern.FindStringSubmatch(parsed.EscapedPath())
+	switch {
+	case match == nil:
+		return "session_url_checkout_path"
+	case match[1] != sessionID:
+		return "session_url_session_mismatch"
+	default:
+		return ""
 	}
-	return "session_url_checkout_path"
 }
+
+var checkoutPathPattern = regexp.MustCompile(`^/(?:[a-z]{1,2}/pay|pay/c)/(.*)$`)
 
 func (client *CustomerClient) CustomerRequestFingerprint(charge CustomerCharge) (string, error) {
 	if client == nil || !client.client.Configured() {

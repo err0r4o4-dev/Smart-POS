@@ -1,0 +1,33 @@
+- main [ref=f2e4]:
+  - generic [ref=f2e21]:
+    - heading "PromptPay test payment page" [level=1] [ref=f2e22]
+    - paragraph [ref=f2e23]: Complete a required action for this test payment.
+  - generic [ref=f2e26]:
+    - generic [ref=f2e27]:
+      - generic [ref=f2e28]:
+        - heading "About asynchronous payments" [level=2] [ref=f2e29]
+        - paragraph [ref=f2e30]:
+          - text: Once the redirect is completed for this PaymentIntent, the payment will be completed. Your integration should rely on webhooks to receive the
+          - code [ref=f2e31]: payment_intent.succeeded
+          - text: or
+          - code [ref=f2e32]: payment_intent.failed
+          - text: events to determine if the payment was successful.
+      - link "Read best practices for webhooks→" [ref=f2e34] [cursor=pointer]:
+        - /url: https://docs.stripe.com/payments/payment-intents/verifying-status#webhooks
+    - generic [ref=f2e35]:
+      - generic [ref=f2e36]:
+        - heading "What is this page?" [level=2] [ref=f2e37]
+        - paragraph [ref=f2e38]:
+          - text: If you unexpectedly reached this page while checking out on a website,
+          - strong [ref=f2e39]: you won't be charged
+          - text: . Please reach out to us with the URL of this page in your message.
+      - link "Contact support→" [ref=f2e41] [cursor=pointer]:
+        - /url: https://support.stripe.com
+  - generic [ref=f2e44]:
+    - heading "Complete the test payment" [level=3] [ref=f2e45]
+    - paragraph [ref=f2e46]:
+      - text: This is a test payment of
+      - strong [ref=f2e47]: ฿20.00 THB
+      - text: with
+      - strong [ref=f2e48]: PromptPay
+      - text: .

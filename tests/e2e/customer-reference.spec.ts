@@ -226,7 +226,7 @@ test('mobile directory keeps the quick filters and reveals store types on demand
 });
 
 const pages = [
-  ['/shop', 'ค้นหาร้านอาหารในชุมชนของคุณ'],
+  ['/shop', 'วันนี้กินอะไรดี?'],
   ['/shop/ui-test', store.name],
   ['/shop/ui-test/cart', 'ตะกร้าของคุณ'],
   [`/shop/ui-test/orders/o1#access=${token}`, 'คำสั่งซื้อของฉัน'],
@@ -261,12 +261,9 @@ for (const width of [320, 390, 768, 1440]) {
       await expect(
         page.getByRole('heading', { level: 1, name: heading }),
       ).toBeVisible();
-      if (width > 1180)
-        await expect(
-          page.getByRole('navigation', { name: 'เมนูหน้าร้านลูกค้า' }).first(),
-        ).toBeVisible();
-      else
-        await expect(page.getByRole('button', { name: 'เมนู' })).toBeVisible();
+      await expect(
+        page.getByRole('navigation', { name: 'เมนูหน้าร้านลูกค้า' }),
+      ).toBeVisible();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -302,17 +299,16 @@ for (const width of [360, 390, 1280]) {
       page.getByRole('searchbox', { name: 'ค้นหาร้าน' }),
     ).toBeVisible();
     await expect(page.getByRole('link', { name: store.name })).toBeVisible();
-    const customerNav = page.getByRole('navigation', {
-      name: 'เมนูหน้าร้านลูกค้า',
-    });
     await expect(
       page
         .getByRole('banner')
         .getByRole('link', { name: 'เข้าสู่ระบบ', exact: true }),
     ).toHaveAttribute('href', '/login?returnTo=%2Fshop');
-    const menu = page.getByRole('button', { name: 'เมนู', exact: true });
-    if (width < 768) await menu.click();
-    const returnHome = customerNav.getByRole('link', { name: 'กลับหน้าแรก' });
+    const customerNav = page.getByRole('navigation', {
+      name: 'เมนูหน้าร้านลูกค้า',
+      exact: true,
+    });
+    const returnHome = customerNav.getByRole('link', { name: 'หน้าแรก' });
     await expect(returnHome).toBeVisible();
     await expect(
       customerNav.locator(

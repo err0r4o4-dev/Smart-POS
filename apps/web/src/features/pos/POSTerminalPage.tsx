@@ -28,6 +28,7 @@ export function POSTerminalPage() {
 
   const pos = usePOS();
   const invalidCartPolicy = !!pos.cart && !hasValidCartStockPolicy(pos.cart);
+  const hasCart = !!pos.cart;
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [submitted, setSubmitted] = useState('');
@@ -36,7 +37,7 @@ export function POSTerminalPage() {
   const scanner = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'F2') {
+      if (event.key === 'F2' && hasCart) {
         event.preventDefault();
         scanner.current?.focus();
         scanner.current?.select();
@@ -47,7 +48,7 @@ export function POSTerminalPage() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigate]);
+  }, [hasCart, navigate]);
   const products = useQuery({
     queryKey: [
       'tenant',
@@ -66,7 +67,7 @@ export function POSTerminalPage() {
         `/pos/products?terminal_id=${pos.terminal?.id}&search=${encodeURIComponent(submitted)}&category_id=${category}`,
         { signal },
       ),
-    enabled: !!pos.terminal,
+    enabled: hasCart && !!pos.terminal,
   });
   const categories = useQuery({
     queryKey: ['tenant', pos.user, pos.org, 'pos-categories'],
@@ -76,34 +77,22 @@ export function POSTerminalPage() {
         '/categories?page_size=100',
         { signal },
       ),
+    enabled: hasCart,
   });
   const add = async (item: POSItem) => {
+    const cart = pos.cart;
     if (
+      !cart ||
       !pos.shift ||
       !pos.terminal ||
       invalidCartPolicy ||
-      (pos.cart && pos.cart.stock_policy !== item.stock_policy) ||
+      cart.stock_policy !== item.stock_policy ||
       !item.saleable ||
       !isKnownStockPolicy(item.stock_policy) ||
       (item.stock_policy !== 'MENU_ONLY' &&
         (exactDecimal(item.available ?? '', 3) ?? 0n) <= 0n)
     )
       return;
-    let cart = pos.cart;
-    if (!cart) {
-      cart = await pos.mutate<POSCart>('/pos/carts', {
-        terminal_id: pos.terminal.id,
-      });
-      if (!cart) return;
-      pos.setCart(cart.id);
-    }
-    if (
-      !hasValidCartStockPolicy(cart) ||
-      cart.stock_policy !== item.stock_policy
-    ) {
-      pos.setMessage(t('pos.cartPolicyRefresh'));
-      return;
-    }
     const items = cart.items.map((value) => ({
       variant_id: value.variant_id,
       quantity: value.quantity,
@@ -154,9 +143,19 @@ export function POSTerminalPage() {
     <>
       <StandardPageHeader
         icon={<ShoppingCart size={24} />}
-        title={t('pos.sellProducts')}
-        description={t('pos.stockShowsRecordedBalancesAtTheSelling')}
+        title={t('pos.existingCart')}
+        description={
+          hasCart ? t('pos.stockShowsRecordedBalancesAtTheSelling') : undefined
+        }
       />
+      {!hasCart && !pos.loading && !pos.error && (
+        <Card>
+          <p>{t('pos.noExistingCart')}</p>
+          <Link to="/pos/held-carts">{t('pos.heldCarts')}</Link>
+        </Card>
+      )}
+      {hasCart && (
+        <>
       {!pos.shift && (
         <p className="notice">
           {t('pos.youMust')}{' '}
@@ -293,6 +292,8 @@ export function POSTerminalPage() {
           </Button>
         </Card>
       </div>
+        </>
+      )}
     </>
   );
 }

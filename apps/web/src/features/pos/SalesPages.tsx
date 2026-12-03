@@ -23,7 +23,6 @@ import {
   FileText,
   Filter,
   MoreHorizontal,
-  Plus,
   Printer,
   RotateCcw,
   Search,
@@ -381,10 +380,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
             <Download size={16} aria-hidden="true" />
             <span>{t('pos.exportData')}</span>
           </Button>
-          <Link to="/pos" className="button sales-new-sale-btn">
-            <Plus size={16} aria-hidden="true" />
-            <span>{t('pos.newSaleBill')}</span>
-          </Link>
         </div>
       </div>
 

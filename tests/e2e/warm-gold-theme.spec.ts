@@ -109,7 +109,7 @@ async function mockNetwork(
       };
     else if (url.pathname === '/api/v1/storefronts') data = [];
     else if (
-      /^\/api\/v1\/organizations\/theme-org\/(products|categories|pos\/products|pos\/shifts|pos\/carts)$/.test(
+      /^\/api\/v1\/organizations\/theme-org\/(products|categories|online-orders|pos\/products|pos\/shifts|pos\/carts)$/.test(
         url.pathname,
       )
     )
@@ -212,6 +212,27 @@ async function screenshot(page: Page, testInfo: TestInfo, name: string) {
 }
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+
+for (const width of [360, 390, 1280]) {
+  test(`orders and menu use status tabs without filter cards at ${width}px`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockNetwork(page, baseURL!, true, true);
+    for (const path of [paths.orders, paths.menu]) {
+      await page.goto(path);
+      const tabs = page.getByRole('tablist', { name: 'กรองสถานะ' });
+      await expect(tabs).toBeVisible();
+      await expect(page.locator('.sales-filter-card')).toHaveCount(0);
+      const tab = tabs.getByRole('tab').nth(1);
+      await tab.click();
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      await expectNoOverflow(page);
+    }
+    expect(networkViolations.get(page)).toEqual([]);
+  });
+}
 
 for (const width of [320, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
   for (const path of ['/', '/shop', '/login', '/setup', '/dashboard']) {
@@ -459,7 +480,7 @@ for (const width of widths) {
         await expect(page.locator('.sales-empty-message')).toBeVisible();
         await expect(
           page.getByLabel('ค้นหาชื่อเมนู / SKU', { exact: true }),
-        ).toBeVisible();
+        ).toHaveCount(0);
       } else if (path === paths.kitchen) {
         await expect(page.getByRole('status')).toHaveText(
           'ยังไม่มีออเดอร์ที่ชำระแล้วรอทำอาหาร',

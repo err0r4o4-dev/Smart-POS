@@ -69,7 +69,9 @@ Storefront adds seven logical routes; backoffice routes use the management works
 | Dashboard | `/dashboard` | Foundation shell (business dashboard planned) | 3 | session + tenant + branch permission |
 | Dashboard | `/tasks` | Planned (not registered) | 3 | session + tenant + branch permission |
 | Dashboard | `/notifications` | Planned (not registered) | 3 | session + tenant + branch permission |
-| POS | `/pos` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
+| Counter POS bookmark | `/pos` | Redirects to `/orders` | 3 | session + tenant + `online_orders.read` |
+| Existing cart recovery | `/pos/recovery` | Active | 3 | session + tenant + `pos.access`; API checks ownership and branch |
+| Legacy unpaid pickup recovery | `/pos/recovery/online-order/:orderId` | Active | 3 | POS access and online order permissions; API checks applicable order, branch and ownership |
 | POS | `/pos/held-carts` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
 | POS | `/pos/checkout` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
 | POS | `/pos/returns` | Implemented Phase 5.1 (Local) | 5 | session + tenant + branch + returns.read; actions reauthorize |

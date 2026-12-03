@@ -182,6 +182,47 @@ func TestCustomerCheckoutConfiguration(test *testing.T) {
 	}
 }
 
+func TestLoadPlatformPayments(test *testing.T) {
+	const signingSecret = "whsec_synthetic_connect_test_only"
+	for _, item := range []struct {
+		name, environment, origin, mode, key, secret string
+		valid, enabled, live                         bool
+	}{
+		{"unset is off", "development", "http://localhost:8088", "", "", "", true, false, false},
+		{"explicit off", "production", "https://shop.example", "off", "", "", true, false, false},
+		{"test in development", "development", "http://localhost:8088", "test", "sk_test_synthetic", signingSecret, true, true, false},
+		{"test refused in production", "production", "https://shop.example", "test", "sk_test_synthetic", signingSecret, false, false, false},
+		{"live refused in development", "development", "https://shop.example", "live", "sk_live_synthetic", signingSecret, false, false, false},
+		{"live in production", "production", "https://shop.example", "live", "sk_live_synthetic", signingSecret, true, true, true},
+		{"live with test key", "production", "https://shop.example", "live", "sk_test_synthetic", signingSecret, false, false, false},
+		{"missing signing secret", "development", "http://localhost:8088", "test", "sk_test_synthetic", "", false, false, false},
+		{"invalid mode", "development", "http://localhost:8088", "LIVE", "sk_live_synthetic", signingSecret, false, false, false},
+		{"credentials while off", "development", "http://localhost:8088", "off", "sk_test_synthetic", signingSecret, false, false, false},
+	} {
+		test.Run(item.name, func(test *testing.T) {
+			values := map[string]string{
+				"DATABASE_URL": "postgres://localhost/smartpos", "APP_ENV": item.environment, "PUBLIC_ORIGIN": item.origin,
+				"SMTP_ADDR": "localhost:1025", "MAIL_FROM": "noreply@example.test", "SMTP_USER": "synthetic", "SMTP_PASSWORD": "synthetic",
+				"AUTH_TRUSTED_PROXY_IP": "172.30.42.2", "STRIPE_PAYMENTS_MODE": item.mode,
+				"STRIPE_PLATFORM_SECRET_KEY": item.key, "STRIPE_CONNECT_WEBHOOK_SECRET": item.secret,
+			}
+			settings, err := Parse(func(name string) string { return values[name] })
+			if (err == nil) != item.valid {
+				test.Fatalf("valid=%v err=%v", item.valid, err)
+			}
+			if err != nil {
+				if (item.key != "" && strings.Contains(err.Error(), item.key)) || (item.secret != "" && strings.Contains(err.Error(), item.secret)) {
+					test.Fatal("configuration error exposed a payment credential")
+				}
+				return
+			}
+			if settings.Platform == nil || settings.Platform.Enabled() != item.enabled || settings.Platform.Live() != item.live {
+				test.Fatal("incorrect platform payment configuration")
+			}
+		})
+	}
+}
+
 func TestRejectsMalformedSingleStoreOrganization(t *testing.T) {
 	for _, value := range []string{"first-store", "11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222", " 11111111-1111-4111-8111-111111111111", "11111111-1111-4111-8111-111111111111\n"} {
 		t.Run(value, func(t *testing.T) {

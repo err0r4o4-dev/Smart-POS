@@ -20,6 +20,7 @@ import {
   ReturnsPage,
   POSWorkspace,
   POSTerminalPage,
+  OnlineOrderPOS,
   HeldCartsPage,
   CheckoutPage,
   POSRegisterPage,
@@ -181,6 +182,10 @@ const routes: RouteObject[] = [
                   },
                   { path: paths.orders, element: <OnlineOrdersPage /> },
                   {
+                    path: paths.pos,
+                    element: <Navigate to={paths.orders} replace />,
+                  },
+                  {
                     path: '/orders/:orderId',
                     element: <OnlineOrderPage />,
                   },
@@ -286,7 +291,11 @@ const routes: RouteObject[] = [
               {
                 element: <POSWorkspace />,
                 children: [
-                  { path: paths.pos, element: <POSTerminalPage /> },
+                  { path: paths.posRecovery, element: <POSTerminalPage /> },
+                  {
+                    path: `${paths.posRecovery}/online-order/:orderId`,
+                    element: <OnlineOrderPOS />,
+                  },
                   { path: '/pos/held-carts', element: <HeldCartsPage /> },
                   { path: '/pos/checkout', element: <CheckoutPage /> },
                   {

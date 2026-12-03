@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { OnlineOrderPage, StorefrontSettingsPage } from './OnlineOrderPages';
+import {
+  OnlineOrderPage,
+  OnlineOrdersPage,
+  StorefrontSettingsPage,
+} from './OnlineOrderPages';
 
 const mocks = vi.hoisted(() => ({
   manage: true,
@@ -56,7 +60,7 @@ const order = {
   items: [],
   events: [],
 };
-function view(settings = false) {
+function view(settings = false, orderList = false) {
   return render(
     <QueryClientProvider
       client={
@@ -69,7 +73,9 @@ function view(settings = false) {
       }
     >
       <MemoryRouter
-        initialEntries={[settings ? '/settings/storefront' : '/orders/order']}
+        initialEntries={[
+          settings ? '/settings/storefront' : orderList ? '/orders' : '/orders/order',
+        ]}
       >
         <Routes>
           <Route
@@ -77,6 +83,7 @@ function view(settings = false) {
             element={<StorefrontSettingsPage />}
           />
           <Route path="/orders/:orderId" element={<OnlineOrderPage />} />
+          <Route path="/orders" element={<OnlineOrdersPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -88,6 +95,23 @@ beforeEach(() => {
   mocks.request.mockReset();
   mocks.request.mockImplementation(async (_org: string, path: string) =>
     path.startsWith('/pos/terminals') ? { items: [terminal] } : order,
+  );
+});
+it('filters orders through status tabs without a separate filter card', async () => {
+  mocks.request.mockResolvedValue({ items: [order], total: 1, page_size: 20 });
+  view(false, true);
+
+  expect(await screen.findByRole('link', { name: 'WEB-TEST' })).toBeVisible();
+  expect(
+    screen.queryByRole('combobox', { name: 'กรองสถานะ' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /พร้อมรับสินค้า/ }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenLastCalledWith(
+      'org',
+      '/online-orders?branch_id=branch&status=READY&page=1',
+      expect.anything(),
+    ),
   );
 });
 it('allows initial store setup when settings do not exist', async () => {
@@ -513,7 +537,7 @@ it('allows preparing an order with verified payment', async () => {
     await screen.findByRole('button', { name: 'เริ่มเตรียมสินค้า' }),
   ).toBeEnabled();
 });
-it('sends READY orders to POS in the management workspace', async () => {
+it('sends existing unpaid pickup orders to their own recovery page', async () => {
   mocks.request.mockResolvedValue({
     ...order,
     status: 'READY',
@@ -522,7 +546,7 @@ it('sends READY orders to POS in the management workspace', async () => {
   view();
   expect(
     await screen.findByRole('link', { name: 'ลูกค้ามารับ · เปิดเข้า POS' }),
-  ).toHaveAttribute('href', '/pos?online_order=order');
+  ).toHaveAttribute('href', '/pos/recovery/online-order/order');
   expect(
     screen.queryByRole('button', { name: /สำเร็จ/ }),
   ).not.toBeInTheDocument();

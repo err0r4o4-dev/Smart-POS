@@ -19,6 +19,18 @@ const stripeAPIVersion = "2024-06-20"
 
 var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 var sessionPattern = regexp.MustCompile(`^cs_test_[A-Za-z0-9]{1,220}$`)
+var liveSessionPattern = regexp.MustCompile(`^cs_live_[A-Za-z0-9]{1,220}$`)
+var accountPattern = regexp.MustCompile(`^acct_[A-Za-z0-9]{1,250}$`)
+
+// sessionIDValid accepts a Checkout Session ID only in the mode it was
+// issued for, so a test deployment never trusts a live session or the reverse.
+func sessionIDValid(id string, live bool) bool {
+	if live {
+		return liveSessionPattern.MatchString(id)
+	}
+	return sessionPattern.MatchString(id)
+}
+
 var intentPattern = regexp.MustCompile(`^pi_[A-Za-z0-9]{1,220}$`)
 var refundPattern = regexp.MustCompile(`^re_[A-Za-z0-9]{1,220}$`)
 
@@ -82,8 +94,17 @@ func (client *Client) request(ctx context.Context, method, path, key string, for
 }
 
 func (client *Client) requestWithStatus(ctx context.Context, method, path, key string, form url.Values, result any) (int, error) {
+	return client.requestAs(ctx, "", method, path, key, form, result)
+}
+
+// requestAs authenticates as the platform and, when account is set, acts on
+// that connected account through the Stripe-Account header.
+func (client *Client) requestAs(ctx context.Context, account, method, path, key string, form url.Values, result any) (int, error) {
 	if !client.Configured() {
 		return 0, ErrUnavailable
+	}
+	if account != "" && !accountPattern.MatchString(account) {
+		return 0, ErrInput
 	}
 	request, err := http.NewRequestWithContext(ctx, method, "https://api.stripe.com/v1"+path, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -94,6 +115,9 @@ func (client *Client) requestWithStatus(ctx context.Context, method, path, key s
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if key != "" {
 		request.Header.Set("Idempotency-Key", key)
+	}
+	if account != "" {
+		request.Header.Set("Stripe-Account", account)
 	}
 	response, err := client.http.Do(request)
 	if err != nil {

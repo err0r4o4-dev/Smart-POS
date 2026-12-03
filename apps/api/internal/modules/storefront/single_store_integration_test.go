@@ -690,6 +690,13 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		}
 		paymentPersistenceAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "payment-fixture"), first.Organization.ID)
 	})
+	t.Run("stripe connect payment schema", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c5900000-0000-4000-8000-000000000010", createInput("CONNECTSCHEMA"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectSchemaAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "connect-schema"), first.Organization.ID)
+	})
 	t.Run("customer payment stock hold lifecycle", func(t *testing.T) {
 		state, problem := multi.Create(ctx, owner.ID, "9a111111-1111-4111-8111-111111111111", createInput("HOLDS"))
 		if problem != nil {

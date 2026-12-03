@@ -1,8 +1,9 @@
 import { useLanguage } from '../../app/language';
-import { useSearchParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate } from '../../app/useWorkspaceNavigate';
+import { paths } from '../../app/routes';
 import { Button, Card, Loading } from '../../components/ui/primitives';
 import { posRequest, moneyText, type POSCart } from '../../lib/pos-api';
 import type { OnlineOrder } from '../../lib/storefront-api';
@@ -14,8 +15,8 @@ export function OnlineOrderPOS() {
 
   const pos = usePOS();
   const navigate = useWorkspaceNavigate();
-  const [params] = useSearchParams();
-  const id = params.get('online_order') ?? '';
+  const { orderId = '' } = useParams();
+  const id = encodeURIComponent(orderId);
   const order = useQuery({
     queryKey: [
       'tenant',
@@ -26,7 +27,9 @@ export function OnlineOrderPOS() {
       id,
     ],
     queryFn: ({ signal }) =>
-      posRequest<OnlineOrder>(pos.org, `/online-orders/${id}`, { signal }),
+      posRequest<OnlineOrder & { fulfillment?: 'PICKUP' | 'DELIVERY' }>(
+        pos.org, `/online-orders/${id}`, { signal },
+      ),
     enabled: !!id && pos.can('online_orders.read'),
     retry: false,
   });
@@ -42,6 +45,8 @@ export function OnlineOrderPOS() {
   if (order.error || !order.data)
     return <ShopError error={order.error} retry={() => void order.refetch()} />;
   const value = order.data;
+  if (value.payment_status !== 'UNPAID' || value.fulfillment !== 'PICKUP')
+    return <Link to={`/orders/${id}`}>{t('storefront.backToOrderDetails')}</Link>;
   const sourceMatches = pos.terminal?.id === value.terminal_id;
   const occupied = !!pos.cart?.items.length && pos.cart.id !== value.cart_id;
   return (
@@ -95,6 +100,8 @@ export function OnlineOrderPOS() {
             !pos.shift ||
             occupied ||
             value.status !== 'READY' ||
+            !pos.can('pos.cart.manage') ||
+            !pos.can('pos.checkout') ||
             !pos.can('online_orders.manage')
           }
           onClick={() =>
@@ -109,7 +116,7 @@ export function OnlineOrderPOS() {
                 key: 'storefront.openedValue0InPosReviewTheTotal',
                 params: { value0: value.number },
               });
-              navigate('/pos');
+              navigate(paths.posRecovery);
             })()
           }
         >

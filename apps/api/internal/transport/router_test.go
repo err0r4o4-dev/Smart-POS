@@ -97,6 +97,36 @@ func TestTenantRouterDoesNotExposeRetiredAuthorityRoutes(t *testing.T) {
 	}
 }
 
+func TestPOSRetiresNewCounterCartsButKeepsRecoveryAndOnlineSettlement(t *testing.T) {
+	router := Router(readinessStub{}, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), identity.Handler{Service: &identity.Service{}})
+	routes := router.(chi.Routes)
+	const tenant = "/api/v1/organizations/{id}"
+	remaining := map[string]bool{
+		"GET " + tenant + "/pos/carts":                               false,
+		"POST " + tenant + "/pos/carts/{resourceId}/resume":          false,
+		"POST " + tenant + "/pos/checkouts/{resourceId}/complete":    false,
+		"POST " + tenant + "/online-orders/{orderId}/pos-cart":       false,
+		"POST " + tenant + "/online-orders/{orderId}/settle-prepaid": false,
+	}
+	if err := chi.Walk(routes, func(method, path string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if method == http.MethodPost && path == tenant+"/pos/carts" {
+			t.Error("new counter cart endpoint is still registered")
+		}
+		key := method + " " + path
+		if _, ok := remaining[key]; ok {
+			remaining[key] = true
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for route, registered := range remaining {
+		if !registered {
+			t.Errorf("required recovery or online route is missing: %s", route)
+		}
+	}
+}
+
 func TestSandboxRoutesRequireAuthentication(t *testing.T) {
 	router := RouterWithSandbox(readinessStub{}, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), nil, identity.Handler{Service: &identity.Service{}})
 	for _, route := range []struct{ method, suffix string }{

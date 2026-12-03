@@ -18,10 +18,8 @@ import {
 import { Button, Card, Tag } from '../../components/ui/primitives';
 import {
   StandardContextBar,
-  StandardFilterCard,
   StandardKpiCard,
   StandardKpiGrid,
-  StandardSearchField,
   StandardStatusTabs,
 } from '../../components/ui/StandardPage';
 import { QueryFeedback } from '../../components/feedback/QueryFeedback';
@@ -45,7 +43,6 @@ import {
   CatalogHeader,
   CatalogLoading,
   CatalogNav,
-  TaxonomySelect,
   Pagination,
 } from './CatalogUI';
 import { ProductFields, VariantFields, VariantEditor } from './ProductForm';
@@ -61,19 +58,15 @@ export function ProductsPage() {
   const { t, labelCode } = useLanguage();
 
   const catalog = useCatalog();
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState(params.get('search') ?? '');
+  const [params] = useSearchParams();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
-  const [sort, setSort] = useState('name');
   const queryParams = new URLSearchParams({
     search: params.get('search') ?? '',
     page: String(page),
     page_size: '20',
     status,
-    sort,
-    ...(category ? { category_id: category } : {}),
+    sort: 'name',
   });
   const query = useCatalogQuery<CatalogPage<Product>>(
     `/products?${queryParams}`,
@@ -135,73 +128,6 @@ export function ProductsPage() {
           value={`${categories.data?.length ?? 0} ${t('pos.itemsUnit')}`}
         />
       </StandardKpiGrid>
-
-      <StandardFilterCard
-        useForm
-        onSubmit={(event) => {
-          event.preventDefault();
-          setParams(search ? { search } : {});
-          setPage(1);
-        }}
-        onReset={() => {
-          setSearch('');
-          setParams({});
-          setStatus('');
-          setCategory(null);
-          setSort('name');
-          setPage(1);
-        }}
-        searchSubmit
-        searchLabel={t('common.searchProducts')}
-      >
-        <StandardSearchField
-          label={t('catalog.searchRestaurantItems')}
-          maxLength={200}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <label className="sales-filter-field">
-          <span>{t('catalog.filterStatus')}</span>
-          <select
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{t('catalog.activeInactive')}</option>
-            {['ACTIVE', 'INACTIVE', 'ARCHIVED'].map((item) => (
-              <option key={item} value={item}>
-                {labelCode(item)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <TaxonomySelect
-          label={t('catalog.filterCategory')}
-          value={category}
-          items={categories.data ?? []}
-          change={(value) => {
-            setCategory(value);
-            setPage(1);
-          }}
-        />
-        <label className="sales-filter-field">
-          <span>{t('catalog.sortBy')}</span>
-          <select
-            value={sort}
-            onChange={(event) => {
-              setSort(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="name">{t('catalog.nameAZ')}</option>
-            <option value="-name">{t('catalog.nameZA')}</option>
-            <option value="-updated">{t('catalog.updated2')}</option>
-            <option value="updated">{t('catalog.oldestUpdated')}</option>
-          </select>
-        </label>
-      </StandardFilterCard>
 
       <Card className="sales-table-card">
         <StandardStatusTabs

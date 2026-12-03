@@ -71,6 +71,16 @@ it('keeps restaurant menu navigation without retired retail tools', () => {
     document.querySelector('a[href="/restaurant/quick-stock"]'),
   ).not.toBeInTheDocument();
 });
+it('keeps status tabs without the menu search and filter card', () => {
+  mount(<ProductsPage />, '/menu');
+
+  expect(screen.queryByLabelText('ค้นหาชื่อเมนู / SKU')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('กรองหมวดหมู่')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: /เก็บถาวร/ }));
+  expect(mocks.query).toHaveBeenLastCalledWith(
+    expect.stringContaining('status=ARCHIVED'),
+  );
+});
 it('keeps management-only recipe and ingredient shortcuts out of staff catalog pages', () => {
   mount(<ProductsPage />, '/work/products');
   expect(

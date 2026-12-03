@@ -21,23 +21,34 @@ function header(
   );
 }
 
-function desktopNavigation() {
-  return screen.getAllByRole('navigation', { name: 'เมนูหน้าร้านลูกค้า' })[0];
+function customerNavigation() {
+  return screen.getByRole('navigation', { name: 'เมนูหน้าร้านลูกค้า' });
 }
 
 beforeEach(() => {
   mocks.status = 'anonymous';
 });
 
-it('offers a route back home without duplicating discovery or merchant actions', () => {
-  header();
+it('links to real customer pages and marks the orders view as current', () => {
+  header({}, '/shop?view=orders');
   expect(screen.getByRole('link', { name: 'หน้าร้านออนไลน์' })).toHaveAttribute(
     'href',
     '/shop',
   );
-  const nav = within(desktopNavigation());
-  expect(nav.getByRole('button', { name: 'English' })).toBeVisible();
-  expect(nav.queryAllByRole('link')).toHaveLength(0);
+  const nav = within(customerNavigation());
+  expect(nav.getByRole('link', { name: 'หน้าแรก' })).toHaveAttribute(
+    'href',
+    '/',
+  );
+  expect(nav.getByRole('link', { name: 'ค้นหาร้าน' })).toHaveAttribute(
+    'href',
+    '/shop',
+  );
+  expect(nav.getByRole('link', { name: 'คำสั่งซื้อของฉัน' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(nav.queryByRole('link', { name: 'ร้านโปรด' })).toBeNull();
 });
 
 it.each(['anonymous', 'authenticated', 'loading', 'none'])(
@@ -45,7 +56,7 @@ it.each(['anonymous', 'authenticated', 'loading', 'none'])(
   (status) => {
     mocks.status = status;
     header();
-    const nav = within(desktopNavigation());
+    const nav = within(customerNavigation());
     expect(
       nav.queryByRole('link', { name: /เข้าสู่ระบบ|เข้าพื้นที่ทำงาน/ }),
     ).toBeNull();
@@ -53,9 +64,12 @@ it.each(['anonymous', 'authenticated', 'loading', 'none'])(
   },
 );
 
-it('shows a cart only inside a store and keeps the dine-in table link', () => {
+it('opens the cart directory outside a store and keeps the dine-in table link', () => {
   const { unmount } = header();
-  expect(screen.queryByRole('link', { name: /ตะกร้า/ })).toBeNull();
+  expect(screen.getByRole('link', { name: 'ตะกร้า (0)' })).toHaveAttribute(
+    'href',
+    '/shop?view=cart',
+  );
   unmount();
 
   header({ slug: 'noodle', tableQuery: '?table=T1', cartCount: 2 });
@@ -67,14 +81,28 @@ it('shows a cart only inside a store and keeps the dine-in table link', () => {
     'href',
     '/shop/noodle?table=T1',
   );
+  expect(screen.queryByRole('link', { name: 'คำสั่งซื้อของฉัน' })).toBeNull();
 });
 
-it('exposes a labelled mobile menu disclosure', () => {
+it('keeps customer navigation directly available without a menu button', () => {
   header();
-  const summary = screen.getByRole('button', { name: 'เมนู' });
+  expect(customerNavigation()).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'เมนู' })).toBeNull();
+});
+
+it('opens order tracking from the notification panel and returns focus on Escape', () => {
+  header();
+  const summary = screen.getByRole('button', { name: 'การแจ้งเตือน' });
   expect(summary).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('link', { name: 'ติดตามออเดอร์' })).toBeNull();
   const details = summary.closest('details')!;
   details.open = true;
   fireEvent(details, new Event('toggle'));
   expect(summary).toHaveAttribute('aria-expanded', 'true');
+  const tracking = screen.getByRole('link', { name: 'ติดตามออเดอร์' });
+  expect(tracking).toHaveAttribute('href', '/shop?view=orders');
+  tracking.focus();
+  fireEvent.keyDown(tracking, { key: 'Escape' });
+  expect(details.open).toBe(false);
+  expect(summary).toHaveFocus();
 });

@@ -27,9 +27,11 @@ export function Tag({
 export function Brand({
   compact = false,
   className = '',
+  subtitle = 'SMART POS PLATFORM',
 }: {
   compact?: boolean;
   className?: string;
+  subtitle?: string;
 }) {
   return (
     <span
@@ -41,7 +43,7 @@ export function Brand({
       {!compact && (
         <span>
           VELO<span className="brand-light">POS</span>
-          <small>SMART POS PLATFORM</small>
+          <small>{subtitle}</small>
         </span>
       )}
     </span>

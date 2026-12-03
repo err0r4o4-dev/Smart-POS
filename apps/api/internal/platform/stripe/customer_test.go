@@ -85,6 +85,11 @@ func TestCustomerCheckoutDistinguishesRejectedSessionFromProviderConflict(test *
 		{"wrong session ID on alternate path", "url", "https://checkout.stripe.com/pay/c/cs_test_other", "session_url_session_mismatch"},
 		{"wrong session ID on hosted path", "url", "https://checkout.stripe.com/g/pay/cs_test_other", "session_url_session_mismatch"},
 		{"encoded separator on hosted path", "url", "https://checkout.stripe.com/g%2Fpay/" + testSessionID, "session_url_checkout_path"},
+		{"long hosted prefix", "url", "https://checkout.stripe.com/abc/pay/" + testSessionID, "session_url_checkout_path"},
+		{"uppercase hosted prefix", "url", "https://checkout.stripe.com/G/pay/" + testSessionID, "session_url_checkout_path"},
+		{"nested hosted prefix", "url", "https://checkout.stripe.com/a/b/pay/" + testSessionID, "session_url_checkout_path"},
+		{"wrong session ID on future prefix", "url", "https://checkout.stripe.com/x/pay/cs_test_other", "session_url_session_mismatch"},
+		{"trailing segment", "url", "https://checkout.stripe.com/c/pay/" + testSessionID + "/extra", "session_url_session_mismatch"},
 		{"encoded separator on alternate path", "url", "https://checkout.stripe.com/pay%2Fc/" + testSessionID, "session_url_checkout_path"},
 	} {
 		test.Run(item.name, func(test *testing.T) {
@@ -130,7 +135,7 @@ func customerSessionObject() map[string]any {
 }
 
 func TestCustomerCheckoutAcceptsProviderURLFragment(test *testing.T) {
-	for _, path := range []string{"/c/pay/", "/pay/c/", "/g/pay/"} {
+	for _, path := range []string{"/c/pay/", "/pay/c/", "/g/pay/", "/x/pay/", "/ab/pay/"} {
 		test.Run(path, func(test *testing.T) {
 			wantURL := "https://checkout.stripe.com" + path + testSessionID + "#provider%2Ffragment"
 			client := customerClient(test, func(*http.Request) (*http.Response, error) {
@@ -147,6 +152,38 @@ func TestCustomerCheckoutAcceptsProviderURLFragment(test *testing.T) {
 				test.Fatal("Checkout URL or provider fragment was changed")
 			}
 		})
+	}
+}
+
+func TestSessionIDValidMode(test *testing.T) {
+	for _, item := range []struct {
+		id         string
+		live, want bool
+	}{
+		{"cs_live_a1", true, true},
+		{"cs_live_a1", false, false},
+		{"cs_test_a1", false, true},
+		{"cs_test_a1", true, false},
+		{"cs_live_", true, false},
+		{"cs_live_a-1", true, false},
+		{"cs_other_a1", false, false},
+		{"cs_test_" + strings.Repeat("a", 221), false, false},
+	} {
+		if got := sessionIDValid(item.id, item.live); got != item.want {
+			test.Errorf("sessionIDValid(%q, %v) = %v, want %v", item.id, item.live, got, item.want)
+		}
+	}
+}
+
+func TestCustomerCheckoutStillRejectsLiveSession(test *testing.T) {
+	client := customerClient(test, func(*http.Request) (*http.Response, error) {
+		session := customerSessionObject()
+		session["id"] = "cs_live_synthetic"
+		session["url"] = "https://checkout.stripe.com/c/pay/cs_live_synthetic"
+		return stripeResponse(session), nil
+	}, true)
+	if _, err := client.CreateCustomerCheckout(context.Background(), customerCharge); !errors.Is(err, ErrConflict) {
+		test.Fatalf("legacy test-only customer checkout accepted a live session: %v", err)
 	}
 }
 

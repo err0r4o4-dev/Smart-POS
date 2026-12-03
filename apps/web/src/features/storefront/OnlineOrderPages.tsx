@@ -596,7 +596,7 @@ function SettingsForm({
             {t('storefront.noActiveTerminalsInThisBranchConfigure')}{' '}
             {!embedded && (
               <Link
-                to="/pos/register/open"
+                to="/pos/shifts/open"
                 style={{
                   color: '#D97706',
                   fontWeight: 600,
@@ -655,9 +655,7 @@ export function OnlineOrdersPage() {
     <div className="catalog-page online-admin">
       <StandardPageHeader
         icon={<ShoppingBag size={24} />}
-        eyebrow={t('storefront.storePickupPayThroughPos')}
         title={t('pos.onlineOrders')}
-        description={t('storefront.storePickupPayThroughPos')}
         actions={
           <>
             <Button
@@ -674,6 +672,11 @@ export function OnlineOrdersPage() {
               >
                 <Store size={15} aria-hidden="true" />
                 <span>{t('storefront.storefrontSettings')}</span>
+              </Link>
+            )}
+            {scope.tenant.can('pos.access') && (
+              <Link className="button button-secondary" to="/pos/shifts">
+                {t('pos.paymentReview')}
               </Link>
             )}
           </>
@@ -708,32 +711,6 @@ export function OnlineOrdersPage() {
           trendUp
         />
       </StandardKpiGrid>
-
-      <StandardFilterCard
-        onReset={() => {
-          setStatus('');
-          setPage(1);
-        }}
-        onSearch={() => void orders.refetch()}
-      >
-        <label className="sales-filter-field">
-          <span>{t('catalog.filterStatus')}</span>
-          <select
-            value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">{t('purchasing.allStatuses')}</option>
-            {Object.entries(orderStatusLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </StandardFilterCard>
 
       {!scope.branch && (
         <p role="status">{t('storefront.selectABranchToViewOrders')}</p>
@@ -974,9 +951,12 @@ function OrderActions({
       {order.status === 'READY' &&
         order.payment_status === 'UNPAID' &&
         order.fulfillment === 'PICKUP' &&
+        scope.tenant.can('pos.access') &&
+        scope.tenant.can('pos.cart.manage') &&
+        scope.tenant.can('online_orders.manage') &&
         scope.tenant.can('pos.checkout') && (
           <>
-            <Link className="button" to={`/pos?online_order=${order.id}`}>
+            <Link className="button" to={`/pos/recovery/online-order/${encodeURIComponent(order.id)}`}>
               {order.cart_id
                 ? t('storefront.returnToThisOrderSPosCart')
                 : t('storefront.customerPickupOpenInPos')}

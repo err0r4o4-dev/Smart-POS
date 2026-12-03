@@ -11,7 +11,6 @@ import {
 import { ArrowLeft } from 'lucide-react';
 import { paths } from '../app/routes';
 import { LandingFooter } from '../features/landing/LandingFooter';
-import { LandingHeader } from '../features/landing/LandingHeader';
 import { useShopCart } from '../features/storefront/shop-cart';
 import { CustomerHeader } from '../features/storefront/CustomerHeader';
 import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
@@ -56,15 +55,11 @@ export function StorefrontLayout() {
       <a className="skip-link" href="#main-content">
         {t('pos.skipToContent')}
       </a>
-      {directory ? (
-        <LandingHeader variant="directory" />
-      ) : (
-        <CustomerHeader
-          slug={slug}
-          tableQuery={tableQuery}
-          cartCount={cart.items.length}
-        />
-      )}
+      <CustomerHeader
+        slug={slug}
+        tableQuery={tableQuery}
+        cartCount={cart.items.length}
+      />
       <main
         id="main-content"
         className={

@@ -25,7 +25,7 @@ import { useShopFavorites } from '../storefront/shop-favorites';
 import { useShopDirectory } from '../storefront/useShopDirectory';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
 import { LandingFooter } from './LandingFooter';
-import { LandingHeader } from './LandingHeader';
+import { CustomerHeader } from '../storefront/CustomerHeader';
 import { authLink, clearGoogleReturn } from '../auth/auth-destination';
 import { LandingShopCard } from './LandingShopCard';
 import './landing.css';
@@ -86,7 +86,7 @@ export function LandingPage() {
       <a className="skip-link" href="#landing-main">
         {t('landing.skipToContent')}
       </a>
-      <LandingHeader />
+      <CustomerHeader home />
       <main id="landing-main" tabIndex={-1}>
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-hero-art" aria-hidden="true">

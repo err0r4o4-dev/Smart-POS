@@ -118,6 +118,11 @@ export const POSTerminalPage = lazy(() =>
     default: module.POSTerminalPage,
   })),
 );
+export const OnlineOrderPOS = lazy(() =>
+  import('../features/storefront/OnlineOrderPOS').then((module) => ({
+    default: module.OnlineOrderPOS,
+  })),
+);
 export const HeldCartsPage = lazy(() =>
   import('../features/pos/HeldCartsPage').then((module) => ({
     default: module.HeldCartsPage,

@@ -600,6 +600,56 @@ COMMIT;`,
   console.log(
     'PASS: migration 33 upgrade/down-to-32/re-upgrade preserves directory, grants and historical counts.',
   );
+  // Stripe Connect payment schema (000059-000060): populated legacy rows survive
+  // down/up unchanged, and down refuses once connected history exists.
+  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  const connectSnapshot = () =>
+    sql(
+      upgradeDatabase,
+      `SELECT jsonb_build_object('orders',(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM online_orders o),
+        'movements',(SELECT count(*) FROM stock_movements))`,
+    );
+  const beforeConnect = connectSnapshot();
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '58'));
+  if (
+    sql(upgradeDatabase, 'SELECT version,dirty FROM schema_migrations') !==
+      '58|f' ||
+    sql(
+      upgradeDatabase,
+      "SELECT to_regclass('public.restaurant_payment_accounts') IS NULL",
+    ) !== 't' ||
+    connectSnapshot() !== beforeConnect
+  )
+    throw new Error('Connect migrations did not roll back cleanly to 58.');
+  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  if (connectSnapshot() !== beforeConnect)
+    throw new Error('Connect migrations changed legacy order history.');
+  sql(
+    upgradeDatabase,
+    `BEGIN;
+SELECT set_config('app.organization_id','28000000-0000-4000-8000-000000000010',true);
+INSERT INTO restaurant_payment_accounts(organization_id,account_id,livemode) VALUES ('28000000-0000-4000-8000-000000000010','acct_downgradeguard',false);
+COMMIT;`,
+  );
+  let connectRefusal = '';
+  try {
+    run('docker', migrationArgs(upgradeDatabase, 'goto', '58'));
+  } catch (error) {
+    connectRefusal = error.message;
+  }
+  if (
+    !connectRefusal.includes('Connected payment accounts exist') ||
+    sql(
+      upgradeDatabase,
+      'SELECT count(*) FROM restaurant_payment_accounts',
+    ) !== '1'
+  )
+    throw new Error(
+      'Connect downgrade did not refuse while connected accounts exist.',
+    );
+  console.log(
+    'PASS: Connect migrations 59-60 down/up preserve legacy history and refuse to discard connected accounts.',
+  );
   run('docker', migrationArgs(database, 'up'));
   run('docker', migrationArgs(database, 'goto', '50'));
   if (

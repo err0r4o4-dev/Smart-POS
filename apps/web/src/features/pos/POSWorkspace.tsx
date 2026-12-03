@@ -3,9 +3,9 @@ import { ArrowLeft } from 'lucide-react';
 import type { UiMessage } from '../../i18n';
 import { useLanguage } from '../../app/language';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
-import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
+import { paths } from '../../app/routes';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../app/AuthProvider';
 import { useOrganization } from '../../app/OrganizationProvider';
@@ -55,7 +55,7 @@ export function POSWorkspace() {
           <Brand />
         </header>
         <nav className="pos-navigation" aria-label={t('pos.salesNavigation')}>
-          <Link to="/pos">{t('pos.sellProducts')}</Link>
+          <Link to={paths.posRecovery}>{t('pos.existingCart')}</Link>
           <Link to="/pos/held-carts">
             {t('pos.heldCarts')} <span className="shortcut-badge">F4</span>
           </Link>
@@ -140,8 +140,6 @@ function WorkspaceProvider({
 
   const tenant = useOrganization();
   const client = useQueryClient();
-  const navigate = useNavigate();
-  const location = useLocation();
   const [terminalID, setTerminalID] = useState('');
   const [cartID, setCartID] = useState('');
   const [busy, setBusy] = useState(false);
@@ -258,12 +256,6 @@ function WorkspaceProvider({
           setCartID('');
           setError('');
           setMessage('');
-          const entry = new URLSearchParams(location.search).get(
-            'online_order',
-          );
-          navigate(
-            entry ? `/pos?online_order=${encodeURIComponent(entry)}` : '/pos',
-          );
         },
         shifts: shifts.data?.items ?? [],
         shift,

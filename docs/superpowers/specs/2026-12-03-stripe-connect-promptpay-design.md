@@ -276,6 +276,68 @@ migration split; worker batch size and per-call timeout values within B03;
 test fixture shapes; OpenAPI wording, provided the public contract stays in
 sync.
 
+## Gate evidence and implementation decisions (2026-12-04)
+
+The owner authorized Stripe test-mode checks and the recommended designs below.
+Evidence comes from the platform's Stripe test account only; no live objects or money.
+
+- **QR lifetime.** A PromptPay QR encodes a Stripe URL that is bound to one
+  payment attempt. After the PaymentIntent is canceled, which is what expiring a
+  Checkout Session does, clicking pay on a QR page that is already open does not
+  create a charge. The server-side PaymentIntent stays `canceled` with
+  `amount_received=0`, even though the page shows a client-side "succeeded"
+  redirect. Expire at `pay_by` therefore makes the QR unpayable at the provider.
+  The live banking-app path is checked in the live pilot.
+- **Paid time.** Stripe has no `paid_at` field. The provider paid time is the
+  `created` time of the PaymentIntent's succeeded `latest_charge`, which is
+  immediate for PromptPay, and its amount and currency must match. The time a
+  webhook arrives is never used.
+- **Merchant capability.** Thai connected accounts are created as Standard
+  (full dashboard, the account pays its own fees, Stripe carries losses). Stripe
+  accepts `promptpay_payments` only when `card_payments` and `transfers` are
+  requested with it, so all three are requested. Food stays a direct charge, and
+  SmartPOS never creates transfers. Readiness is
+  `promptpay_payments=active` together with charges and payouts enabled and
+  details submitted. Onboarding a Thai individual through the hosted form is an
+  owner-run acceptance step.
+- **No same-order retry in this release (owner decision after independent
+  review).** The existing guards freeze `session_id`, forbid leaving
+  `EXPIRED`, make hold release irreversible, and key dispatches and evidence
+  by `(org, order[, session])`, so an expired order cannot take a second
+  attempt safely. It stays closed and keeps accepting late provider evidence
+  (`EXPIRED→PAID` is already allowed and the kitchen gate excludes released
+  holds). The customer reorders from the same cart. The same-order retry in
+  VLP-082 is deferred to a separate reviewed change.
+- **Hold release.** `pay_by` (15 min) stops new payment: expire is called and
+  the URL is no longer offered. The stock hold is released only after Stripe's
+  own `expires_at` (created + 31 min) and a final retrieve that shows expired
+  and unpaid. Connect `payment_intent.succeeded` events are also handled, and
+  any money confirmed after release goes to review.
+- **Session never created.** A `REQUESTED` attempt whose create was never sent,
+  or whose replay with the same idempotency key proves no session exists, moves
+  to terminal `NOT_CREATED` with evidence. Its hold is then released.
+- **Reviews written by the system.** An append-only, system-written payment
+  review table records paid-after-release, paid more than 24 hours after
+  `pay_by`, paid with no provider paid time, and disconnected-account
+  escalations. None of these ever sets `PAID` without provider evidence.
+- **Worker discovery and claim.** A SECURITY DEFINER function returns only
+  `(org, order)` for due rows that match the mode and are allowed in
+  single-store mode. There is no role that bypasses RLS. Each row is claimed in
+  its own short tenant-scoped transaction (`FOR UPDATE SKIP LOCKED`,
+  `claim_token`, `claim_until`), and the result is applied only if the token and
+  revision still match.
+- **Custody guard.** Connected Stripe methods refuse an empty account, and a
+  database guard requires `account_id` on every new attempt. Tests assert that
+  requests never contain `transfer_data`, `on_behalf_of` or
+  `application_fee_amount`, and that `payment_method_types` is exactly
+  `[promptpay]`.
+- **Account rows** are keyed by `(organization_id, livemode)`, so a deployment
+  that ran in test mode can still connect a live account. `account.updated`
+  always triggers a fresh retrieve and is never applied in event order.
+- **Refund authority.** No change: the owner, with MFA, creates the refund on
+  the connected account, and the money comes from the restaurant's Stripe
+  balance. There are no automatic or platform-funded refunds.
+
 ## Open items outside engineering
 
 - Platform owner must apply for and enable Stripe Connect (Thailand) on the

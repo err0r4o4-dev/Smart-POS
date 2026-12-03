@@ -312,10 +312,10 @@ export function HelpPage() {
       ]
     : [
         {
-          to: '/pos',
-          icon: ReceiptText,
-          titleKey: 'help.quickPos' as const,
-          descKey: 'help.quickPosDesc' as const,
+          to: '/orders',
+          icon: ShoppingBag,
+          titleKey: 'help.quickOrders' as const,
+          descKey: 'help.quickOrdersDesc' as const,
         },
         {
           to: '/kitchen',

@@ -1,6 +1,7 @@
 import { useLanguage } from '../../app/language';
 import { useState } from 'react';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
+import { paths } from '../../app/routes';
 import { useQuery } from '@tanstack/react-query';
 import { PauseCircle } from 'lucide-react';
 import { Button, Card } from '../../components/ui/primitives';
@@ -76,7 +77,7 @@ export function HeldCartsPage() {
                     pos.setMessage(
                       t('pos.priceStatusStockChangedPleaseReview'),
                     );
-                  navigate('/pos');
+                  navigate(paths.posRecovery);
                 }
               })()
             }

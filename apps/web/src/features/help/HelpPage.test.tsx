@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { LanguageProvider, useLanguage } from '../../app/language';
@@ -64,7 +64,7 @@ describe('store help', () => {
     fireEvent.change(searchInput, { target: { value: 'เปิดกะ' } });
     expect(
       screen.getByRole('heading', {
-        name: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+        name: 'จัดการกะและบิลค้าง',
       }),
     ).toBeInTheDocument();
     expect(
@@ -99,7 +99,7 @@ describe('store help', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('heading', {
-        name: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+        name: 'จัดการกะและบิลค้าง',
       }),
     ).not.toBeInTheDocument();
 
@@ -107,7 +107,7 @@ describe('store help', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'ทั้งหมด' }));
     expect(
       screen.getByRole('heading', {
-        name: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+        name: 'จัดการกะและบิลค้าง',
       }),
     ).toBeInTheDocument();
   });
@@ -146,8 +146,8 @@ describe('store help', () => {
     );
 
     expect(
-      screen.getByRole('link', { name: /แคชเชียร์ POS/i }),
-    ).toHaveAttribute('href', '/pos');
+      screen.getByRole('link', { name: /ออเดอร์และคิว/i }),
+    ).toHaveAttribute('href', '/orders');
     expect(screen.getByRole('link', { name: /คิวครัว/i })).toHaveAttribute(
       'href',
       '/kitchen',
@@ -180,7 +180,7 @@ describe('public guest help', () => {
       screen.queryByRole('heading', { name: 'คู่มือใช้งานร้าน' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('link', { name: /แคชเชียร์ POS/i }),
+      screen.queryByRole('link', { name: /ออเดอร์และคิว/i }),
     ).not.toBeInTheDocument();
 
     expect(
@@ -221,7 +221,7 @@ describe('public guest help', () => {
       screen.getByRole('heading', { name: 'คู่มือใช้งานร้าน' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /แคชเชียร์ POS/i }),
-    ).toHaveAttribute('href', '/pos');
+      screen.getByRole('link', { name: /ออเดอร์และคิว/i }),
+    ).toHaveAttribute('href', '/orders');
   });
 });

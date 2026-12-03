@@ -20,8 +20,8 @@ export const help = defineMessages({
     categoryMenu: 'เมนูและสินค้า',
     categoryFaq: 'คำถามพบบ่อย',
     quickActionsTitle: 'ทางลัดไปยังระบบ',
-    quickPos: 'แคชเชียร์ POS',
-    quickPosDesc: 'เปิดกะ รับออเดอร์ คิดเงิน',
+    quickOrders: 'ออเดอร์และคิว',
+    quickOrdersDesc: 'ดูออเดอร์ออนไลน์และตรวจสถานะชำระเงิน',
     quickKitchen: 'คิวครัว',
     quickKitchenDesc: 'ดูออเดอร์พร้อมทำและเปลี่ยนสถานะ',
     quickMenu: 'เมนูอาหาร',
@@ -42,20 +42,20 @@ export const help = defineMessages({
       'หมวดหมู่สินค้า: จัดกลุ่มอาหารหรือสินค้าเพื่อให้แคชเชียร์และลูกค้าเลือกได้สะดวก',
     menuStep2:
       'เปิด-ปิดการขาย: ปิดการขายสินค้านั้นชั่วคราวเมื่อวัตถุดิบหมดได้ทันที',
-    posGuideTitle: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+    posGuideTitle: 'จัดการกะและบิลค้าง',
     posGuideBody:
-      'แคชเชียร์ต้องเปิดกะระบุเงินทอนเริ่มต้นก่อนบันทึกการขาย รองรับการชำระด้วยเงินสด QR โอนเงิน และบัตร',
+      'จากหน้าออเดอร์และคิว เลือกตรวจสอบการชำระเงินเพื่อเปิดกะหรือตรวจบิลค้าง',
     posStep1:
-      'เปิดกะ: ตรวจนับเงินทอนในลิ้นชักและบันทึกเงินเริ่มต้นก่อนเริ่มขาย',
+      'เปิดกะ: ตรวจนับเงินในลิ้นชักและบันทึกยอดเริ่มต้น',
     posStep2:
-      'คิดเงิน: สรุปรายการ ยอดเงินรวม และเลือกวิธีชำระเงินที่ลูกค้าสะดวก',
+      'ออเดอร์ออนไลน์เดิมที่ยังไม่จ่าย: เปิดตะกร้าจากรายละเอียดออเดอร์แล้วตรวจยอดก่อนรับเงิน',
     posStep3:
       'ปิดกะ: ตรวจนับเงินสดสุทธิในลิ้นชักและยืนยันยอดปิดกะเพื่อสรุปผลประจำวัน',
     ordersTitle: 'รับออเดอร์และส่งงานเข้าครัว',
     ordersBody:
       'ตรวจสอบรายการอาหารและสถานะการชำระเงินก่อนเริ่มทำอาหาร คิวครัวจะแสดงเฉพาะออเดอร์ที่ยืนยันการชำระเงินแล้ว',
     statusBody:
-      'อัปเดตสถานะเมื่อเริ่มเตรียมอาหารและเมื่ออาหารพร้อมรับ หากใช้ POS ต้องมีสิทธิ์ใช้งานและเปิดกะก่อนขาย',
+      'อัปเดตสถานะเมื่อเริ่มเตรียมอาหารและเมื่ออาหารพร้อมรับ',
     kitchenStep1:
       'ตรวจสอบคิว: ออเดอร์ที่ชำระเงินสำเร็จจะปรากฏในหน้าคิวครัวโดยอัตโนมัติ',
     kitchenStep2:
@@ -166,8 +166,8 @@ export const help = defineMessages({
     categoryMenu: 'Menu & Catalog',
     categoryFaq: 'FAQs & Issues',
     quickActionsTitle: 'Quick shortcuts',
-    quickPos: 'POS Register',
-    quickPosDesc: 'Open shift, take orders, checkout',
+    quickOrders: 'Orders and Queue',
+    quickOrdersDesc: 'View online orders and their payment status',
     quickKitchen: 'Kitchen Display',
     quickKitchenDesc: 'View incoming orders and update status',
     quickMenu: 'Menu & Catalog',
@@ -188,20 +188,20 @@ export const help = defineMessages({
       'Categories: Group items so cashiers and online customers can find them quickly.',
     menuStep2:
       'Availability toggle: Quickly mark items unavailable when ingredients run out.',
-    posGuideTitle: 'POS shift operations and checkout',
+    posGuideTitle: 'Manage shifts and open bills',
     posGuideBody:
-      'Cashiers must open a shift with an opening float before selling. Supports cash, QR payment and card options.',
+      'From Orders and Queue, select Payment review to open a shift or review open bills.',
     posStep1:
       'Open shift: Count the drawer cash float and submit the starting amount.',
     posStep2:
-      'Checkout: Review the item list, select payment method and issue the receipt.',
+      'Existing unpaid online orders: Open the cart from the order details and review the total before taking payment.',
     posStep3:
       'Close shift: Count final drawer cash and confirm close-shift reconciliation.',
     ordersTitle: 'Handle orders and send them to the kitchen',
     ordersBody:
       'Check the items and payment status before starting preparation. Only orders with confirmed payment appear in the kitchen queue.',
     statusBody:
-      'Update the status when preparation starts and when the food is ready. To sell through POS, you need POS access and an open shift.',
+      'Update the status when preparation starts and when the food is ready.',
     kitchenStep1:
       'Queue review: Paid orders automatically appear in the kitchen display.',
     kitchenStep2:

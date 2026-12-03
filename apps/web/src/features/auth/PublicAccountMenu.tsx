@@ -20,7 +20,8 @@ export function PublicAccountMenu() {
         className="public-account-trigger public-account-sign-in"
         to={authLink(paths.login, location.pathname + location.search)}
       >
-        <LogIn size={17} aria-hidden="true" /> {t('auth.signIn')}
+        <LogIn size={17} aria-hidden="true" />
+        <span>{t('auth.signIn')}</span>
       </Link>
     );
   return (

@@ -137,13 +137,16 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
     'ค้นหาร้านอาหารในชุมชนของคุณ',
   );
-  const nav = within(
-    screen
-      .getByRole('banner')
-      .querySelector('.landing-desktop-navigation') as HTMLElement,
+  const banner = within(screen.getByRole('banner'));
+  const nav = within(banner.getByRole('navigation', { name: 'เมนูหน้าแรก' }));
+  expect(nav.getByRole('link', { name: 'หน้าแรก' })).toHaveAttribute(
+    'aria-current',
+    'page',
   );
-  for (const name of ['หน้าหลัก', 'สำรวจร้าน'])
-    expect(nav.queryByRole('link', { name })).not.toBeInTheDocument();
+  expect(nav.getByRole('link', { name: 'ค้นหาร้าน' })).toHaveAttribute(
+    'href',
+    '/shop',
+  );
   expect(
     within(screen.getByRole('banner')).getByRole('link', {
       name: 'เข้าสู่ระบบ',
@@ -167,7 +170,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   expect(
     categories.getByRole('link', { name: 'ดูร้านทั้งหมด' }),
   ).toHaveAttribute('href', '/shop');
-  expect(nav.getByRole('button', { name: 'English' })).toBeVisible();
+  expect(banner.getByRole('button', { name: 'English' })).toBeVisible();
   expect(
     nav.queryByRole('link', { name: 'ตะกร้าสินค้า' }),
   ).not.toBeInTheDocument();
@@ -409,13 +412,14 @@ it('shows the same four public recommendations in the same order after signing i
   mocks.status = 'authenticated';
   renderLanding();
   expect(await shopLinks()).toEqual(guestLinks);
+  expect(screen.getByRole('heading', { name: 'ร้านแนะนำ' })).toBeVisible();
   expect(
-    screen.getByRole('heading', { name: 'ร้านแนะนำ' }),
-  ).toBeVisible();
-  expect(
-    within(screen.getByRole('region', { name: 'ร้านแนะนำ' })).getByRole('link', {
-      name: 'ดูร้านทั้งหมด',
-    }),
+    within(screen.getByRole('region', { name: 'ร้านแนะนำ' })).getByRole(
+      'link',
+      {
+        name: 'ดูร้านทั้งหมด',
+      },
+    ),
   ).toHaveAttribute('href', '/shop');
 });
 

@@ -5,6 +5,7 @@ export const paths = {
   shop: '/shop',
   dashboard: '/dashboard',
   pos: '/pos',
+  posRecovery: '/pos/recovery',
   orders: '/orders',
   kitchen: '/kitchen',
   menu: '/menu',
@@ -45,12 +46,6 @@ export interface NavigationItem {
 
 const managementItems: NavigationItem[] = [
   { to: paths.dashboard, label: 'ภาพรวม', icon: 'dashboard' },
-  {
-    to: paths.pos,
-    label: 'รับออเดอร์หน้าร้าน',
-    icon: 'pos',
-    permission: 'pos.access',
-  },
   {
     to: paths.orders,
     label: 'ออเดอร์และคิว',
@@ -116,7 +111,7 @@ export const navigationGroups: NavigationGroup[] = [
   {
     id: 'operations',
     label: 'การขายและหน้าร้าน',
-    paths: [paths.pos, paths.orders, paths.kitchen],
+    paths: [paths.orders, paths.kitchen],
   },
   {
     id: 'management',

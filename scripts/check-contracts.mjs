@@ -546,6 +546,12 @@ assert.equal(
   compose.services.api.environment.STRIPE_TEST_SECRET_KEY,
   '${STRIPE_TEST_SECRET_KEY:-}',
 );
+for (const [name, value] of Object.entries({
+  STRIPE_PAYMENTS_MODE: '${STRIPE_PAYMENTS_MODE:-off}',
+  STRIPE_PLATFORM_SECRET_KEY: '${STRIPE_PLATFORM_SECRET_KEY:-}',
+  STRIPE_CONNECT_WEBHOOK_SECRET: '${STRIPE_CONNECT_WEBHOOK_SECRET:-}',
+}))
+  assert.equal(compose.services.api.environment[name], value, name);
 assert.equal(
   compose.services.api.environment.SINGLE_STORE_ORGANIZATION_ID,
   '${SINGLE_STORE_ORGANIZATION_ID:-}',

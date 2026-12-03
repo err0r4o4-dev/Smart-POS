@@ -5,7 +5,6 @@ import {
   CookingPot,
   House,
   LayoutDashboard,
-  Play,
   QrCode,
   Receipt,
   RotateCcw,
@@ -34,7 +33,6 @@ const icons = {
 
 const pathIcons: Record<string, LucideIcon> = {
   '/dashboard': House,
-  '/pos': Play,
   '/orders': ShoppingCart,
   '/kitchen': CookingPot,
   '/menu': Utensils,

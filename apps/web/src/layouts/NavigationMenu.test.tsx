@@ -56,7 +56,6 @@ it('assigns clean restaurant routes to the 3 functional zones', () => {
   const groupIds = navigationGroups.map((g) => g.id);
   expect(groupIds).toEqual(['operations', 'management', 'settings']);
   expect(navigationGroups.find((g) => g.id === 'operations')?.paths).toEqual([
-    '/pos',
     '/orders',
     '/kitchen',
   ]);
@@ -91,7 +90,6 @@ it('renders clean divider zones without section header text or accordion buttons
     .map((el) => el.textContent);
   expect(zone0Links).toEqual([
     'ภาพรวม',
-    'รับออเดอร์หน้าร้าน',
     'ออเดอร์และคิว',
     'หน้าจอคิวอาหาร',
   ]);
@@ -217,12 +215,15 @@ it('localizes menu links in English without rendering group titles in sidebar', 
   );
 });
 
-it('removes preview links while retaining the real POS entry', () => {
-  renderMenu('/pos');
+it('keeps online orders and removes the counter and preview links', () => {
+  renderMenu('/orders');
   expect(document.querySelectorAll('a[href^="/preview/"]')).toHaveLength(0);
   expect(
-    screen.getByRole('link', { name: 'รับออเดอร์หน้าร้าน' }),
-  ).toHaveAttribute('href', '/pos');
+    screen.queryByRole('link', { name: 'รับออเดอร์หน้าร้าน' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'ออเดอร์และคิว' })).toHaveAttribute(
+    'href', '/orders',
+  );
 });
 
 it('does not expose removed shelf, replenishment, or purchasing navigation links', () => {

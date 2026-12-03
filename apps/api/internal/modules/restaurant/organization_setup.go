@@ -43,7 +43,7 @@ func (service *Service) organizationSetup(ctx context.Context, user, org string)
 	}
 	tx := authorization.Tx
 	defer tx.Rollback(ctx)
-	state, err := readOrganizationSetup(ctx, tx, org)
+	state, err := readOrganizationSetup(ctx, tx, org, service.paymentsLive())
 	if err != nil {
 		return SetupState{}, err
 	}
@@ -53,7 +53,11 @@ func (service *Service) organizationSetup(ctx context.Context, user, org string)
 	return state, nil
 }
 
-func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string) (SetupState, error) {
+func (service *Service) paymentsLive() bool {
+	return service.Payments != nil && service.Payments.Enabled() && service.Payments.Live()
+}
+
+func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string, paymentsLiveMode bool) (SetupState, error) {
 	state := SetupState{OrganizationID: org, Capabilities: SetupCapabilities{CardPayments: false}}
 	var name, code, businessType, email, phone, address string
 	err := tx.QueryRow(ctx, "SELECT name,code,business_type,contact_email,contact_phone,address FROM organizations WHERE id=$1", org).Scan(&name, &code, &businessType, &email, &phone, &address)
@@ -61,16 +65,16 @@ func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string) (SetupSta
 		return state, dbError(err)
 	}
 	var profileSaved, servicesSaved, tablesSaved, paymentsSaved, ordersSaved bool
-	var cash, bank, tableQR, orderQR, kitchen, autoConfirm, pickup bool
+	var cash, bank, promptPay, tableQR, orderQR, kitchen, autoConfirm, pickup bool
 	state.Services.Pickup = &pickup
 	var location []byte
 	vat, serviceCharge := "0.00", "0.00"
 	err = tx.QueryRow(ctx, `SELECT profile_saved,services_saved,tables_saved,payments_saved,orders_saved,
-	 dine_in,takeaway,delivery,pickup,cash_enabled,bank_transfer_enabled,table_qr_enabled,
+	 dine_in,takeaway,delivery,pickup,cash_enabled,bank_transfer_enabled,promptpay_enabled,table_qr_enabled,
 	 qr_ordering_enabled,kitchen_enabled,auto_confirm_orders,vat_rate::text,service_charge_rate::text,
 	 location,completed_at IS NOT NULL FROM restaurant_profiles WHERE organization_id=$1`, org).Scan(
 		&profileSaved, &servicesSaved, &tablesSaved, &paymentsSaved, &ordersSaved,
-		&state.Services.DineIn, &state.Services.Takeaway, &state.Services.Delivery, &pickup, &cash, &bank, &tableQR,
+		&state.Services.DineIn, &state.Services.Takeaway, &state.Services.Delivery, &pickup, &cash, &bank, &promptPay, &tableQR,
 		&orderQR, &kitchen, &autoConfirm, &vat, &serviceCharge, &location, &state.Completed)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return state, dbError(err)
@@ -127,7 +131,15 @@ func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string) (SetupSta
 	}
 	rows.Close()
 	state.Tables = map[string]any{"zones": zones, "tables": tables, "qr_enabled": tableQR}
-	state.Payments = map[string]any{"cash": cash, "bank_transfer": bank, "promptpay": false, "card": false}
+	account, err := readPaymentAccount(ctx, tx, org, paymentsLiveMode)
+	if err != nil {
+		return state, err
+	}
+	status := account.status()
+	state.PaymentAccount = &status
+	state.Capabilities.PromptPay = account.ready()
+	promptPayLive := promptPay && account.ready()
+	state.Payments = map[string]any{"cash": cash, "bank_transfer": bank, "promptpay": promptPayLive, "card": false}
 	state.Orders = map[string]any{"qr_ordering": orderQR, "kitchen_queue": kitchen, "auto_confirm": autoConfirm, "vat_percent": vat, "service_charge_percent": serviceCharge}
 	menuSaved, menuItems, err := readOrganizationMenu(ctx, tx, org, &state)
 	if err != nil {
@@ -139,6 +151,7 @@ func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string) (SetupSta
 		servicesSaved && state.Services.any(),
 		tablesSaved && (!state.Services.DineIn || (len(zones) > 0 && len(tables) > 0)),
 		menuSaved && menuItems > 0,
+		// The database completion constraint still requires cash or transfer; PromptPay is additive.
 		paymentsSaved && (cash || bank),
 		ordersSaved,
 	}
@@ -209,7 +222,7 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 	 VALUES($1,$2,$2) ON CONFLICT(organization_id) DO NOTHING`, org, user); err != nil {
 		return SetupState{}, dbError(err)
 	}
-	state, err := readOrganizationSetup(ctx, tx, org)
+	state, err := readOrganizationSetup(ctx, tx, org, service.paymentsLive())
 	if err != nil {
 		return SetupState{}, err
 	}
@@ -253,7 +266,16 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 			err = saveOrganizationMenu(ctx, authorization, org, user, input.(SetupMenuInput))
 		case "payments":
 			payments := input.(SetupPaymentsInput)
-			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET payments_saved=true,cash_enabled=$2,bank_transfer_enabled=$3 WHERE organization_id=$1", org, payments.Cash, payments.BankTransfer)
+			if payments.PromptPay {
+				var account paymentAccountRow
+				if account, err = readPaymentAccount(ctx, tx, org, service.paymentsLive()); err == nil {
+					err = account.requirePromptPayReady()
+				}
+				if err != nil {
+					return SetupState{}, err
+				}
+			}
+			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET payments_saved=true,cash_enabled=$2,bank_transfer_enabled=$3,promptpay_enabled=$4 WHERE organization_id=$1", org, payments.Cash, payments.BankTransfer, payments.PromptPay)
 		case "orders":
 			orders := input.(SetupOrdersInput)
 			_, err = tx.Exec(ctx, `UPDATE restaurant_profiles SET orders_saved=true,qr_ordering_enabled=$2,kitchen_enabled=$3,
@@ -275,7 +297,7 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 		if _, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET revision=revision+1,updated_by=$2,updated_at=now() WHERE organization_id=$1", org, user); err != nil {
 			return SetupState{}, dbError(err)
 		}
-		state, err = readOrganizationSetup(ctx, tx, org)
+		state, err = readOrganizationSetup(ctx, tx, org, service.paymentsLive())
 		if err != nil {
 			return SetupState{}, err
 		}

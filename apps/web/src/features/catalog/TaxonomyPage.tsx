@@ -29,7 +29,6 @@ import {
   CatalogField,
   CatalogHeader,
   CatalogLoading,
-  CatalogNav,
   StatusSelect,
   TaxonomySelect,
   Pagination,
@@ -166,7 +165,6 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
   return (
     <div className="catalog-page">
       <CatalogHeader title={t(labels[kind])} icon={kindIcon} />
-      <CatalogNav />
 
       <StandardKpiGrid label={t(labels[kind])}>
         <StandardKpiCard

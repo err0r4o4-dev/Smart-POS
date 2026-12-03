@@ -36,12 +36,16 @@ export const diningTablesSetupPath = `${paths.setup}?${new URLSearchParams({
   returnTo: paths.diningTables,
 })}`;
 
-export interface NavigationItem {
+interface NavigationDestination {
   to: string;
   label: string;
+}
+
+export interface NavigationItem extends NavigationDestination {
   icon: 'dashboard' | 'pos' | 'auth' | 'help';
   permission?: string;
   roles?: Role[];
+  submenu?: { label: string; destinations: NavigationDestination[] };
 }
 
 const managementItems: NavigationItem[] = [
@@ -63,6 +67,13 @@ const managementItems: NavigationItem[] = [
     label: 'เมนูอาหาร',
     icon: 'dashboard',
     permission: 'catalog.read',
+    submenu: {
+      label: 'จัดการเมนู',
+      destinations: [
+        { to: paths.menuCategories, label: 'หมวดหมู่' },
+        { to: paths.menuUnits, label: 'หน่วยนับ' },
+      ],
+    },
   },
   {
     to: paths.diningTables,

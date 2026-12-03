@@ -222,6 +222,8 @@ const restaurantPaths = [
   '/setup/tables',
   '/setup/menu',
   '/setup/payments',
+  '/setup/payments/stripe/onboarding',
+  '/setup/payments/stripe/refresh',
   '/setup/orders',
   '/setup/complete',
 ].map((path) => '/api/v1/organizations/{id}/restaurant' + path);

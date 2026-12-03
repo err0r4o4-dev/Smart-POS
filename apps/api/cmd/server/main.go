@@ -51,7 +51,7 @@ func run(logger *slog.Logger) error {
 		}
 		clear(settings.MFAEncryptionKey)
 	}
-	options := transport.Options{PaymentSandbox: settings.PaymentSandbox, CustomerPayments: settings.CustomerPayments, SingleStoreOrganizationID: settings.SingleStoreOrganizationID}
+	options := transport.Options{PaymentSandbox: settings.PaymentSandbox, CustomerPayments: settings.CustomerPayments, Platform: settings.Platform, SingleStoreOrganizationID: settings.SingleStoreOrganizationID}
 	if settings.StoreAssistantURL != "" {
 		options.StoreAssistant = storefront.NewAssistantClient(settings.StoreAssistantURL, settings.StoreAssistantToken)
 	}

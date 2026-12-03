@@ -683,7 +683,7 @@ test('management account controls retain access above the original compact cutof
     await page.goto(paths.dashboard);
     const account = page.locator('.topbar .account-menu-trigger');
     await expect(account).toBeVisible();
-    await expect(page.locator('.topbar-help')).toBeVisible();
+    await expect(page.locator('.topbar-help')).toHaveCount(0);
     await expect(page.locator('.topbar-bell')).toBeVisible();
     await account.click();
     await expect(page.locator('.account-menu-dropdown')).toBeVisible();

@@ -58,6 +58,8 @@ func endpoint(run func(context.Context, string, string, *http.Request) (any, err
 			status, code, message = 409, "CONFLICT", "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดใหม่"
 		case errors.Is(err, organization.ErrDenied):
 			status, code, message = 403, "FORBIDDEN", "ไม่มีสิทธิ์จัดการร้านอาหาร"
+		case errors.Is(err, ErrPaymentsUnavailable):
+			status, code, message = 503, "PAYMENTS_UNAVAILABLE", "ระบบรับชำระเงินออนไลน์ยังไม่เปิดใช้งาน"
 		}
 		httpx.Error(writer, request, status, code, message)
 	}
@@ -125,6 +127,16 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 			return nil, err
 		}
 		return service.SavePayments(ctx, user, org, request.Header.Get("Idempotency-Key"), input)
+	}))
+	router.Post("/restaurant/setup/payments/stripe/onboarding", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {
+		url, err := service.StartPaymentAccountOnboarding(ctx, user, org)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"url": url}, nil
+	}))
+	router.Post("/restaurant/setup/payments/stripe/refresh", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {
+		return service.RefreshPaymentAccount(ctx, user, org)
 	}))
 	router.Put("/restaurant/setup/orders", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 		var input SetupOrdersInput

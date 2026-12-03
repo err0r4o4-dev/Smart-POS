@@ -53,26 +53,28 @@ type SetupReadiness struct {
 
 type SetupCapabilities struct {
 	CardPayments bool `json:"cardPayments"`
+	PromptPay    bool `json:"promptPay"`
 }
 
 type SetupState struct {
-	OrganizationID      string               `json:"organization_id"`
-	BranchID            string               `json:"branch_id,omitempty"`
-	CurrentStep         string               `json:"current_step"`
-	Complete            bool                 `json:"complete"`
-	Ready               bool                 `json:"ready"`
-	Completed           bool                 `json:"completed"`
-	Readiness           SetupReadiness       `json:"readiness"`
-	Capabilities        SetupCapabilities    `json:"capabilities"`
-	Steps               []SetupStep          `json:"steps"`
-	Profile             any                  `json:"profile,omitempty"`
-	Location            *SetupLocationInput  `json:"location,omitempty"`
-	Services            ServiceModes         `json:"services"`
-	Tables              any                  `json:"tables,omitempty"`
-	Menu                any                  `json:"menu,omitempty"`
-	Payments            any                  `json:"payments,omitempty"`
-	Orders              any                  `json:"orders,omitempty"`
-	IssuedTableQRTokens []IssuedTableQRToken `json:"issued_table_qr_tokens,omitempty"`
+	OrganizationID      string                `json:"organization_id"`
+	BranchID            string                `json:"branch_id,omitempty"`
+	CurrentStep         string                `json:"current_step"`
+	Complete            bool                  `json:"complete"`
+	Ready               bool                  `json:"ready"`
+	Completed           bool                  `json:"completed"`
+	Readiness           SetupReadiness        `json:"readiness"`
+	Capabilities        SetupCapabilities     `json:"capabilities"`
+	PaymentAccount      *PaymentAccountStatus `json:"payment_account,omitempty"`
+	Steps               []SetupStep           `json:"steps"`
+	Profile             any                   `json:"profile,omitempty"`
+	Location            *SetupLocationInput   `json:"location,omitempty"`
+	Services            ServiceModes          `json:"services"`
+	Tables              any                   `json:"tables,omitempty"`
+	Menu                any                   `json:"menu,omitempty"`
+	Payments            any                   `json:"payments,omitempty"`
+	Orders              any                   `json:"orders,omitempty"`
+	IssuedTableQRTokens []IssuedTableQRToken  `json:"issued_table_qr_tokens,omitempty"`
 }
 
 type IssuedTableQRToken struct {
@@ -345,8 +347,15 @@ func (input *SetupMenuInput) normalize(branch string) error {
 	return nil
 }
 func (input SetupMenuInput) Validate() error { return input.normalize(input.BranchID) }
+
+// Validate checks input shape only. Cash or transfer stays required (the
+// completion constraint depends on it). Automatic PromptPay is organization
+// level and additive: its readiness is verified against the stored Stripe
+// account when saving, and retained branch setup cannot enable it.
 func (input SetupPaymentsInput) Validate() error {
-	if (input.BranchID != "" && !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) || (!input.Cash && !input.BankTransfer) || input.Card || input.PromptPay {
+	branch := strings.TrimSpace(input.BranchID) != ""
+	if (branch && !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) || input.Card || (branch && input.PromptPay) ||
+		(!input.Cash && !input.BankTransfer) {
 		return ErrInput
 	}
 	return nil

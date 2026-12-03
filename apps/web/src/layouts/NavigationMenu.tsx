@@ -1,7 +1,9 @@
+import { useId, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
   CookingPot,
   House,
   LayoutDashboard,
@@ -52,6 +54,57 @@ interface NavigationMenuProps {
   onNavigate?: () => void;
 }
 
+function NavigationSubmenu({
+  item,
+  submenu,
+  activePath,
+  onNavigate,
+}: {
+  item: NavigationItem;
+  submenu: NonNullable<NavigationItem['submenu']>;
+  activePath?: string;
+  onNavigate?: () => void;
+}) {
+  const { pathname } = useLocation();
+  const { localize } = useLanguage();
+  const id = useId();
+  const [override, setOverride] = useState<{ pathname: string; expanded: boolean }>();
+  const destinations = [item, ...submenu.destinations];
+  const active = destinations.some((destination) => destination.to === activePath);
+  const expanded = override?.pathname === pathname ? override.expanded : active;
+  const Icon = pathIcons[item.to] ?? icons[item.icon];
+
+  return (
+    <div className="nav-submenu">
+      <button
+        type="button"
+        className="nav-item nav-submenu-toggle"
+        aria-expanded={expanded}
+        aria-controls={id}
+        onClick={() => setOverride({ pathname, expanded: !expanded })}
+      >
+        <Icon aria-hidden="true" />
+        <span>{localize(submenu.label)}</span>
+        <ChevronDown className="nav-submenu-chevron" aria-hidden="true" />
+      </button>
+      <ul id={id} className="nav-submenu-list" hidden={!expanded}>
+        {destinations.map((destination) => (
+          <li key={destination.to}>
+            <NavLink
+              to={destination.to}
+              end={activePath !== destination.to}
+              className="nav-item"
+              onClick={onNavigate}
+            >
+              <span>{localize(destination.label)}</span>
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function NavigationMenu({
   items,
   access,
@@ -66,12 +119,24 @@ export function NavigationMenu({
     canAccess(access, item.permission, item.roles),
   );
   const activeItem = visibleItems
+    .flatMap((item) => [item, ...(item.submenu?.destinations ?? [])])
     .filter(
       (item) => pathname === item.to || pathname.startsWith(item.to + '/'),
     )
     .sort((left, right) => right.to.length - left.to.length)[0];
 
   const renderLink = (item: NavigationItem) => {
+    if (item.submenu) {
+      return (
+        <NavigationSubmenu
+          key={item.to}
+          item={item}
+          submenu={item.submenu}
+          activePath={activeItem?.to}
+          onNavigate={onNavigate}
+        />
+      );
+    }
     const Icon = pathIcons[item.to] ?? icons[item.icon];
     return (
       <NavLink

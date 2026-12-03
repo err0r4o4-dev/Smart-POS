@@ -18484,6 +18484,59 @@ paths:
         '404': { $ref: '#/components/responses/AuthError' }
         '409': { $ref: '#/components/responses/AuthError' }
         '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/setup/payments/stripe/onboarding:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    post:
+      operationId: startRestaurantStripeOnboarding
+      description: Owner-only, live-session-MFA action. Creates the restaurant's Standard Stripe connected account once (country TH, PromptPay with card_payments and transfers capabilities requested as Stripe requires) or reuses the bound one, then returns a single-use Stripe-hosted onboarding URL on https connect.stripe.com. The URL is never stored or logged. No authorization transaction stays open during the Stripe call; the binding is persisted only after the owner is rechecked. A disconnected account cannot be re-onboarded in setup. Returns 503 PAYMENTS_UNAVAILABLE when the deployment has no Stripe platform configured.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '200':
+          description: Single-use Stripe onboarding link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [url]
+                    properties:
+                      url: { type: string, format: uri, pattern: '^https://connect\.stripe\.com/' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/setup/payments/stripe/refresh:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    post:
+      operationId: refreshRestaurantStripeAccount
+      description: Owner-only, live-session-MFA action. Retrieves the bound connected account from Stripe and stores its readiness. Returning from onboarding never enables payment by itself; PromptPay is ready only when Stripe reports promptpay_payments active, charges and payouts enabled and details submitted, and the account is not disconnected. The response never contains the Stripe account ID.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '200':
+          description: Current connected account status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RestaurantPaymentAccountStatus' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
   /api/v1/organizations/{id}/restaurant/setup/orders:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -19137,6 +19190,10 @@ components:
           type: object
           properties:
             cardPayments: { type: boolean, const: false }
+            promptPay:
+              type: boolean
+              description: True only when the restaurant's Stripe connected account is ready for PromptPay.
+        payment_account: { $ref: '#/components/schemas/RestaurantPaymentAccountStatus' }
         steps:
           {
             type: array,
@@ -19404,11 +19461,22 @@ components:
         promptpay:
           {
             type: boolean,
-            const: false,
-            description: Unavailable until a merchant identifier can be persisted.,
+            description: Automatic PromptPay through the restaurant's Stripe connected account. Organization-level only (rejected with branch_id) and additive to cash or bank transfer; saving true returns 409 unless the account is ready.,
           }
         bank_transfer: { type: boolean }
         card: { type: boolean, const: false }
+    RestaurantPaymentAccountStatus:
+      type: object
+      additionalProperties: false
+      description: Owner-visible connected account status. Never includes the Stripe account ID or full bank details.
+      required: [connected, ready, details_submitted, disconnected]
+      properties:
+        connected: { type: boolean }
+        ready: { type: boolean }
+        details_submitted: { type: boolean }
+        disconnected: { type: boolean }
+        bank_last4: { type: string, pattern: '^[0-9]{4}$' }
+        bank_name: { type: string, maxLength: 100 }
     RestaurantSetupOrdersInput:
       type: object
       additionalProperties: false

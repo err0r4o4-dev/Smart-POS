@@ -71,15 +71,26 @@ it('keeps restaurant menu navigation without retired retail tools', () => {
     document.querySelector('a[href="/restaurant/quick-stock"]'),
   ).not.toBeInTheDocument();
 });
-it('keeps status tabs without the menu search and filter card', () => {
-  mount(<ProductsPage />, '/menu');
+it('submits and clears the menu search without changing the selected status', () => {
+  mount(<ProductsPage />, '/menu?search=ข้าว');
 
-  expect(screen.queryByLabelText('ค้นหาชื่อเมนู / SKU')).not.toBeInTheDocument();
+  const search = screen.getByRole('searchbox', { name: 'ค้นหาชื่อเมนู' });
+  expect(search).toHaveValue('ข้าว');
   expect(screen.queryByLabelText('กรองหมวดหมู่')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: /เก็บถาวร/ }));
-  expect(mocks.query).toHaveBeenLastCalledWith(
-    expect.stringContaining('status=ARCHIVED'),
-  );
+  fireEvent.change(search, { target: { value: '  ผัดกุ้ง  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'ค้นหา', exact: true }));
+
+  const requestParams = () =>
+    new URL(mocks.query.mock.lastCall?.[0], 'http://example.test').searchParams;
+  expect(requestParams().get('search')).toBe('ผัดกุ้ง');
+  expect(requestParams().get('status')).toBe('ARCHIVED');
+  expect(search).toHaveValue('ผัดกุ้ง');
+
+  fireEvent.click(screen.getByRole('button', { name: 'ล้างคำค้น' }));
+  expect(requestParams().get('search')).toBe('');
+  expect(requestParams().get('status')).toBe('ARCHIVED');
+  expect(search).toHaveFocus();
 });
 it('keeps management-only recipe and ingredient shortcuts out of staff catalog pages', () => {
   mount(<ProductsPage />, '/work/products');
@@ -282,7 +293,7 @@ it('validates the default variant on the create-product page', () => {
 it('shows an empty list and hides mutation actions for read-only roles', () => {
   mocks.can.mockReturnValue(false);
   mount(<ProductsPage />);
-  expect(screen.getByText(/ไม่พบสินค้า เริ่มด้วย/)).toBeVisible();
+  expect(screen.getByText('ไม่พบสินค้า')).toBeVisible();
   expect(screen.queryByRole('link', { name: 'เพิ่มสินค้า' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'นำเข้าสินค้า' })).toBeNull();
 });

@@ -125,6 +125,26 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("stripe payment account onboarding", func(t *testing.T) {
+		const password = "Synthetic-connect-owner-password-2026"
+		connectOwner, problem := accounts.Register(ctx, "connect-owner@example.test", password, "Connect restaurant owner")
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		if verified, problem := accounts.VerifyEmail(ctx, mailbox.verificationTokens[connectOwner.Profile.Email]); problem != nil || !verified.Verified {
+			t.Fatalf("connect owner verification failed: %v", problem)
+		}
+		session := testsupport.EnrollMFA(t, ctx, auth, connectOwner.Email, password)
+		connectOrg, problem := multi.CreateRestaurant(session.Context, connectOwner.ID, "c4700000-0000-4000-8000-000000000001", organization.OrganizationInput{Name: "Connect restaurant", BusinessType: "RESTAURANT"})
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		otherOrg, problem := multi.CreateRestaurant(session.Context, connectOwner.ID, "c4700000-0000-4000-8000-000000000002", organization.OrganizationInput{Name: "Connect other restaurant", BusinessType: "RESTAURANT"})
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		paymentAccountAcceptance(t, session.Context, guestSession.Context, multi, connectOwner.ID, guest.ID, connectOrg.Organization.ID, otherOrg.Organization.ID)
+	})
 	t.Run("branchless restaurant organization", func(t *testing.T) {
 		restaurantOwner, problem := accounts.Register(ctx, "branchless-owner@example.test", "Synthetic-branchless-owner-password-2026", "Branchless restaurant owner")
 		if problem != nil {

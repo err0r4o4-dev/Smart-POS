@@ -14,10 +14,12 @@ import type { CatalogStatus, Taxonomy } from '../../lib/catalog-api';
 export function CatalogHeader({
   title,
   icon,
+  showDescription = true,
   children,
 }: {
   title: string;
   icon?: ReactNode;
+  showDescription?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useLanguage();
@@ -27,7 +29,9 @@ export function CatalogHeader({
       icon={icon ?? <Package size={24} />}
       eyebrow={t('catalog.manageProducts')}
       title={title}
-      description={t('catalog.sharedOrganizationCatalog')}
+      description={
+        showDescription ? t('catalog.sharedOrganizationCatalog') : undefined
+      }
       actions={children}
     />
   );

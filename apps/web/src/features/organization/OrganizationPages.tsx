@@ -59,7 +59,10 @@ import {
   completeSetup,
   createOrganization,
   getSetup,
+  refreshStripeAccount,
   saveSetupStep,
+  startStripeOnboarding,
+  type PaymentAccountStatus,
   type SetupOrdersInput,
   type SetupPaymentsInput,
   type SetupProfileInput,
@@ -326,11 +329,35 @@ function decimalValid(value: string) {
   return /^\d+(?:\.\d{1,2})?$/.test(value);
 }
 
+interface StripeSetupControls {
+  account: PaymentAccountStatus;
+  pending: boolean;
+  error: string;
+  onConnect: () => void;
+}
+
+function stripeAccountLabel(
+  account: PaymentAccountStatus,
+  t: ReturnType<typeof useLanguage>['t'],
+) {
+  if (account.disconnected) return t('organization.setupStripeDisconnected');
+  if (account.ready)
+    return account.bank_name && account.bank_last4
+      ? t('organization.setupStripeReady', {
+          bank: account.bank_name,
+          last4: account.bank_last4,
+        })
+      : t('organization.setupStripeReadyNoBank');
+  if (account.details_submitted) return t('organization.setupStripeReview');
+  return t('organization.setupPromptpayUnavailable');
+}
+
 function SetupStepFields({
   step,
   form,
   update,
   promptPayAvailable,
+  stripe,
   pickupAvailable,
   savedTableCount,
   profileErrors,
@@ -343,6 +370,7 @@ function SetupStepFields({
     value: SetupFormState[Key],
   ) => void;
   promptPayAvailable: boolean;
+  stripe?: StripeSetupControls;
   pickupAvailable: boolean;
   savedTableCount: number;
   profileErrors: ProfileErrors;
@@ -547,8 +575,12 @@ function SetupStepFields({
             </span>
           </label>
           <label
-            className="setup-payment-option setup-payment-option-disabled"
-            aria-disabled="true"
+            className={
+              promptPayAvailable
+                ? 'setup-payment-option'
+                : 'setup-payment-option setup-payment-option-disabled'
+            }
+            aria-disabled={promptPayAvailable ? undefined : 'true'}
           >
             <input
               type="checkbox"
@@ -564,10 +596,41 @@ function SetupStepFields({
             <QrCode size={22} aria-hidden="true" />
             <span>
               <strong>PromptPay</strong>
-              <small>{t('organization.setupPromptpayUnavailable')}</small>
+              <small>
+                {stripe
+                  ? stripeAccountLabel(stripe.account, t)
+                  : t('organization.setupPromptpayUnavailable')}
+              </small>
             </span>
-            <Tag>{t('organization.setupUnavailable')}</Tag>
+            {!promptPayAvailable && (
+              <Tag>{t('organization.setupUnavailable')}</Tag>
+            )}
           </label>
+          {stripe && (
+            <div className="setup-payment-provider">
+              {stripe.account.ready ? (
+                <small>{t('organization.setupStripeFee')}</small>
+              ) : (
+                !stripe.account.disconnected &&
+                !stripe.account.details_submitted && (
+                  <Button
+                    type="button"
+                    onClick={stripe.onConnect}
+                    disabled={stripe.pending}
+                  >
+                    {stripe.pending
+                      ? t('organization.setupStripeConnecting')
+                      : t('organization.setupStripeConnect')}
+                  </Button>
+                )
+              )}
+              {stripe.error && (
+                <p role="alert" className="setup-payment-provider-error">
+                  {stripe.error}
+                </p>
+              )}
+            </div>
+          )}
           <label
             className="setup-payment-option setup-payment-option-disabled"
             aria-disabled="true"
@@ -657,6 +720,63 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
     enabled: Boolean(setupContext),
     retry: false,
   });
+  const [stripePending, setStripePending] = useState(false);
+  const [stripeError, setStripeError] = useState('');
+  const [stripeAccount, setStripeAccount] =
+    useState<PaymentAccountStatus | null>(null);
+  const [stripeParams, setStripeParams] = useSearchParams();
+  const stripeReturn = stripeParams.get('stripe');
+  const csrf = state.session?.csrf_token ?? '';
+  // Stripe onboarding is organization level only (no retained branch setup).
+  const stripeScope = orgID && !branchID ? orgID : '';
+  const stripeRefreshed = useRef('');
+  useEffect(() => {
+    if (!stripeScope || stripeReturn !== 'return' || !csrf) return;
+    if (stripeRefreshed.current === stripeScope) return;
+    stripeRefreshed.current = stripeScope;
+    void refreshStripeAccount(
+      { organizationID: stripeScope, branchID: '' },
+      csrf,
+    )
+      .then((account) => {
+        if (!activeRef.current) return;
+        setStripeAccount(account);
+        void queryClient.invalidateQueries({
+          queryKey: ['restaurant-setup', state.session?.user.id, stripeScope],
+        });
+      })
+      .catch(() => {
+        if (activeRef.current)
+          setStripeError(t('organization.setupStripeError'));
+      })
+      .finally(() => {
+        if (!activeRef.current) return;
+        const next = new URLSearchParams(stripeParams);
+        next.delete('stripe');
+        setStripeParams(next, { replace: true });
+      });
+  }, [
+    stripeScope,
+    stripeReturn,
+    csrf,
+    queryClient,
+    state.session?.user.id,
+    stripeParams,
+    setStripeParams,
+    t,
+  ]);
+  const connectStripe = () => {
+    if (!stripeScope || stripePending) return;
+    setStripePending(true);
+    setStripeError('');
+    startStripeOnboarding({ organizationID: stripeScope, branchID: '' }, csrf)
+      .then((url) => window.location.assign(url))
+      .catch(() => {
+        if (!activeRef.current) return;
+        setStripePending(false);
+        setStripeError(t('organization.setupStripeError'));
+      });
+  };
 
   useEffect(() => {
     const scope = `${orgID}:${branchID}`;
@@ -1320,8 +1440,21 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                             onValidateProfile={validateProfile}
                             pickupAvailable={Boolean(orgID) && !branchID}
                             promptPayAvailable={Boolean(
-                              serverState?.capabilities.promptPay,
+                              (stripeAccount ?? serverState?.payment_account)
+                                ?.ready ?? serverState?.capabilities.promptPay,
                             )}
+                            stripe={
+                              stripeScope &&
+                              (stripeAccount ?? serverState?.payment_account)
+                                ? {
+                                    account: (stripeAccount ??
+                                      serverState?.payment_account)!,
+                                    pending: stripePending,
+                                    error: stripeError,
+                                    onConnect: connectStripe,
+                                  }
+                                : undefined
+                            }
                           />
                         </section>
                       ))}

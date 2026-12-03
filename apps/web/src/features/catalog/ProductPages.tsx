@@ -1,25 +1,12 @@
 import { useLanguage } from '../../app/language';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
-import {
-  Archive,
-  ArrowLeft,
-  Check,
-  CheckCircle2,
-  ClipboardList,
-  Eye,
-  Layers,
-  Package,
-  PauseCircle,
-  Plus,
-} from 'lucide-react';
+import { ArrowLeft, Eye, Package, Plus, Search, X } from 'lucide-react';
 import { Button, Card, Tag } from '../../components/ui/primitives';
 import {
   StandardContextBar,
-  StandardKpiCard,
-  StandardKpiGrid,
   StandardStatusTabs,
 } from '../../components/ui/StandardPage';
 import { QueryFeedback } from '../../components/feedback/QueryFeedback';
@@ -42,11 +29,11 @@ import {
   CatalogError,
   CatalogHeader,
   CatalogLoading,
-  CatalogNav,
   Pagination,
 } from './CatalogUI';
 import { ProductFields, VariantFields, VariantEditor } from './ProductForm';
 import { MenuModifierEditor } from './MenuModifierEditor';
+import './menu-list.css';
 
 function statusTone(status: string): 'success' | 'amber' | 'neutral' {
   if (status === 'ACTIVE') return 'success';
@@ -58,11 +45,25 @@ export function ProductsPage() {
   const { t, labelCode } = useLanguage();
 
   const catalog = useCatalog();
-  const [params] = useSearchParams();
-  const [page, setPage] = useState(1);
+  const [params, setParams] = useSearchParams();
+  const search = (params.get('search') ?? '').trim();
+  const [view, setView] = useState({ search, draft: search, page: 1 });
+  const draft = view.search === search ? view.draft : search;
+  const page = view.search === search ? view.page : 1;
+  const searchInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState('');
+  const setPage = (next: number) => setView({ search, draft, page: next });
+  const applySearch = (value: string) => {
+    const next = value.trim();
+    setView({ search: next, draft: next, page: 1 });
+    if (next === (params.get('search') ?? '')) return;
+    const updated = new URLSearchParams(params);
+    if (next) updated.set('search', next);
+    else updated.delete('search');
+    setParams(updated);
+  };
   const queryParams = new URLSearchParams({
-    search: params.get('search') ?? '',
+    search,
     page: String(page),
     page_size: '20',
     status,
@@ -71,25 +72,13 @@ export function ProductsPage() {
   const query = useCatalogQuery<CatalogPage<Product>>(
     `/products?${queryParams}`,
   );
-  const categories = useTaxonomyOptions('categories');
-  const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
-  const totalProducts = query.data?.total ?? 0;
-  const activeCount = useMemo(
-    () => items.filter((item) => item.status === 'ACTIVE').length,
-    [items],
-  );
-  const inactiveCount = useMemo(
-    () => items.filter((item) => item.status === 'INACTIVE').length,
-    [items],
-  );
-  const archivedCount = useMemo(
-    () => items.filter((item) => item.status === 'ARCHIVED').length,
-    [items],
-  );
-
+  const rowOffset = query.data ? (query.data.page - 1) * query.data.page_size : 0;
   return (
     <div className="catalog-page sales-page menu-list-page">
-      <CatalogHeader title={t('catalog.restaurantItems')}>
+      <CatalogHeader
+        title={t('catalog.restaurantItems')}
+        showDescription={false}
+      >
         <>
           <Link className="button button-secondary" to="/settings/storefront">
             <Eye size={15} aria-hidden="true" />
@@ -103,74 +92,62 @@ export function ProductsPage() {
           )}
         </>
       </CatalogHeader>
-      <CatalogNav />
-
-      <StandardKpiGrid columns={3} label={t('catalog.restaurantItems')}>
-        <StandardKpiCard
-          icon={<Package size={20} />}
-          tone="amber"
-          label={t('catalog.restaurantItems')}
-          value={`${totalProducts} ${t('pos.itemsUnit')}`}
-          subtext={t('catalog.sharedOrganizationCatalog')}
-        />
-        <StandardKpiCard
-          icon={<CheckCircle2 size={20} />}
-          tone="success"
-          label={labelCode('ACTIVE')}
-          value={`${activeCount} ${t('pos.itemsUnit')}`}
-          subtext={t('pos.ofAllItems')}
-          trendUp
-        />
-        <StandardKpiCard
-          icon={<Layers size={20} />}
-          tone="amber"
-          label={t('catalog.categories')}
-          value={`${categories.data?.length ?? 0} ${t('pos.itemsUnit')}`}
-        />
-      </StandardKpiGrid>
 
       <Card className="sales-table-card">
-        <StandardStatusTabs
-          ariaLabel={t('catalog.filterStatus')}
-          value={status}
-          onChange={(next) => {
-            setStatus(next);
-            setPage(1);
-          }}
-          tabs={[
-            {
-              key: '',
-              label: t('common.all'),
-              count: status === '' ? totalProducts : items.length,
-              icon: <ClipboardList size={15} aria-hidden="true" />,
-            },
-            {
-              key: 'ACTIVE',
-              label: labelCode('ACTIVE'),
-              count: activeCount,
-              icon: <CheckCircle2 size={15} aria-hidden="true" />,
-            },
-            {
-              key: 'INACTIVE',
-              label: labelCode('INACTIVE'),
-              count: inactiveCount,
-              icon: <PauseCircle size={15} aria-hidden="true" />,
-            },
-            {
-              key: 'ARCHIVED',
-              label: labelCode('ARCHIVED'),
-              count: archivedCount,
-              icon: <Archive size={15} aria-hidden="true" />,
-            },
-          ]}
-        />
+        <div className="menu-filter-bar">
+          <form
+            className="menu-search"
+            role="search"
+            aria-label={t('catalog.searchMenu')}
+            onSubmit={(event) => {
+              event.preventDefault();
+              applySearch(draft);
+            }}
+          >
+            <button type="submit" aria-label={t('landing.search')}>
+              <Search aria-hidden="true" />
+            </button>
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label={t('catalog.searchMenu')}
+              placeholder={t('catalog.searchMenu')}
+              maxLength={200}
+              value={draft}
+              onChange={(event) => setView({ search, page, draft: event.target.value })}
+            />
+            {(draft || search) && (
+              <button
+                type="button"
+                aria-label={t('catalog.clearMenuSearch')}
+                onClick={() => {
+                  applySearch('');
+                  searchInput.current?.focus();
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+            )}
+          </form>
+          <StandardStatusTabs
+            ariaLabel={t('catalog.filterStatus')}
+            value={status}
+            onChange={(next) => {
+              setStatus(next);
+              setPage(1);
+            }}
+            tabs={[
+              { key: '', label: t('common.all') },
+              { key: 'ACTIVE', label: labelCode('ACTIVE') },
+              { key: 'INACTIVE', label: labelCode('INACTIVE') },
+              { key: 'ARCHIVED', label: labelCode('ARCHIVED') },
+            ]}
+          />
+        </div>
         <QueryFeedback
-          loading={query.isFetching || categories.isFetching}
-          error={query.error ?? categories.error}
-          retry={() => {
-            void query.refetch();
-            void categories.refetch();
-          }}
+          loading={query.isFetching}
+          error={query.error}
+          retry={() => void query.refetch()}
         />
         {query.data && (
           <>
@@ -183,71 +160,48 @@ export function ProductsPage() {
               <table className="catalog-table record-table">
                 <thead>
                   <tr>
-                    <th>{t('catalog.restaurantItems')}</th>
-                    <th>{t('common.sku')}</th>
-                    <th>{t('catalog.categories')}</th>
-                    <th className="sales-amount">
+                    <th scope="col" className="menu-row-number">
+                      {t('catalog.rowNumber')}
+                    </th>
+                    <th scope="col">{t('catalog.restaurantItems')}</th>
+                    <th scope="col" className="sales-amount">
                       {t('catalog.sellingPrice')}
                     </th>
-                    <th>{t('auth.status')}</th>
-                    <th>{t('catalog.definitions')}</th>
+                    <th scope="col">{t('auth.status')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {query.data.items.map((product) => (
+                  {query.data.items.map((product, index) => (
                     <tr key={product.id}>
+                      <td className="menu-row-number">{rowOffset + index + 1}</td>
                       <td>
-                        <div className="catalog-product-cell">
-                          <span
-                            className="sales-doc-icon catalog-image"
-                            aria-label={t('catalog.noProductImageYet')}
-                          >
-                            <Package size={18} aria-hidden="true" />
-                          </span>
-                          <Link to={`/menu/${product.id}`}>
-                            <strong>{product.name}</strong>
-                          </Link>
-                        </div>
-                      </td>
-                      <td>
-                        {product.variants.map((variant) => (
-                          <div key={variant.id}>
-                            <code>{variant.sku}</code>
-                          </div>
-                        ))}
-                      </td>
-                      <td>
-                        <strong className="sales-branch-name">
-                          {product.category_name || '—'}
-                        </strong>
+                        <Link
+                          className="menu-item-link"
+                          to={`/menu/${product.id}`}
+                        >
+                          {product.name}
+                        </Link>
                       </td>
                       <td className="sales-amount">
                         {product.variants.map((variant) => (
                           <div key={variant.id}>
                             <strong>
-                              ฿{variant.selling_price} {variant.currency}
-                            </strong>
+                              {variant.currency === 'THB' ? '฿' : ''}
+                              {variant.selling_price}
+                            </strong>{' '}
+                            <span
+                              className="menu-price-currency"
+                              data-currency={variant.currency}
+                            >
+                              {variant.currency}
+                            </span>
                           </div>
                         ))}
                       </td>
                       <td>
                         <Tag tone={statusTone(product.status)}>
-                          {product.status === 'ACTIVE' && (
-                            <Check size={12} aria-hidden="true" />
-                          )}
-                          <span>{labelCode(product.status)}</span>
+                          {labelCode(product.status)}
                         </Tag>
-                      </td>
-                      <td>
-                        <div className="sales-row-actions">
-                          <Link
-                            to={`/menu/${product.id}`}
-                            className="button button-secondary sales-detail-link"
-                          >
-                            <Eye size={15} aria-hidden="true" />
-                            <span>{t('pos.viewDetails')}</span>
-                          </Link>
-                        </div>
                       </td>
                     </tr>
                   ))}
@@ -255,11 +209,18 @@ export function ProductsPage() {
               </table>
             </div>
             {!query.data.items.length && (
-              <p className="empty-state sales-empty-message">
-                {t('catalog.noProductsFoundStartByCreatingUnits')}
+              <p className="empty-state sales-empty-message" role="status">
+                {t(search ? 'catalog.noMenuMatches' : 'pos.noProductsFound')}
               </p>
             )}
-            <Pagination page={page} total={query.data.total} change={setPage} />
+            {(page > 1 || query.data.total > query.data.page_size) && (
+              <Pagination
+                page={page}
+                total={query.data.total}
+                size={query.data.page_size}
+                change={setPage}
+              />
+            )}
           </>
         )}
       </Card>
@@ -289,7 +250,6 @@ export function ProductDetailsPage() {
           </Link>
         )}
       </CatalogHeader>
-      <CatalogNav />
       <StandardContextBar />
       <CatalogLoading pending={query.isPending} />
       <CatalogError error={query.error} />
@@ -445,7 +405,6 @@ function ProductEditor({
           {t('catalog.backReturnToList')}
         </Link>
       </CatalogHeader>
-      <CatalogNav />
       <StandardContextBar />
       <Card>
         <form onSubmit={(event) => void submit(event)}>

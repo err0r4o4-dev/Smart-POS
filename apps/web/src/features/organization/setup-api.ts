@@ -115,12 +115,22 @@ export interface SetupOrdersInput {
   service_charge_percent: string;
 }
 
+export interface PaymentAccountStatus {
+  connected: boolean;
+  ready: boolean;
+  details_submitted: boolean;
+  disconnected: boolean;
+  bank_last4?: string;
+  bank_name?: string;
+}
+
 export interface SetupState {
   current_step: string;
   complete: boolean;
   steps: SetupStepState[];
   readiness: { ready: boolean; incomplete: SetupReadinessItem[] };
   capabilities: { cardPayments: boolean; promptPay: boolean };
+  payment_account?: PaymentAccountStatus;
   profile?: SetupProfileState;
   services?: SetupServicesInput;
   tables?: SetupTablesInput;
@@ -163,7 +173,30 @@ interface BackendSetupState {
   orders?: SetupOrdersInput;
   payments?: Partial<SetupPaymentsInput> & { qr_manual?: boolean };
   capabilities?: { cardPayments?: boolean; promptPay?: boolean };
+  payment_account?: PaymentAccountStatus;
   issued_table_qr_tokens?: IssuedTableQRToken[];
+}
+
+function paymentAccountStatus(
+  raw: PaymentAccountStatus | undefined,
+): PaymentAccountStatus | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const last4 =
+    typeof raw.bank_last4 === 'string' && /^[0-9]{4}$/.test(raw.bank_last4)
+      ? raw.bank_last4
+      : undefined;
+  const bank =
+    typeof raw.bank_name === 'string' && raw.bank_name.trim()
+      ? raw.bank_name.trim().slice(0, 100)
+      : undefined;
+  return {
+    connected: raw.connected === true,
+    ready: raw.ready === true,
+    details_submitted: raw.details_submitted === true,
+    disconnected: raw.disconnected === true,
+    ...(last4 ? { bank_last4: last4 } : {}),
+    ...(bank ? { bank_name: bank } : {}),
+  };
 }
 
 const stepPaths: Record<Exclude<SetupStepKey, 'review'>, string> = {
@@ -213,6 +246,7 @@ function normalizeState(raw: BackendSetupState): SetupState {
       cardPayments: Boolean(raw.capabilities?.cardPayments),
       promptPay: Boolean(raw.capabilities?.promptPay),
     },
+    payment_account: paymentAccountStatus(raw.payment_account),
     profile: raw.profile
       ? { ...raw.profile, location: raw.location ?? raw.profile.location }
       : undefined,
@@ -381,6 +415,34 @@ export function saveSetupStep(
     issued_table_qr_tokens:
       step === 'tables' ? raw.issued_table_qr_tokens : undefined,
   }));
+}
+
+/** Returns the single-use Stripe-hosted onboarding URL for the owner. */
+export function startStripeOnboarding(context: SetupContext, csrf: string) {
+  return organizationRequest<{ url: string }>(
+    setupPath(context, '/payments/stripe/onboarding'),
+    { method: 'POST', csrf },
+  ).then((result) => {
+    const url = new URL(result.url);
+    if (url.protocol !== 'https:' || url.host !== 'connect.stripe.com')
+      throw new Error('ลิงก์เชื่อมบัญชี Stripe ไม่ถูกต้อง');
+    return url.href;
+  });
+}
+
+export function refreshStripeAccount(context: SetupContext, csrf: string) {
+  return organizationRequest<PaymentAccountStatus>(
+    setupPath(context, '/payments/stripe/refresh'),
+    { method: 'POST', csrf },
+  ).then(
+    (raw) =>
+      paymentAccountStatus(raw) ?? {
+        connected: false,
+        ready: false,
+        details_submitted: false,
+        disconnected: false,
+      },
+  );
 }
 
 export function completeSetup(

@@ -674,6 +674,149 @@ it('explains unavailable payment methods in English and keeps them disabled', as
   expect(screen.getByText(/Merchant ID required/)).toBeInTheDocument();
 });
 
+function stripeSetupState(paymentAccount: Record<string, unknown>) {
+  return {
+    ...setupState,
+    branch_id: undefined,
+    current_step: 'payments',
+    capabilities: {
+      cardPayments: false,
+      promptPay: paymentAccount.ready === true,
+    },
+    payment_account: paymentAccount,
+  };
+}
+
+function renderOrganizationSetup(
+  paymentAccount: Record<string, unknown>,
+  initialEntries = ['/setup'],
+) {
+  mocks.branchID = '';
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.endsWith('/stripe/onboarding')
+        ? { url: 'https://connect.stripe.com/setup/s/synthetic' }
+        : path.endsWith('/stripe/refresh')
+          ? paymentAccount
+          : stripeSetupState(paymentAccount),
+    ),
+  );
+  return renderSetup(initialEntries);
+}
+
+it('offers to connect Stripe and sends the owner to the hosted onboarding link', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  renderOrganizationSetup({
+    connected: false,
+    ready: false,
+    details_submitted: false,
+    disconnected: false,
+  });
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+  );
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledWith(
+      'https://connect.stripe.com/setup/s/synthetic',
+    ),
+  );
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/payments/stripe/onboarding',
+    expect.objectContaining({ method: 'POST', csrf: 'csrf' }),
+  );
+  expect(screen.getByLabelText(/PromptPay/)).toBeDisabled();
+});
+
+it('enables PromptPay and shows the masked payout bank once Stripe is ready', async () => {
+  renderOrganizationSetup({
+    connected: true,
+    ready: true,
+    details_submitted: true,
+    disconnected: false,
+    bank_name: 'KASIKORNBANK',
+    bank_last4: '1234',
+  });
+  expect(await screen.findByLabelText(/PromptPay/)).toBeEnabled();
+  expect(screen.getByText(/KASIKORNBANK ••••1234/)).toBeInTheDocument();
+  expect(
+    screen.getByText('Stripe หักค่าธรรมเนียมต่อรายการจากยอดที่ร้านได้รับ'),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+  ).not.toBeInTheDocument();
+});
+
+it('shows that Stripe is still reviewing a submitted account', async () => {
+  renderOrganizationSetup({
+    connected: true,
+    ready: false,
+    details_submitted: true,
+    disconnected: false,
+  });
+  expect(
+    await screen.findByText('Stripe กำลังตรวจสอบข้อมูล'),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText(/PromptPay/)).toBeDisabled();
+});
+
+it('shows a disconnected Stripe account without offering PromptPay', async () => {
+  renderOrganizationSetup({
+    connected: false,
+    ready: false,
+    details_submitted: true,
+    disconnected: true,
+  });
+  expect(
+    await screen.findByText('บัญชี Stripe ถูกยกเลิกการเชื่อมต่อ'),
+  ).toBeInTheDocument();
+  expect(screen.getByLabelText(/PromptPay/)).toBeDisabled();
+  expect(
+    screen.queryByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+  ).not.toBeInTheDocument();
+});
+
+it('refreshes the Stripe account once after returning from onboarding', async () => {
+  renderOrganizationSetup(
+    {
+      connected: true,
+      ready: false,
+      details_submitted: true,
+      disconnected: false,
+    },
+    ['/setup?stripe=return'],
+  );
+  await screen.findByText('Stripe กำลังตรวจสอบข้อมูล');
+  await waitFor(() =>
+    expect(
+      mocks.request.mock.calls.filter(([path]) =>
+        String(path).endsWith('/stripe/refresh'),
+      ),
+    ).toHaveLength(1),
+  );
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/payments/stripe/refresh',
+    expect.objectContaining({ method: 'POST', csrf: 'csrf' }),
+  );
+});
+
+it('keeps Stripe onboarding off for retained branch setup', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockResolvedValue({ ...setupState, current_step: 'payments' });
+  renderSetup();
+  expect(await screen.findByLabelText(/PromptPay/)).toBeDisabled();
+  expect(
+    screen.queryByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+  ).not.toBeInTheDocument();
+});
+
 it('creates and saves a profile using only visible store fields', async () => {
   mocks.role = null;
   mocks.request.mockImplementation((path: string) =>

@@ -69,9 +69,11 @@ it('assigns clean restaurant routes to the 3 functional zones', () => {
   expect(navigationGroups.find((g) => g.id === 'settings')?.paths).toEqual([]);
 });
 
-it('renders clean divider zones without section header text or accordion buttons', () => {
+it('renders clean divider zones with only the menu disclosure', () => {
   const { container } = renderMenu('/dashboard');
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'จัดการเมนู', expanded: false }),
+  ]);
   expect(screen.queryByText('การขายและหน้าร้าน')).not.toBeInTheDocument();
   expect(screen.queryByText('จัดการร้าน')).not.toBeInTheDocument();
   expect(screen.queryByText('ตั้งค่าระบบ')).not.toBeInTheDocument();
@@ -98,7 +100,6 @@ it('renders clean divider zones without section header text or accordion buttons
     .getAllByRole('link')
     .map((el) => el.textContent);
   expect(zone1Links).toEqual([
-    'เมนูอาหาร',
     'โต๊ะและ QR',
     'ยอดขาย',
     'ใบเสร็จ',
@@ -110,7 +111,7 @@ it('renders clean divider zones without section header text or accordion buttons
     .map((el) => el.textContent);
   expect(zone2Links).toEqual(['คู่มือ']);
 
-  expect(screen.getAllByRole('link')).toHaveLength(10);
+  expect(screen.getAllByRole('link')).toHaveLength(8);
   expect(screen.getByRole('link', { name: 'ภาพรวม' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -126,8 +127,8 @@ it.each([
   ['/orders', '/orders'],
   ['/orders/ord-1', '/orders'],
   ['/kitchen', '/kitchen'],
-  ['/menu/categories', '/menu'],
-  ['/menu/units', '/menu'],
+  ['/menu/categories', '/menu/categories'],
+  ['/menu/units', '/menu/units'],
   ['/settings/tables', '/settings/tables'],
 ])(
   'highlights exactly one active destination link for %s -> %s',
@@ -140,8 +141,11 @@ it.each([
   },
 );
 
-it('highlights the top-level menu link for a nested menu route', () => {
+it('opens the menu section and highlights the menu list on a product deep link', () => {
   renderMenu('/menu/item-1');
+  expect(
+    screen.getByRole('button', { name: 'จัดการเมนู', expanded: true }),
+  ).toBeVisible();
   expect(screen.getByRole('link', { name: 'เมนูอาหาร' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -156,6 +160,7 @@ it('filters items by permission and omits empty zones completely', () => {
   });
 
   expect(screen.getByRole('link', { name: 'ภาพรวม' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'จัดการเมนู' }));
   expect(screen.getByRole('link', { name: 'เมนูอาหาร' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'คู่มือ' })).toBeVisible();
   expect(
@@ -181,14 +186,29 @@ it('does not show owner navigation to legacy staff', () => {
   expect(
     screen.queryByRole('link', { name: 'เมนูอาหาร' }),
   ).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'จัดการเมนู' })).toBeNull();
 });
 
-it('invokes onNavigate callback when a navigation link is clicked', () => {
+it('toggles menu destinations without navigating, then navigates when a child is chosen', () => {
   const onNavigate = vi.fn();
   renderMenu('/dashboard', owner, onNavigate);
 
-  fireEvent.click(screen.getByRole('link', { name: 'เมนูอาหาร' }));
+  const toggle = screen.getByRole('button', { name: 'จัดการเมนู' });
+  expect(screen.queryByRole('link', { name: 'หมวดหมู่' })).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(onNavigate).not.toHaveBeenCalled();
+  expect(screen.getByRole('link', { name: 'เมนูอาหาร' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'หน่วยนับ' })).toBeVisible();
+  fireEvent.click(toggle);
+  expect(screen.queryByRole('link', { name: 'หมวดหมู่' })).toBeNull();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('link', { name: 'หมวดหมู่' }));
   expect(onNavigate).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('link', { name: 'หมวดหมู่' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
 });
 
 it('localizes menu links in English without rendering group titles in sidebar', () => {
@@ -213,6 +233,8 @@ it('localizes menu links in English without rendering group titles in sidebar', 
     'aria-current',
     'page',
   );
+  expect(screen.getByRole('link', { name: 'Categories' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Units' })).toBeVisible();
 });
 
 it('keeps online orders and removes the counter and preview links', () => {

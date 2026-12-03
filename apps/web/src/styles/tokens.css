@@ -73,6 +73,22 @@
   --space-16: 64px;
   --space-20: 80px;
   --space-24: 96px;
+  /* Untitled UI reference sizes for new and migrated screens. */
+  --ui-display-xs: 1.5rem;
+  --ui-display-xs-leading: 2rem;
+  --ui-display-sm: 1.875rem;
+  --ui-display-sm-leading: 2.375rem;
+  --ui-text-xs: 0.75rem;
+  --ui-text-xs-leading: 1.125rem;
+  --ui-text-sm: 0.875rem;
+  --ui-text-sm-leading: 1.25rem;
+  --ui-radius-control: 0.5rem;
+  --ui-radius-panel: 0.75rem;
+  --ui-button-md-padding: 0.625rem 0.875rem;
+  --ui-tab-sm-padding: 0.5rem 0.625rem;
+  --ui-table-sm-header-height: 2.25rem;
+  --ui-table-sm-row-height: 3.5rem;
+  --ui-touch-target: 44px;
   --layout-content-max: 1232px;
   --layout-discovery-max: 1344px;
   --discovery-shop-cover-height: clamp(8.625rem, 11vw, 12rem);

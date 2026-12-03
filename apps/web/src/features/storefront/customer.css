@@ -1,6 +1,68 @@
 /* Customer pages matching the 2026-11-26 reference board. Home (/) keeps landing.css. */
 
 /* Shared header */
+.customer-orders-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.customer-orders-nav-link:hover {
+  background: var(--brand-soft-gradient);
+}
+
+.customer-orders-nav-link:focus-visible,
+.customer-saved-order-link:focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .storefront-shell .landing-header-inner:has(.customer-orders-nav-link),
+  .customer-header-inner:has(.customer-orders-nav-link) {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  .customer-orders-nav-link {
+    flex-basis: 100%;
+  }
+}
+
+.customer-saved-orders {
+  margin-block: 1.25rem;
+}
+
+.customer-saved-order-list {
+  padding: 0;
+  list-style: none;
+}
+
+.customer-saved-order-link {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.customer-saved-order-link:hover strong {
+  text-decoration: underline;
+}
+
 .storefront-shell .customer-header {
   position: sticky;
   top: 0;

@@ -50,6 +50,7 @@ import {
   requestShopPayment,
   savePaymentReturn,
 } from './shop-payment';
+import { rememberShopOrder } from './shop-saved-orders';
 
 // Page-specific presentation only.
 // Global header/footer, API, and tracking logic stay unchanged.
@@ -396,6 +397,13 @@ function CartContents({ slug }: { slug: string }) {
       }
     },
     mutationFn: async () => {
+      if (!tableToken) {
+        try {
+          rememberShopOrder(slug, identity.key, identity.token, true);
+        } catch {
+          throw new Error(t('storefront.theBrowserCouldNotSaveTheTracking'));
+        }
+      }
       const { attempt, url } = await requestShopPayment(
         slug,
         identity.key,
@@ -427,13 +435,21 @@ function CartContents({ slug }: { slug: string }) {
     const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
     if (settings?.status !== 'success') return;
 
+    const onlinePayment = Boolean(
+      settings.data?.customer_checkout_enabled &&
+      order.payment_status !== 'PAID_AT_STORE',
+    );
+    if (!tableToken && order.id === identity.key) {
+      try {
+        rememberShopOrder(slug, identity.key, identity.token, onlinePayment);
+      } catch {
+        // Pay-at-store customers can still use the original tracking link.
+      }
+    }
     cart.update([]);
     setRetryInput(null);
     setError(null);
-    if (
-      settings.data?.customer_checkout_enabled &&
-      order.payment_status !== 'PAID_AT_STORE'
-    ) {
+    if (onlinePayment) {
       setSavedOrder(true);
       payment.mutate();
       return;

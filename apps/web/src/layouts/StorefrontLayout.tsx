@@ -34,7 +34,8 @@ export function StorefrontLayout() {
   const directory = !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
   const catalog = useMatch({ path: `${paths.shop}/:slug`, end: true });
-  const discovery = Boolean(shopIndex) && directory;
+  const discovery =
+    Boolean(shopIndex) && directory && searchParams.get('view') !== 'orders';
   const tableQuery = searchParams.has('table')
     ? `?${searchParams.toString()}`
     : '';

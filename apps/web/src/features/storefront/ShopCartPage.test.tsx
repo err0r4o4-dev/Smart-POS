@@ -328,6 +328,18 @@ it('opens payment for the saved order and keeps its identity if payment cannot s
   expect(request).toHaveBeenCalledWith('/test-shop/payment/checkout', {
     body: { order_id: order.key, access_token: order.body.access_token },
   });
+  const saved = JSON.parse(
+    localStorage.getItem('shop-saved-orders:v1') ?? '[]',
+  );
+  expect(saved).toEqual([
+    {
+      slug: 'test-shop',
+      orderId: order.key,
+      token: order.body.access_token,
+      onlinePayment: true,
+      savedAt: expect.any(Number),
+    },
+  ]);
   fireEvent.click(
     screen.getByRole('button', { name: 'ลองเปิดหน้าชำระเงินอีกครั้ง' }),
   );

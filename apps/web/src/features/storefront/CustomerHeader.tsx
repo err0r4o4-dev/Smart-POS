@@ -6,6 +6,7 @@ import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import { PublicAccountMenu } from '../auth/PublicAccountMenu';
+import { myOrdersPath } from './shop-saved-orders';
 
 export function CustomerHeader({
   slug,
@@ -67,6 +68,11 @@ export function CustomerHeader({
           <CustomerNavigation />
         </details>
         <PublicAccountMenu />
+        {!tableQuery && (
+          <Link className="customer-orders-nav-link" to={myOrdersPath}>
+            {t('storefront.customer.myOrders')}
+          </Link>
+        )}
       </div>
     </header>
   );

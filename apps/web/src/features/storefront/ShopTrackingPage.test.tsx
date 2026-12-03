@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderInEnglish } from '../../test/render';
 import { ShopTrackingPage } from './ShopTrackingPage';
+import { rememberShopOrder, savedOrderPath } from './shop-saved-orders';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/storefront-api', async (original) => ({
@@ -59,6 +60,7 @@ function view(
   );
 }
 beforeEach(() => {
+  localStorage.clear();
   sessionStorage.clear();
   request.mockReset();
   request.mockImplementation(async (path: string) =>
@@ -66,6 +68,73 @@ beforeEach(() => {
       ? order
       : { attempt, url: 'https://checkout.stripe.com/c/pay/cs_test_123' },
   );
+});
+
+const savedOrderId = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+const savedOrderUrl = savedOrderPath({
+  slug: 'test-shop',
+  orderId: savedOrderId,
+});
+
+it.each([
+  ['OPEN', 'Awaiting payment'],
+  ['PROCESSING', 'Processing payment'],
+  ['PAID', 'Payment verified'],
+  ['EXPIRED', 'Payment session expired'],
+] as const)(
+  'reopens a saved order without a payment return and handles %s',
+  async (state, label) => {
+    rememberShopOrder('test-shop', savedOrderId, token, true);
+    let resolvePayment: (value: unknown) => void = () => {};
+    const pendingPayment = new Promise((resolve) => {
+      resolvePayment = resolve;
+    });
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track') ? order : pendingPayment,
+    );
+    view(savedOrderUrl, true);
+    await screen.findByText('WEB-TEST');
+    expect(
+      screen.queryByRole('link', { name: 'Continue payment' }),
+    ).not.toBeInTheDocument();
+    resolvePayment({
+      attempt: { ...attempt, state },
+      ...(state === 'OPEN' && {
+        url: 'https://checkout.stripe.com/c/pay/cs_test_123',
+      }),
+    });
+    expect(await screen.findByText(label, { exact: true })).toBeVisible();
+    if (state === 'OPEN') {
+      expect(
+        await screen.findByRole('link', { name: 'Continue payment' }),
+      ).toHaveAttribute(
+        'href',
+        'https://checkout.stripe.com/c/pay/cs_test_123',
+      );
+    } else {
+      expect(
+        screen.queryByRole('link', { name: 'Continue payment' }),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.queryByRole('button', { name: 'Open payment' }),
+    ).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/test-shop/payment/recover', {
+      body: { order_id: savedOrderId, access_token: token },
+      signal: expect.any(AbortSignal),
+    });
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      '/test-shop/track',
+      '/test-shop/payment/recover',
+    ]);
+  },
+);
+
+it('never reads a saved proof for a different storefront', async () => {
+  rememberShopOrder('other-shop', savedOrderId, token, true);
+  view(savedOrderUrl, true);
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('submits a rating with the existing tracking proof and displays the saved rating', async () => {
@@ -543,7 +612,9 @@ describe('order tracking reference layout', () => {
     view();
     await screen.findByRole('region', { name: 'กะเพราพี่ต้น' });
     expect(screen.queryByRole('region', { name: 'ชำระเงิน' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'อัปเดตสถานะ' })).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'อัปเดตสถานะ' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText(
         'เก็บลิงก์นี้เป็นส่วนตัว ผู้ที่มีลิงก์สามารถดูออเดอร์ได้',

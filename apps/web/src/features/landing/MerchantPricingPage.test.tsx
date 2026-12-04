@@ -111,6 +111,21 @@ describe('MerchantPricingPage', () => {
         name: 'เลือกแพ็กเกจที่เหมาะกับร้านของคุณ',
       }),
     ).toBeVisible();
+    const breadcrumb = within(
+      screen.getByRole('navigation', { name: 'เส้นทางนำทาง' }),
+    );
+    expect(breadcrumb.getByRole('link', { name: 'หน้าแรก' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    expect(
+      breadcrumb.getByRole('link', { name: 'สมัครร้านค้า' }),
+    ).toHaveAttribute('href', '/merchants');
+    expect(breadcrumb.getByText('แพ็กเกจและค่าบริการ')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
     expect(screen.getByRole('heading', { name: 'Starter' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Pro' })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Business' })).toBeVisible();

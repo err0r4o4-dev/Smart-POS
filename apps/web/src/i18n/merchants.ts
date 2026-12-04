@@ -2,6 +2,9 @@ import { defineMessages } from './defineMessages';
 
 export const merchants = defineMessages({
   th: {
+    breadcrumbAria: 'เส้นทางนำทาง',
+    breadcrumbHome: 'หน้าแรก',
+    breadcrumbMerchants: 'สมัครร้านค้า',
     backToHome: 'กลับหน้าแรก',
     heroBadge: 'สำหรับร้านอาหาร · VELOPOS',
     heroTitle: 'สมัครเปิดร้านอาหารกับ VELOPOS',
@@ -134,7 +137,6 @@ export const merchants = defineMessages({
     billingYearly: 'รายปี',
     billingYearlySave: 'ประหยัดสูงสุด 20%',
     billingCycleAria: 'เลือกรอบการชำระค่าบริการ',
-    pricingPageBackToMerchants: 'กลับหน้าสมัครร้านค้า',
     pricingPageBadge: 'แพ็กเกจร้านอาหาร · VELOPOS',
     pricingPageTitle: 'เลือกแพ็กเกจที่เหมาะกับร้านของคุณ',
     pricingPageSubtitle:
@@ -254,6 +256,9 @@ export const merchants = defineMessages({
     pricingExploreGuide: 'ดูวิธีใช้งานร้านค้า',
   },
   en: {
+    breadcrumbAria: 'Breadcrumb',
+    breadcrumbHome: 'Home',
+    breadcrumbMerchants: 'Merchant onboarding',
     backToHome: 'Back to home',
     heroBadge: 'For restaurants · VELOPOS',
     heroTitle: 'Open your restaurant on VELOPOS',
@@ -387,7 +392,6 @@ export const merchants = defineMessages({
     billingYearly: 'Yearly',
     billingYearlySave: 'Save up to 20%',
     billingCycleAria: 'Select billing cycle',
-    pricingPageBackToMerchants: 'Back to merchant onboarding',
     pricingPageBadge: 'Restaurant plans · VELOPOS',
     pricingPageTitle: 'Choose the plan that fits your restaurant',
     pricingPageSubtitle:

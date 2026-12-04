@@ -9,24 +9,128 @@
 }
 
 .merchants-breadcrumb-row {
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
-.merchants-back-link {
+.merchants-breadcrumb-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.merchants-breadcrumb-item,
+.merchants-breadcrumb-sep {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   min-height: 44px;
-  padding-inline: 2px;
-  color: var(--primary-strong);
-  font-size: var(--font-caption);
-  font-weight: 700;
-  border-radius: var(--radius-small);
 }
 
-.merchants-back-link:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.merchants-breadcrumb-sep {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.merchants-breadcrumb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: var(--font-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.merchants-breadcrumb-link.is-home {
+  margin-left: -6px;
+  padding-left: 6px;
+}
+
+.merchants-breadcrumb-home-icon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-control);
+}
+
+.merchants-breadcrumb-link:hover {
+  background: var(--surface);
+  color: var(--primary-strong);
+  box-shadow: var(--shadow-control);
+}
+
+.merchants-breadcrumb-link:hover .merchants-breadcrumb-home-icon {
+  border-color: var(--primary-border);
+  background: var(--primary-subtle);
+  color: var(--primary-strong);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .merchants-breadcrumb-link,
+  .merchants-breadcrumb-home-icon {
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease;
+  }
+}
+
+.merchants-breadcrumb-current {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 8px;
+  color: var(--text-primary);
+  font-size: var(--font-caption);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+@media (max-width: 639px) {
+  .merchants-breadcrumb-row {
+    margin-bottom: 8px;
+  }
+
+  .merchants-breadcrumb-list {
+    gap: 0 2px;
+  }
+
+  .merchants-breadcrumb-link,
+  .merchants-breadcrumb-current {
+    font-size: 0.8125rem;
+    padding: 4px 6px;
+  }
+
+  .merchants-breadcrumb-link.is-home {
+    margin-left: -4px;
+    padding-left: 4px;
+    gap: 5px;
+  }
+
+  .merchants-breadcrumb-home-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+
+  .merchants-breadcrumb-current {
+    min-height: 36px;
+    padding-inline: 2px;
+  }
 }
 
 .merchants-hero-grid {

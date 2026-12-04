@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft,
   ArrowRight,
   Banknote,
   BookOpen,
@@ -36,6 +35,7 @@ import {
 } from './merchant-plans';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
 import { LandingFooter } from './LandingFooter';
+import { MerchantBreadcrumb } from './MerchantBreadcrumb';
 import { LandingHeader } from './LandingHeader';
 import './landing.css';
 import './merchants.css';
@@ -143,12 +143,12 @@ export function MerchantRegisterPage() {
           aria-labelledby="merchants-hero-title"
         >
           <div className="landing-container">
-            <div className="merchants-breadcrumb-row">
-              <Link className="merchants-back-link" to="/">
-                <ArrowLeft size={16} aria-hidden="true" />
-                <span>{t('merchants.backToHome')}</span>
-              </Link>
-            </div>
+            <MerchantBreadcrumb
+              items={[
+                { label: t('merchants.breadcrumbHome'), to: '/', home: true },
+                { label: t('merchants.breadcrumbMerchants') },
+              ]}
+            />
             <div className="merchants-hero-grid">
               <div className="merchants-hero-intro">
                 <Tag tone="amber">{t('merchants.heroBadge')}</Tag>

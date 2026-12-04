@@ -1,7 +1,6 @@
 import { Fragment, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft,
   ArrowRight,
   Banknote,
   BookOpen,
@@ -19,6 +18,7 @@ import type { TranslationKey } from '../../i18n';
 import { clearGoogleReturn } from '../auth/auth-destination';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
 import { LandingFooter } from './LandingFooter';
+import { MerchantBreadcrumb } from './MerchantBreadcrumb';
 import { LandingHeader } from './LandingHeader';
 import {
   merchantPlanComparisonGroups,
@@ -115,15 +115,16 @@ export function MerchantPricingPage() {
           aria-labelledby="pricing-hero-title"
         >
           <div className="landing-container">
-            <div className="merchants-breadcrumb-row">
-              <Link className="merchants-back-link" to={paths.merchants}>
-                <ArrowLeft size={16} aria-hidden="true" />
-                <span>{t('merchants.pricingPageBackToMerchants')}</span>
-              </Link>
-              <Link className="merchants-back-link" to="/">
-                <span>{t('merchants.backToHome')}</span>
-              </Link>
-            </div>
+            <MerchantBreadcrumb
+              items={[
+                { label: t('merchants.breadcrumbHome'), to: '/', home: true },
+                {
+                  label: t('merchants.breadcrumbMerchants'),
+                  to: paths.merchants,
+                },
+                { label: t('merchants.pricingTitle') },
+              ]}
+            />
             <div className="pricing-hero-stack">
               <Tag tone="amber">{t('merchants.pricingPageBadge')}</Tag>
               <h1 id="pricing-hero-title">{t('merchants.pricingPageTitle')}</h1>

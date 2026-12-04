@@ -145,6 +145,18 @@ describe('MerchantRegisterPage', () => {
         name: 'สมัครเปิดร้านอาหารกับ VELOPOS',
       }),
     ).toBeVisible();
+    const breadcrumb = within(
+      screen.getByRole('navigation', { name: 'เส้นทางนำทาง' }),
+    );
+    expect(breadcrumb.getByRole('link', { name: 'หน้าแรก' })).toHaveAttribute(
+      'href',
+      '/',
+    );
+    expect(breadcrumb.getByText('สมัครร้านค้า')).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
     expect(
       screen.getByRole('region', { name: 'วิธีใช้งานและขั้นตอนเปิดร้านค้า' }),
     ).toHaveAttribute('id', 'guide');

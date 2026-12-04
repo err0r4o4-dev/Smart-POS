@@ -306,3 +306,58 @@ it('enriches known pilot store cards with categories and baseline reviews when u
   expect(card.getByText('98 รีวิว')).toBeVisible();
   expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
 });
+
+it('matches stores by inferred food category keywords when searching popular dishes', () => {
+  grid({
+    shops: [
+      ...shops,
+      {
+        slug: 'market-tao-than',
+        name: 'เตาถ่านริมทาง',
+        accepting_orders: true,
+        category_codes: ['isan'],
+      },
+    ],
+  });
+  const search = screen.getByRole('searchbox', { name: 'ค้นหาร้าน' });
+  fireEvent.change(search, { target: { value: 'ส้มตำ' } });
+  expect(headings()).toEqual(['เตาถ่านริมทาง']);
+});
+
+it('records category selection and final search when opening a matching store', () => {
+  render(
+    <MemoryRouter initialEntries={['/shop']}>
+      <Routes>
+        <Route
+          path="/shop"
+          element={
+            <ShopDirectoryGrid
+              shops={shops}
+              headingId="results"
+              directoryMode
+            />
+          }
+        />
+        <Route path="/shop/:slug" element={<p>store-view</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  fireEvent.click(
+    within(screen.getByRole('group', { name: 'หมวดอาหาร' })).getByRole(
+      'button',
+      { name: 'ของหวาน' },
+    ),
+  );
+  const search = screen.getByRole('searchbox', { name: 'ค้นหาร้าน' });
+  fireEvent.change(search, { target: { value: 'A' } });
+  fireEvent.change(search, { target: { value: 'Apple' } });
+  fireEvent.click(screen.getByRole('link', { name: 'Apple Bakery' }));
+
+  const stored = localStorage.getItem('smartpos.customer-interests:v1:guest');
+  expect(stored).toBeTruthy();
+  const parsed = JSON.parse(stored!) as { entries: Array<{ key: string }> };
+  expect(parsed.entries.some((e) => e.key === 'category:desserts')).toBe(true);
+  expect(parsed.entries.some((e) => e.key === 'query:apple')).toBe(true);
+  expect(parsed.entries.some((e) => e.key === 'query:a')).toBe(false);
+});

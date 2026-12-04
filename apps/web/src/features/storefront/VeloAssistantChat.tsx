@@ -13,6 +13,12 @@ import {
   type ShopSettings,
   type StoreAssistantAnswer,
 } from '../../lib/storefront-api';
+import {
+  inferCategoriesFromText,
+  recordCategoryInterest,
+  recordSearchInterest,
+  useInterestScope,
+} from './customer-interests';
 import { foodCategories } from './food-categories';
 import { useShopDirectory } from './useShopDirectory';
 import './velo-assistant.css';
@@ -386,8 +392,18 @@ export function VeloAssistantChat({
   defaultOpen = false,
   scope = discovery,
 }: { defaultOpen?: boolean; scope?: AssistantScope } = {}) {
+  if (scope.mode === 'merchant') {
+    return (
+      <AssistantSession
+        key={scope.mode}
+        defaultOpen={defaultOpen}
+        scope={scope}
+        interestScope="guest"
+      />
+    );
+  }
   return (
-    <AssistantSession
+    <CustomerAssistantSession
       key={scope.mode === 'store' ? `store:${scope.slug}` : scope.mode}
       defaultOpen={defaultOpen}
       scope={scope}
@@ -395,12 +411,31 @@ export function VeloAssistantChat({
   );
 }
 
-function AssistantSession({
+function CustomerAssistantSession({
   defaultOpen,
   scope,
 }: {
   defaultOpen: boolean;
   scope: AssistantScope;
+}) {
+  const interestScope = useInterestScope();
+  return (
+    <AssistantSession
+      defaultOpen={defaultOpen}
+      scope={scope}
+      interestScope={interestScope}
+    />
+  );
+}
+
+function AssistantSession({
+  defaultOpen,
+  scope,
+  interestScope,
+}: {
+  defaultOpen: boolean;
+  scope: AssistantScope;
+  interestScope: string;
 }) {
   const { t, messageText } = useLanguage();
   const [isOpen, setOpen] = useState(defaultOpen);
@@ -453,6 +488,21 @@ function AssistantSession({
     if (!value || assistantRequest.current) return;
     setInput('');
     const fallback = replyFor(scope, value);
+    if (typeof question === 'string' && scope.mode !== 'merchant') {
+      for (const code of inferCategoriesFromText(value)) {
+        recordCategoryInterest(code, { scope: interestScope, weight: 2.5 });
+      }
+      if (scope.mode === 'store' && fallback.kind === 'catalog') {
+        const dishSearch = new URLSearchParams(fallback.query).get('search');
+        if (dishSearch) {
+          recordSearchInterest(dishSearch, {
+            scope: interestScope,
+            shopSlug: scope.slug,
+            shopName: shop.data?.name,
+          });
+        }
+      }
+    }
     const localOnly =
       fallback.kind === 'text' &&
       typeof fallback.message !== 'string' &&

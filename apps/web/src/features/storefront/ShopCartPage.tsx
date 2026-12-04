@@ -38,6 +38,7 @@ import {
   readTableToken,
 } from '../../lib/storefront-api';
 import { ShopError } from './StorefrontPage';
+import { recordOrderPlaced, useInterestScope } from './customer-interests';
 import {
   cartLineInput,
   cartLineKey,
@@ -271,6 +272,7 @@ export function ShopCartPage() {
 
 function CartContents({ slug }: { slug: string }) {
   const { t, language } = useLanguage();
+  const scope = useInterestScope();
   const ui = copy[language];
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -426,6 +428,19 @@ function CartContents({ slug }: { slug: string }) {
     // Settings can fail to refresh while the order request is in flight.
     const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
     if (settings?.status !== 'success') return;
+
+    recordOrderPlaced(
+      {
+        shopSlug: slug,
+        shopName: settings.data?.name ?? order.store_name,
+        categoryCodes: settings.data?.category_codes,
+        items:
+          Array.isArray(order.items) && order.items.length
+            ? order.items
+            : cart.items,
+      },
+      scope,
+    );
 
     cart.update([]);
     setRetryInput(null);

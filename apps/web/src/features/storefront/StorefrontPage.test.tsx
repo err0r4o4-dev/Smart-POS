@@ -7,6 +7,7 @@ import { StorefrontLayout } from '../../layouts/StorefrontLayout';
 import { StorefrontPage } from './StorefrontPage';
 import { ShopCartPage } from './ShopCartPage';
 import { ShopTrackingPage } from './ShopTrackingPage';
+import { getPopularSuggestions } from './customer-interests';
 
 const product = {
   variant_id: '11111111-1111-4111-8111-111111111111',
@@ -1020,4 +1021,39 @@ it('enriches a known pilot store with rating, phone, hours and area-free pickup 
   fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
   const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
   expect(within(reviews).getByText(/4.8 จาก 5 · 142 รีวิว/)).toBeVisible();
+});
+
+it('initializes menu search from ?q= and records dish interactions for recommendations', async () => {
+  view('/shop/test-shop?q=%E0%B8%81%E0%B8%B2%E0%B9%81%E0%B8%9F');
+  await screen.findByRole('heading', { name: 'กาแฟ' });
+  expect(screen.getByRole('searchbox')).toHaveValue('กาแฟ');
+
+  await waitFor(() => {
+    const productCall = fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/products?'),
+    );
+    expect(productCall).toBeDefined();
+    expect(
+      new URL(productCall![0], 'http://fixture.test').searchParams.get(
+        'search',
+      ),
+    ).toBe('กาแฟ');
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'เพิ่มลงตะกร้า' }));
+
+  const suggestions = getPopularSuggestions({ language: 'th' });
+  expect(suggestions.personalized).toBe(true);
+  expect(
+    suggestions.items.some(
+      (item) =>
+        item.label === 'กาแฟ' &&
+        item.to === `/shop/test-shop?q=${encodeURIComponent('กาแฟ')}`,
+    ),
+  ).toBe(true);
+  expect(
+    suggestions.items.some(
+      (item) => item.label === 'ร้านทดสอบ' && item.to === '/shop/test-shop',
+    ),
+  ).toBe(true);
 });

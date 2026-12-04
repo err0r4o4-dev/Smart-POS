@@ -1,3 +1,4 @@
+import '../../styles/management-records.css';
 import { useLanguage } from '../../app/language';
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -26,7 +27,6 @@ import {
   Printer,
   RotateCcw,
   Search,
-  TrendingUp,
   Undo2,
 } from 'lucide-react';
 import { SupplyTable } from '../purchasing/SupplyUI';
@@ -355,14 +355,13 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
   ] as const;
 
   return (
-    <div className="catalog-page sales-page">
+    <div className="catalog-page sales-page management-record-page">
       <div className="page-heading sales-page-heading">
         <div className="sales-heading-main">
           <span className="sales-heading-icon" aria-hidden="true">
             <FileText size={24} />
           </span>
           <div>
-            <p className="eyebrow sr-only">{t('pos.committedTransactions')}</p>
             <h1>{receipts ? t('pos.receipts') : t('pos.salesHistory2')}</h1>
             <p>
               {receipts
@@ -402,11 +401,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               <strong className="sales-kpi-value">
                 ฿{metrics.totalAmount}
               </strong>
-              <span className="sales-kpi-trend sales-kpi-trend-up">
-                <TrendingUp size={13} aria-hidden="true" />
-                <span>+26.4%</span>
-                <small>{t('pos.fromPreviousPeriod')}</small>
-              </span>
             </div>
           </div>
         </Card>
@@ -426,11 +420,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               <strong className="sales-kpi-value">
                 {totalRecords} {t('pos.itemsUnit')}
               </strong>
-              <span className="sales-kpi-trend sales-kpi-trend-up">
-                <TrendingUp size={13} aria-hidden="true" />
-                <span>+50.0%</span>
-                <small>{t('pos.fromPreviousPeriod')}</small>
-              </span>
             </div>
           </div>
         </Card>
@@ -446,10 +435,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
             <div className="sales-kpi-body">
               <span className="sales-kpi-label">{t('pos.averagePerSale')}</span>
               <strong className="sales-kpi-value">฿{metrics.avgAmount}</strong>
-              <span className="sales-kpi-trend sales-kpi-trend-up">
-                <TrendingUp size={13} aria-hidden="true" />
-                <span>+12.7%</span>
-              </span>
             </div>
           </div>
         </Card>
@@ -1035,14 +1020,13 @@ export function SaleDetailsPage() {
     );
   if (!sale) return null;
   return (
-    <div className="catalog-page sales-page sales-detail-page">
+    <div className="catalog-page sales-page sales-detail-page management-record-page">
       <div className="page-heading sales-page-heading no-print">
         <div className="sales-heading-main">
           <span className="sales-heading-icon" aria-hidden="true">
             <FileText size={24} />
           </span>
           <div>
-            <p className="eyebrow">{t('pos.committedTransactionDetails')}</p>
             <h1>{t('pos.saleDetails')}</h1>
             <p>{t('pos.reviewItemsPaymentAndReceiptForA')}</p>
           </div>

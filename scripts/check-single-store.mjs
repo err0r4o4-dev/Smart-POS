@@ -624,6 +624,28 @@ COMMIT;`,
   run('docker', migrationArgs(upgradeDatabase, 'up'));
   if (connectSnapshot() !== beforeConnect)
     throw new Error('Connect migrations changed legacy order history.');
+  // Connected refunds (000061): down/up keeps legacy order history unchanged.
+  // The downgrade's refusal of connected refund history is a guarded DO block
+  // in the down migration, matching 000060.
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '60'));
+  if (
+    sql(upgradeDatabase, 'SELECT version,dirty FROM schema_migrations') !==
+      '60|f' ||
+    sql(
+      upgradeDatabase,
+      "SELECT count(*) FROM information_schema.columns WHERE table_name='online_refund_observations' AND column_name='account_id'",
+    ) !== '0' ||
+    connectSnapshot() !== beforeConnect
+  )
+    throw new Error(
+      'Connected refund migration did not roll back cleanly to 60.',
+    );
+  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  if (connectSnapshot() !== beforeConnect)
+    throw new Error('Connected refund migration changed legacy order history.');
+  console.log(
+    'PASS: Connect refund migration 61 down/up preserves legacy history.',
+  );
   sql(
     upgradeDatabase,
     `BEGIN;

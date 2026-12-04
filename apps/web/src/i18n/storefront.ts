@@ -4,7 +4,8 @@ export const storefront = defineMessages({
     paymentStates: {
       REQUESTED: 'ส่งคำขอชำระเงินแล้ว',
       OPEN: 'รอชำระเงิน',
-      PROCESSING: 'กำลังตรวจสอบการชำระเงิน',
+      PROCESSING: 'กำลังดำเนินการชำระเงิน',
+      CHECKING: 'กำลังตรวจสอบการชำระเงิน',
       EXPIRED: 'หน้าชำระเงินหมดอายุ',
       PAID: 'ยืนยันการชำระเงินแล้ว',
     },
@@ -357,6 +358,11 @@ export const storefront = defineMessages({
         'ระบบนี้ใช้การชำระเงินทดสอบ ยังไม่ใช่ PromptPay จริง และจะไม่มีการตัดเงินจริง',
       paymentSummary: 'รายละเอียดคำสั่งซื้อ',
       paymentAmount: 'ยอดชำระเงิน',
+      paymentCountdown: 'เหลือเวลา {time}',
+      paymentMoneyTakenHelp:
+        'ถ้าถูกตัดเงินแล้วแต่สถานะยังไม่ยืนยัน กรุณาติดต่อร้านพร้อมเลขออเดอร์',
+      paymentsUnavailable: 'ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์',
+      confirmRealOrder: 'ฉันยืนยันคำสั่งซื้อและจะชำระด้วยพร้อมเพย์',
     },
   },
   en: {
@@ -364,6 +370,7 @@ export const storefront = defineMessages({
       REQUESTED: 'Payment requested',
       OPEN: 'Awaiting payment',
       PROCESSING: 'Processing payment',
+      CHECKING: 'Checking payment',
       EXPIRED: 'Payment session expired',
       PAID: 'Payment verified',
     },
@@ -729,6 +736,11 @@ export const storefront = defineMessages({
         'This store uses test payments. It is not real PromptPay and no money is charged.',
       paymentSummary: 'Order summary',
       paymentAmount: 'Amount due',
+      paymentCountdown: '{time} left',
+      paymentMoneyTakenHelp:
+        'If money was taken but the order is not confirmed, contact the restaurant with your order number',
+      paymentsUnavailable: 'This restaurant cannot take online payment yet',
+      confirmRealOrder: 'I confirm this order and will pay by PromptPay',
     },
   },
 });

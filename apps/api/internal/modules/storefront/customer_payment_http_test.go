@@ -261,6 +261,90 @@ func TestCustomerWebhookHTTPBoundedAndSignatureVerified(test *testing.T) {
 	}
 }
 
+type connectWebhookFixture struct {
+	err    error
+	called bool
+	body   string
+}
+
+func (fixture *connectWebhookFixture) AcceptConnectWebhook(_ context.Context, body []byte, _ string, _ time.Time) (PaymentAcceptance, error) {
+	fixture.called, fixture.body = true, string(body)
+	return PaymentAcceptance{}, fixture.err
+}
+
+func TestConnectPaymentErrorsMapToPublicResponses(test *testing.T) {
+	for _, item := range []struct {
+		err     error
+		status  int
+		code    string
+		message string
+	}{
+		{ErrPaymentsUnavailable, http.StatusConflict, "PAYMENTS_UNAVAILABLE", "ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์"},
+		{ErrRetryLater, http.StatusServiceUnavailable, "RETRY_LATER", ""},
+	} {
+		test.Run(item.code, func(test *testing.T) {
+			fixture := &paymentHTTPFixture{err: item.err}
+			request := httptest.NewRequest(http.MethodPost, "/storefronts/example/payment/checkout", strings.NewReader(`{"order_id":"order","access_token":"token"}`))
+			request.Header.Set("Content-Type", "application/json")
+			writer := httptest.NewRecorder()
+			paymentTestRouter(fixture).ServeHTTP(writer, request)
+			var envelope struct {
+				Error struct{ Code, Message string } `json:"error"`
+			}
+			if err := json.Unmarshal(writer.Body.Bytes(), &envelope); err != nil {
+				test.Fatal(err)
+			}
+			if writer.Code != item.status || envelope.Error.Code != item.code || (item.message != "" && envelope.Error.Message != item.message) {
+				test.Fatalf("status %d body %s", writer.Code, writer.Body.String())
+			}
+		})
+	}
+}
+
+func TestConnectWebhookHTTPAcknowledgesIgnoredAndRetriesEarly(test *testing.T) {
+	for _, item := range []struct {
+		name   string
+		err    error
+		status int
+	}{
+		{"accepted", nil, http.StatusOK},
+		{"ignored event type", ErrEventIgnored, http.StatusOK},
+		{"early event", ErrRetryLater, http.StatusServiceUnavailable},
+		{"bad signature", ErrInput, http.StatusBadRequest},
+		{"foreign account", ErrNotFound, http.StatusNotFound},
+	} {
+		test.Run(item.name, func(test *testing.T) {
+			fixture := &connectWebhookFixture{err: item.err}
+			router := chi.NewRouter()
+			router.Post("/storefront-payments/stripe/connect-webhook", connectWebhookEndpoint(fixture))
+			request := httptest.NewRequest(http.MethodPost, "/storefront-payments/stripe/connect-webhook", strings.NewReader("raw connect event"))
+			request.Header.Set("Stripe-Signature", "signed")
+			writer := httptest.NewRecorder()
+			router.ServeHTTP(writer, request)
+			if writer.Code != item.status || !fixture.called || fixture.body != "raw connect event" {
+				test.Fatalf("status %d called %v", writer.Code, fixture.called)
+			}
+		})
+	}
+	fixture := &connectWebhookFixture{}
+	router := chi.NewRouter()
+	router.Post("/storefront-payments/stripe/connect-webhook", connectWebhookEndpoint(fixture))
+	request := httptest.NewRequest(http.MethodPost, "/storefront-payments/stripe/connect-webhook", strings.NewReader(strings.Repeat("x", 65537)))
+	writer := httptest.NewRecorder()
+	router.ServeHTTP(writer, request)
+	if writer.Code != http.StatusBadRequest || fixture.called {
+		test.Fatalf("oversized connect webhook: %d called %v", writer.Code, fixture.called)
+	}
+	disabled := chi.NewRouter()
+	Handler{Service: &Service{}}.PublicRoutes(disabled)
+	request = httptest.NewRequest(http.MethodPost, "/storefront-payments/stripe/connect-webhook", strings.NewReader("{}"))
+	writer = httptest.NewRecorder()
+	disabled.ServeHTTP(writer, request)
+	if writer.Code != http.StatusServiceUnavailable {
+		test.Fatalf("connect webhook without platform: %d", writer.Code)
+	}
+}
+
 func TestCustomerPaymentRoutesRejectForeignOrigin(test *testing.T) {
 	router := chi.NewRouter()
 	Handler{Service: &Service{}, Authentication: identity.Handler{Origins: []string{"http://localhost:8088"}}}.PublicRoutes(router)
@@ -286,5 +370,69 @@ func TestCustomerWebhookFailsClosedWithoutVerifier(test *testing.T) {
 	router.ServeHTTP(writer, request)
 	if writer.Code != http.StatusServiceUnavailable {
 		test.Fatalf("missing verifier status = %d, want 503", writer.Code)
+	}
+}
+
+func TestPublicConnectedAttemptShowsPayByWithoutProviderBinding(test *testing.T) {
+	private := "private-provider-reference"
+	account := "acct_privateshop"
+	payBy := time.Date(2026, 12, 4, 10, 15, 0, 0, time.FixedZone("ICT", 7*3600))
+	fixture := &paymentHTTPFixture{attempt: PaymentAttempt{OrganizationID: private, OrderID: private, SessionID: &private, PaymentIntent: &private, AccountID: &account, PayBy: &payBy, State: "CHECKING", AmountMinor: 1234, Currency: "thb"}}
+	request := httptest.NewRequest(http.MethodPost, "/storefronts/example/payment/status", strings.NewReader(`{"order_id":"order","access_token":"token"}`))
+	request.Header.Set("Content-Type", "application/json")
+	writer := httptest.NewRecorder()
+	paymentTestRouter(fixture).ServeHTTP(writer, request)
+	body := writer.Body.String()
+	if writer.Code != 200 || strings.Contains(body, private) || strings.Contains(body, account) || strings.Contains(body, "account_id") || strings.Contains(body, "session_id") {
+		test.Fatalf("status %d body %s", writer.Code, body)
+	}
+	want := `{"data":{"state":"CHECKING","amount_minor":1234,"currency":"thb","pay_by":"2026-12-04T03:15:00Z"}}`
+	if strings.TrimSpace(body) != want {
+		test.Fatalf("body = %s, want %s", body, want)
+	}
+}
+
+func TestPublicPaymentMode(test *testing.T) {
+	legacyOff, _ := stripe.NewCustomerClient(nil, "", false)
+	sandbox, err := stripe.NewSandbox("sk_test_synthetic", "http://localhost:8088")
+	if err != nil {
+		test.Fatal(err)
+	}
+	legacyOn, err := stripe.NewCustomerClient(sandbox, "whsec_synthetic_payment_mode", true)
+	if err != nil {
+		test.Fatal(err)
+	}
+	testPlatform, err := stripe.NewPlatform("sk_test_synthetic", "whsec_synthetic_payment_mode", stripe.ModeTest, "http://localhost:8088")
+	if err != nil {
+		test.Fatal(err)
+	}
+	livePlatform, err := stripe.NewPlatform("sk_live_synthetic", "whsec_synthetic_payment_mode", stripe.ModeLive, "https://shop.example")
+	if err != nil {
+		test.Fatal(err)
+	}
+	for name, value := range map[string]struct {
+		service *Service
+		mode    string
+		enabled bool
+	}{
+		"nothing configured": {&Service{}, "off", false},
+		"legacy off":         {&Service{CustomerPayments: legacyOff}, "off", false},
+		"legacy test":        {&Service{CustomerPayments: legacyOn}, "test", true},
+		"connect test":       {&Service{CustomerPayments: legacyOn, Connect: testPlatform}, "test", true},
+		"connect live":       {&Service{Connect: livePlatform}, "live", true},
+	} {
+		test.Run(name, func(test *testing.T) {
+			mode, enabled := value.service.paymentMode()
+			if mode != value.mode || enabled != value.enabled {
+				test.Fatalf("mode %q enabled %v", mode, enabled)
+			}
+		})
+	}
+	encoded, err := json.Marshal(Settings{PaymentMode: "live", CustomerCheckoutEnabled: true})
+	if err != nil || !strings.Contains(string(encoded), `"payment_mode":"live"`) || !strings.Contains(string(encoded), `"customer_checkout_enabled":true`) {
+		test.Fatalf("settings JSON %s %v", encoded, err)
+	}
+	if encoded, _ = json.Marshal(Settings{}); strings.Contains(string(encoded), "payment_mode") {
+		test.Fatalf("management settings must omit payment_mode: %s", encoded)
 	}
 }

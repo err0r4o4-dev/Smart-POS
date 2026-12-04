@@ -1,20 +1,16 @@
 import { useLanguage } from '../../app/language';
-import { useMemo, useState, type FormEvent } from 'react';
+import '../../styles/management-records.css';
+import '../../styles/settings-surfaces.css';
+import { useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
-  CheckCircle2,
-  ClipboardList,
-  Clock,
   CreditCard,
   ExternalLink,
-  Eye,
-  Package,
   RefreshCw,
   ShoppingBag,
   Store,
-  Terminal,
 } from 'lucide-react';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useAuth } from '../../app/AuthProvider';
@@ -22,10 +18,7 @@ import { useOrganization } from '../../app/OrganizationProvider';
 import { Button, Card, Loading, Tag } from '../../components/ui/primitives';
 import {
   StandardFilterCard,
-  StandardKpiCard,
-  StandardKpiGrid,
   StandardPageHeader,
-  StandardStatusTabs,
 } from '../../components/ui/StandardPage';
 import { ApiError } from '../../lib/api';
 import {
@@ -142,7 +135,7 @@ export function StorefrontSettingsPage({
     !!settings.data,
   );
   return (
-    <div className="catalog-page online-admin">
+    <div className="catalog-page online-admin standard-settings">
       {!embedded && (
         <StandardPageHeader
           icon={<Store size={24} />}
@@ -167,49 +160,11 @@ export function StorefrontSettingsPage({
         />
       )}
 
-      {!embedded && (
-        <StandardKpiGrid label={t('storefront.onlineStorefrontSettings')}>
-          <StandardKpiCard
-            icon={<Store size={20} />}
-            tone={settings.data?.published ? 'success' : 'amber'}
-            label={t('storefront.publishStorefront')}
-            value={
-              settings.data?.published
-                ? t('storefront.published')
-                : t('storefront.unpublished')
-            }
-            subtext={settings.data?.slug ? `/shop/${settings.data.slug}` : '—'}
-            sparkline
-          />
-          <StandardKpiCard
-            icon={<CheckCircle2 size={20} />}
-            tone={settings.data?.accepting_orders ? 'success' : 'amber'}
-            label={t('storefront.acceptOrders')}
-            value={
-              settings.data?.accepting_orders
-                ? t('storefront.published')
-                : t('storefront.unpublished')
-            }
-            trendUp={Boolean(settings.data?.accepting_orders)}
-          />
-          <StandardKpiCard
-            icon={<Terminal size={20} />}
-            tone="amber"
-            label={t('pos.terminal')}
-            value={`${terminals.data?.items.length ?? 0} ${t('pos.itemsUnit')}`}
-          />
-          <StandardKpiCard
-            icon={<Package size={20} />}
-            tone="info"
-            label={t('storefront.publishedProducts')}
-            value={`${listings.data?.total ?? 0} ${t('pos.itemsUnit')}`}
-          />
-        </StandardKpiGrid>
+      {embedded && (
+        <p className="notice">
+          {t('storefront.publishSelectedProductsForPickupAndPos')}
+        </p>
       )}
-
-      <p className="notice">
-        {t('storefront.publishSelectedProductsForPickupAndPos')}
-      </p>
       {settings.isPending || (scope.branch && terminals.isPending) ? (
         <Loading>{t('storefront.loadingSettings')}</Loading>
       ) : null}
@@ -634,25 +589,8 @@ export function OnlineOrdersPage() {
     `/online-orders?branch_id=${scope.branch}&status=${status}&page=${page}`,
     !!scope.branch,
   );
-  const items = useMemo(() => orders.data?.items ?? [], [orders.data?.items]);
-  const totalOrders = orders.data?.total ?? 0;
-  const pendingCount = useMemo(
-    () =>
-      items.filter((item) => ['PENDING', 'PREPARING'].includes(item.status))
-        .length,
-    [items],
-  );
-  const readyCount = useMemo(
-    () => items.filter((item) => item.status === 'READY').length,
-    [items],
-  );
-  const completedCount = useMemo(
-    () => items.filter((item) => item.status === 'COMPLETED').length,
-    [items],
-  );
-
   return (
-    <div className="catalog-page online-admin">
+    <div className="catalog-page online-admin management-record-page">
       <StandardPageHeader
         icon={<ShoppingBag size={24} />}
         title={t('pos.onlineOrders')}
@@ -683,61 +621,28 @@ export function OnlineOrdersPage() {
         }
       />
 
-      <StandardKpiGrid label={t('pos.onlineOrders')}>
-        <StandardKpiCard
-          icon={<ShoppingBag size={20} />}
-          tone="amber"
-          label={t('pos.onlineOrders')}
-          value={`${totalOrders} ${t('pos.itemsUnit')}`}
-          sparkline
-        />
-        <StandardKpiCard
-          icon={<Clock size={20} />}
-          tone="amber"
-          label={localize(orderStatusLabels.PENDING)}
-          value={`${pendingCount} ${t('pos.itemsUnit')}`}
-        />
-        <StandardKpiCard
-          icon={<Package size={20} />}
-          tone="info"
-          label={localize(orderStatusLabels.READY)}
-          value={`${readyCount} ${t('pos.itemsUnit')}`}
-        />
-        <StandardKpiCard
-          icon={<CheckCircle2 size={20} />}
-          tone="success"
-          label={localize(orderStatusLabels.COMPLETED)}
-          value={`${completedCount} ${t('pos.itemsUnit')}`}
-          trendUp
-        />
-      </StandardKpiGrid>
-
       {!scope.branch && (
         <p role="status">{t('storefront.selectABranchToViewOrders')}</p>
       )}
 
       <Card className="sales-table-card">
-        <StandardStatusTabs
-          ariaLabel={t('catalog.filterStatus')}
-          value={status}
-          onChange={(next) => {
-            setStatus(next);
-            setPage(1);
-          }}
-          tabs={[
-            {
-              key: '',
-              label: t('purchasing.allStatuses'),
-              count: status === '' ? totalOrders : items.length,
-              icon: <ClipboardList size={15} aria-hidden="true" />,
-            },
-            ...Object.entries(orderStatusLabels).map(([value, label]) => ({
-              key: value,
-              label: localize(label),
-              count: items.filter((item) => item.status === value).length,
-            })),
-          ]}
-        />
+        <div className="management-record-filters">
+          <select
+            aria-label={t('catalog.filterStatus')}
+            value={status}
+            onChange={(event) => {
+              setStatus(event.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">{t('purchasing.allStatuses')}</option>
+            {Object.entries(orderStatusLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {localize(label)}
+              </option>
+            ))}
+          </select>
+        </div>
         {orders.isFetching && (
           <Loading>{t('storefront.loadingOrders')}</Loading>
         )}
@@ -745,51 +650,62 @@ export function OnlineOrdersPage() {
           <ShopError error={orders.error} retry={() => void orders.refetch()} />
         )}
         {orders.data?.total === 0 && (
-          <div className="sales-empty-message">
-            <h2>{t('storefront.noOrdersListedYet')}</h2>
-            <p>{t('storefront.actualStorefrontOrdersAppearHereNoSimulated')}</p>
+          <p className="sales-empty-message" role="status">
+            {t('storefront.noOrdersListedYet')}
+          </p>
+        )}
+        {!!orders.data?.items.length && (
+          <div
+            className="table-scroll management-record-table"
+            tabIndex={0}
+            role="region"
+            aria-label={t('pos.onlineOrders')}
+          >
+            <table className="record-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('catalog.rowNumber')}</th>
+                  <th scope="col">{t('pos.onlineOrders')}</th>
+                  <th scope="col">{t('auth.status')}</th>
+                  <th scope="col">{t('pos.total')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.data.items.map((order, index) => (
+                  <tr key={order.id}>
+                    <td>{(page - 1) * orders.data!.page_size + index + 1}</td>
+                    <td>
+                      <Link to={`/orders/${order.id}`}>{order.number}</Link>
+                      <small>
+                        {order.customer_name} · {order.contact_phone}
+                      </small>
+                      <small>{formatDateTime(order.created_at)}</small>
+                    </td>
+                    <td>
+                      <Tag
+                        tone={
+                          order.status === 'COMPLETED' ? 'success' : 'amber'
+                        }
+                      >
+                        {localize(orderStatusLabels[order.status])}
+                      </Tag>
+                    </td>
+                    <td>
+                      <strong>
+                        ฿{moneyText(order.final_total ?? order.estimated_total)}
+                      </strong>
+                      <small>
+                        {order.payment_status === 'UNPAID'
+                          ? t('storefront.unpaid')
+                          : t('storefront.paidInStore')}
+                      </small>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-        <div className="online-listings">
-          {orders.data?.items.map((order) => (
-            <Card className="online-listing" key={order.id}>
-              <div className="sales-number-cell">
-                <span className="sales-doc-icon" aria-hidden="true">
-                  <ShoppingBag size={18} />
-                </span>
-                <div>
-                  <h2>
-                    <Link to={`/orders/${order.id}`}>{order.number}</Link>
-                  </h2>
-                  <p>
-                    {order.customer_name} · {order.contact_phone}
-                  </p>
-                  <small>{formatDateTime(order.created_at)}</small>
-                </div>
-              </div>
-              <Tag tone={order.status === 'COMPLETED' ? 'success' : 'amber'}>
-                {localize(orderStatusLabels[order.status])}
-              </Tag>
-              <div>
-                <strong>
-                  ฿{moneyText(order.final_total ?? order.estimated_total)}
-                </strong>
-                <p>
-                  {order.payment_status === 'UNPAID'
-                    ? t('storefront.unpaid')
-                    : t('storefront.paidInStore')}
-                </p>
-              </div>
-              <Link
-                to={`/orders/${order.id}`}
-                className="button button-secondary sales-detail-link"
-              >
-                <Eye size={15} aria-hidden="true" />
-                <span>{t('pos.viewDetails')}</span>
-              </Link>
-            </Card>
-          ))}
-        </div>
         {orders.data && (
           <ShopPagination
             page={page}
@@ -812,7 +728,7 @@ export function OnlineOrderPage() {
   >(`/online-orders/${orderId}`, !!orderId);
   const command = useCommand();
   return (
-    <div className="catalog-page online-admin">
+    <div className="catalog-page online-admin management-record-page">
       <StandardPageHeader
         icon={<ShoppingBag size={24} />}
         title={t('storefront.onlineOrderDetails')}
@@ -956,7 +872,10 @@ function OrderActions({
         scope.tenant.can('online_orders.manage') &&
         scope.tenant.can('pos.checkout') && (
           <>
-            <Link className="button" to={`/pos/recovery/online-order/${encodeURIComponent(order.id)}`}>
+            <Link
+              className="button"
+              to={`/pos/recovery/online-order/${encodeURIComponent(order.id)}`}
+            >
               {order.cart_id
                 ? t('storefront.returnToThisOrderSPosCart')
                 : t('storefront.customerPickupOpenInPos')}

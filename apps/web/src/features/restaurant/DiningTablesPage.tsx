@@ -32,6 +32,7 @@ import { MFARequiredState } from '../organization/MFARequiredState';
 import type { IssuedTableQRToken } from '../organization/setup-api';
 import '../organization/settings.css';
 import './dining-tables.css';
+import '../../styles/settings-surfaces.css';
 
 type Table = { code: string; name: string; seats: number; revision: string };
 type Draft = { code?: string; name: string; seats: number; revision?: string };
@@ -189,7 +190,7 @@ function DiningTables({
   }
 
   return (
-    <div className="settings-page dining-tables">
+    <div className="settings-page dining-tables standard-settings">
       <StandardPageHeader
         icon={<QrCode size={24} />}
         title={t('restaurant.manageDiningTables')}
@@ -241,9 +242,6 @@ function DiningTables({
                   <h2 id="dining-table-list" className="settings-card-title">
                     {t('restaurant.tablesTitle')}
                   </h2>
-                  <p className="settings-card-subtitle">
-                    {t('restaurant.manageDiningTablesDescription')}
-                  </p>
                 </div>
               </div>
               <span className="dining-table-count-pill">

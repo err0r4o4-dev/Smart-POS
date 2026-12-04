@@ -3461,6 +3461,21 @@ Acceptance: Tests cover mixed-restaurant rejection, changed-payload key conflict
   unchanged. Tests failed to compile first, then passed; full offline Go
   test and vet passed. Blocked: provider adapter, callback authentication
   and evidence persistence still need the B02 provider decision.
+- [/] 2026-12-04 Stripe Connect direct-charge PromptPay (owner-approved route
+  1; design `docs/superpowers/specs/2026-12-03-stripe-connect-promptpay-design.md`).
+  Restaurant-owned Standard accounts with setup onboarding and readiness
+  (migrations 59-61); account-bound checkout with a 15-minute `pay_by` inside
+  Stripe's 30-minute floor; the Connect webhook; a B03 reconciliation worker
+  with a lease and fencing; hold release only on verified expired-unpaid after
+  provider expiry; provider paid time; system review records; connected
+  refunds with webhook evidence; storefront countdown and checking state.
+  Same-order retry is deferred by owner decision (reorder from the same cart).
+  - Evidence: TDD on disposable databases and Stripe fakes, plus mutation
+    proofs; `go test`, `vet` and `gofmt`; the race suite reported no races;
+    the web tests, typecheck, lint and build passed.
+  - Open: owner-run Stripe test-mode end-to-end acceptance (blocked on
+    Connect enablement, the Connect webhook secret and secret rotation);
+    live pilot not authorized; separate platform billing not started.
 - [ ] Replace test-only assumptions for the selected new flow with verified merchant-direct PromptPay. Persist callback/query evidence and real paid time, global timeout, periodic reconciliation, same-order safe retry and degraded-mode recovery. Separate platform billing.
 - [ ] Add/run the focused positive, negative, replay/concurrency and failure-path
       tests applicable to this scope; preserve current safety/compatibility checks.

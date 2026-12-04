@@ -18,12 +18,80 @@ import { moneyText } from '../../lib/pos-api';
 import { ArrowLeft, FlaskConical } from 'lucide-react';
 
 import {
+  countdownText,
+  paymentSecondsLeft,
   readPaymentReturn,
   requestShopPayment,
   returnKey,
   savePaymentReturn,
+  shopPaymentMode,
+  type PaymentMode,
   type PaymentStatus,
 } from './shop-payment';
+import type { ShopSettings } from '../../lib/storefront-api';
+
+/**
+ * Public storefront payment mode. Tracking reuses settings the storefront
+ * already loaded; a payment action on a directly opened tracking link loads
+ * them first. Unknown means test: the badge stays and only test checkout URLs
+ * are accepted, so a live URL is never trusted without live settings.
+ */
+function useShopPaymentMode(slug: string) {
+  const client = useQueryClient();
+  const key = ['storefront', slug, 'settings'];
+  const known = (settings?: ShopSettings): PaymentMode => {
+    const mode = shopPaymentMode(settings);
+    return mode === 'off' ? 'test' : mode;
+  };
+  return {
+    mode: known(client.getQueryData<ShopSettings>(key)),
+    resolve: async (): Promise<PaymentMode> => {
+      const cached = client.getQueryData<ShopSettings>(key);
+      if (cached) return known(cached);
+      try {
+        return known(
+          await client.fetchQuery({
+            queryKey: key,
+            queryFn: ({ signal }) =>
+              storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
+            retry: false,
+          }),
+        );
+      } catch {
+        return 'test';
+      }
+    },
+  };
+}
+
+/** Live countdown to pay_by while the QR can still be paid. */
+function PaymentCountdown({ payBy }: { payBy?: string }) {
+  const { t } = useLanguage();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!payBy) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [payBy]);
+  const seconds = paymentSecondsLeft(payBy, now);
+  if (seconds === null || seconds <= 0) return null;
+  return (
+    <p className="customer-payment-countdown" aria-live="off">
+      {t('storefront.customer.paymentCountdown', {
+        time: countdownText(seconds),
+      })}
+    </p>
+  );
+}
+
+function PaymentCheckingHelp() {
+  const { t } = useLanguage();
+  return (
+    <p className="customer-payment-note">
+      {t('storefront.customer.paymentMoneyTakenHelp')}
+    </p>
+  );
+}
 
 function OrderReview({
   slug,
@@ -383,9 +451,18 @@ function TrackingContents({
         : false,
     gcTime: 0,
   });
+  const shopMode = useShopPaymentMode(slug);
+  const paymentMode = shopMode.mode;
   const paymentAction = useMutation({
-    mutationFn: (action: 'checkout' | 'recover' | 'status') =>
-      requestShopPayment(slug, orderId, token, action),
+    mutationFn: async (action: 'checkout' | 'recover' | 'status') =>
+      requestShopPayment(
+        slug,
+        orderId,
+        token,
+        action,
+        undefined,
+        action === 'status' ? paymentMode : await shopMode.resolve(),
+      ),
     onMutate: () => {
       setUrl('');
     },
@@ -465,19 +542,24 @@ function TrackingContents({
                       <h2 id="customer-payment-title">
                         {t('storefront.customer.paymentTitle')}
                       </h2>
-                      <span className="customer-test-badge">
-                        <FlaskConical size={14} aria-hidden="true" />
-                        {t('storefront.customer.paymentTestMode')}
-                      </span>
+                      {paymentMode === 'test' && (
+                        <span className="customer-test-badge">
+                          <FlaskConical size={14} aria-hidden="true" />
+                          {t('storefront.customer.paymentTestMode')}
+                        </span>
+                      )}
                     </div>
-                    <p className="customer-payment-note">
-                      {t('storefront.customer.paymentTestModeNote')}
-                    </p>
+                    {paymentMode === 'test' && (
+                      <p className="customer-payment-note">
+                        {t('storefront.customer.paymentTestModeNote')}
+                      </p>
+                    )}
                     <div className="shop-actions">
                       <Button
                         disabled={
                           paymentAction.isPending ||
                           payment?.state === 'PAID' ||
+                          payment?.state === 'CHECKING' ||
                           payment?.stock_hold_released
                         }
                         onClick={() => paymentAction.mutate('checkout')}
@@ -489,6 +571,7 @@ function TrackingContents({
                         disabled={
                           paymentAction.isPending ||
                           payment?.state === 'PAID' ||
+                          payment?.state === 'CHECKING' ||
                           payment?.stock_hold_released
                         }
                         onClick={() => paymentAction.mutate('recover')}
@@ -525,6 +608,10 @@ function TrackingContents({
                             : ' · Stock hold released. Contact the store.')}
                       </p>
                     )}
+                    {payment?.state === 'OPEN' && url && (
+                      <PaymentCountdown payBy={payment.pay_by} />
+                    )}
+                    {payment?.state === 'CHECKING' && <PaymentCheckingHelp />}
                     {url && (
                       <a
                         className="button"

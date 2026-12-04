@@ -5,10 +5,6 @@ import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
 import { ArrowLeft, Eye, Package, Plus, Search, X } from 'lucide-react';
 import { Button, Card, Tag } from '../../components/ui/primitives';
-import {
-  StandardContextBar,
-  StandardStatusTabs,
-} from '../../components/ui/StandardPage';
 import { QueryFeedback } from '../../components/feedback/QueryFeedback';
 import {
   productInput,
@@ -28,7 +24,7 @@ import {
 import {
   CatalogError,
   CatalogHeader,
-  CatalogLoading,
+  CatalogStatusFilter,
   Pagination,
 } from './CatalogUI';
 import { ProductFields, VariantFields, VariantEditor } from './ProductForm';
@@ -72,7 +68,9 @@ export function ProductsPage() {
   const query = useCatalogQuery<CatalogPage<Product>>(
     `/products?${queryParams}`,
   );
-  const rowOffset = query.data ? (query.data.page - 1) * query.data.page_size : 0;
+  const rowOffset = query.data
+    ? (query.data.page - 1) * query.data.page_size
+    : 0;
   return (
     <div className="catalog-page sales-page menu-list-page">
       <CatalogHeader
@@ -114,7 +112,9 @@ export function ProductsPage() {
               placeholder={t('catalog.searchMenu')}
               maxLength={200}
               value={draft}
-              onChange={(event) => setView({ search, page, draft: event.target.value })}
+              onChange={(event) =>
+                setView({ search, page, draft: event.target.value })
+              }
             />
             {(draft || search) && (
               <button
@@ -129,19 +129,12 @@ export function ProductsPage() {
               </button>
             )}
           </form>
-          <StandardStatusTabs
-            ariaLabel={t('catalog.filterStatus')}
+          <CatalogStatusFilter
             value={status}
             onChange={(next) => {
               setStatus(next);
               setPage(1);
             }}
-            tabs={[
-              { key: '', label: t('common.all') },
-              { key: 'ACTIVE', label: labelCode('ACTIVE') },
-              { key: 'INACTIVE', label: labelCode('INACTIVE') },
-              { key: 'ARCHIVED', label: labelCode('ARCHIVED') },
-            ]}
           />
         </div>
         <QueryFeedback
@@ -173,7 +166,9 @@ export function ProductsPage() {
                 <tbody>
                   {query.data.items.map((product, index) => (
                     <tr key={product.id}>
-                      <td className="menu-row-number">{rowOffset + index + 1}</td>
+                      <td className="menu-row-number">
+                        {rowOffset + index + 1}
+                      </td>
                       <td>
                         <Link
                           className="menu-item-link"
@@ -234,8 +229,11 @@ export function ProductDetailsPage() {
   const catalog = useCatalog();
   const query = useCatalogQuery<Product>(`/products/${id}`);
   return (
-    <div className="catalog-page">
-      <CatalogHeader title={t('catalog.productDetails')}>
+    <div className="catalog-page menu-content-page">
+      <CatalogHeader
+        title={t('catalog.productDetails')}
+        showDescription={false}
+      >
         <Link className="button button-secondary sales-export-btn" to="/menu">
           <ArrowLeft size={16} aria-hidden="true" />
           <span>{t('catalog.backToProducts')}</span>
@@ -250,9 +248,11 @@ export function ProductDetailsPage() {
           </Link>
         )}
       </CatalogHeader>
-      <StandardContextBar />
-      <CatalogLoading pending={query.isPending} />
-      <CatalogError error={query.error} />
+      <QueryFeedback
+        loading={query.isFetching}
+        error={query.error}
+        retry={() => void query.refetch()}
+      />
       {query.data && (
         <>
           <Card>
@@ -265,7 +265,7 @@ export function ProductDetailsPage() {
                 <Tag tone={statusTone(query.data.status)}>
                   {labelCode(query.data.status)}
                 </Tag>
-                <p>{query.data.description || t('catalog.noDescription')}</p>
+                {query.data.description && <p>{query.data.description}</p>}
                 <p>
                   {t('catalog.category')} {query.data.category_name || '—'}
                 </p>
@@ -314,14 +314,37 @@ export function ProductDetailsPage() {
   );
 }
 export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
+  const { t } = useLanguage();
   const { id = '' } = useParams();
   const query = useCatalogQuery<Product>(`/products/${id}`, edit);
   const categories = useTaxonomyOptions('categories');
   const units = useTaxonomyOptions('units');
-  if ((edit && query.isPending) || categories.isPending || units.isPending)
-    return <CatalogLoading pending />;
   const error = (edit ? query.error : null) ?? categories.error ?? units.error;
-  if (error) return <CatalogError error={error} />;
+  const pending =
+    (edit && query.isPending) || categories.isPending || units.isPending;
+  if (pending || error) {
+    return (
+      <div className="catalog-page menu-content-page">
+        <CatalogHeader
+          title={t(edit ? 'catalog.editProduct' : 'catalog.addProduct')}
+          showDescription={false}
+        />
+        <QueryFeedback
+          loading={
+            (edit && query.isFetching) ||
+            categories.isFetching ||
+            units.isFetching
+          }
+          error={error}
+          retry={() => {
+            if (edit && query.error) void query.refetch();
+            if (categories.error) void categories.refetch();
+            if (units.error) void units.refetch();
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <ProductEditor
       key={edit ? id : 'new'}
@@ -389,9 +412,10 @@ function ProductEditor({
     }
   }
   return (
-    <div className="catalog-page">
+    <div className="catalog-page menu-content-page">
       <CatalogHeader
         title={initial ? t('catalog.editProduct') : t('catalog.addProduct')}
+        showDescription={false}
       >
         <Link className="button button-secondary" to="/settings/storefront">
           <Eye size={15} aria-hidden="true" />
@@ -405,7 +429,6 @@ function ProductEditor({
           {t('catalog.backReturnToList')}
         </Link>
       </CatalogHeader>
-      <StandardContextBar />
       <Card>
         <form onSubmit={(event) => void submit(event)}>
           <h2>{t('catalog.productInformation')}</h2>

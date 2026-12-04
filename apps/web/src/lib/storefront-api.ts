@@ -7,6 +7,7 @@ export interface ShopSummary {
   name: string;
   accepting_orders: boolean;
   customer_checkout_enabled?: boolean;
+  payment_mode?: 'off' | 'test' | 'live';
   cover_image_url?: string;
 }
 export interface ShopDirectoryEntry extends ShopSummary {

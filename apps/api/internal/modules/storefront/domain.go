@@ -21,6 +21,17 @@ var ErrNotFound = errors.New("storefront resource not found")
 var ErrClosed = errors.New("storefront not accepting orders")
 var ErrQuote = errors.New("storefront quote changed")
 var ErrStock = errors.New("storefront stock unavailable")
+
+// ErrPaymentsUnavailable: the restaurant has no ready connected account with
+// PromptPay enabled, so no online payment may start.
+var ErrPaymentsUnavailable = errors.New("restaurant cannot take online payment")
+
+// ErrRetryLater: a valid provider event arrived before its session was bound;
+// the provider must redeliver it.
+var ErrRetryLater = errors.New("payment evidence not yet bindable")
+
+// ErrEventIgnored: an authenticated Connect event of a type SmartPOS does not use.
+var ErrEventIgnored = errors.New("payment event ignored")
 var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 var tokenPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{2,49}$`)
@@ -76,9 +87,11 @@ type Settings struct {
 	Published               bool          `json:"published"`
 	AcceptingOrders         bool          `json:"accepting_orders"`
 	CustomerCheckoutEnabled bool          `json:"customer_checkout_enabled,omitempty"`
-	Revision                int64         `json:"revision"`
-	BranchID                string        `json:"branch_id,omitempty"`
-	LocationID              string        `json:"stock_location_id,omitempty"`
+	// PaymentMode is "off", "test" or "live" in public settings only.
+	PaymentMode string `json:"payment_mode,omitempty"`
+	Revision    int64  `json:"revision"`
+	BranchID    string `json:"branch_id,omitempty"`
+	LocationID  string `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`

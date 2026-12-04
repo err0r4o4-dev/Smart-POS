@@ -18,6 +18,10 @@ type CustomerRefundCharge struct {
 	RefundID       string
 	PaymentIntent  string
 	AmountMinor    int64
+	// Account and Live bind a refund to the connected account and mode of the
+	// frozen payment attempt. An empty Account means the legacy platform account.
+	Account string
+	Live    bool
 }
 
 type CustomerRefund struct {
@@ -74,9 +78,22 @@ func (client *CustomerClient) CustomerRefundFingerprint(charge CustomerRefundCha
 	if err := charge.Validate(); err != nil {
 		return "", err
 	}
-	mac := hmac.New(sha256.New, []byte(client.client.secret))
+	if charge.Account != "" {
+		// Connected refunds go through the Platform adapter only.
+		return "", ErrInput
+	}
+	return refundFingerprint(client.client, charge), nil
+}
+
+// refundFingerprint binds the exact refund request: credential, API version,
+// idempotency key, form and (for direct charges) the connected account.
+func refundFingerprint(client *Client, charge CustomerRefundCharge) string {
+	mac := hmac.New(sha256.New, []byte(client.secret))
 	mac.Write([]byte("POST https://api.stripe.com/v1/refunds\n" + stripeAPIVersion + "\n" + customerRefundKey(charge) + "\n" + customerRefundForm(charge).Encode()))
-	return hex.EncodeToString(mac.Sum(nil)), nil
+	if charge.Account != "" {
+		mac.Write([]byte("\nStripe-Account: " + charge.Account))
+	}
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func (client *CustomerClient) CreateCustomerRefund(ctx context.Context, charge CustomerRefundCharge) (CustomerRefund, error) {
@@ -85,6 +102,9 @@ func (client *CustomerClient) CreateCustomerRefund(ctx context.Context, charge C
 	}
 	if err := charge.Validate(); err != nil {
 		return CustomerRefund{}, err
+	}
+	if charge.Account != "" {
+		return CustomerRefund{}, ErrInput
 	}
 	var refund CustomerRefund
 	if err := client.client.request(ctx, http.MethodPost, "/refunds", customerRefundKey(charge), customerRefundForm(charge), &refund); err != nil {
@@ -97,11 +117,54 @@ func (client *CustomerClient) RetrieveCustomerRefund(ctx context.Context, charge
 	if client == nil || !client.client.Configured() {
 		return CustomerRefund{}, ErrUnavailable
 	}
-	if charge.Validate() != nil || !refundPattern.MatchString(id) {
+	if charge.Validate() != nil || !refundPattern.MatchString(id) || charge.Account != "" {
 		return CustomerRefund{}, ErrInput
 	}
 	var refund CustomerRefund
 	if err := client.client.request(ctx, http.MethodGet, "/refunds/"+id, "", nil, &refund); err != nil {
+		return CustomerRefund{}, err
+	}
+	return refund, refund.Validate(charge, id)
+}
+
+// connectedRefund rejects any refund that could reach the platform account or
+// a mode other than the one the platform is configured for.
+func (platform *Platform) connectedRefund(charge CustomerRefundCharge) error {
+	if !platform.Enabled() {
+		return ErrUnavailable
+	}
+	if err := charge.Validate(); err != nil || !accountPattern.MatchString(charge.Account) || charge.Live != platform.Live() {
+		return ErrInput
+	}
+	return nil
+}
+
+func (platform *Platform) CustomerRefundFingerprint(charge CustomerRefundCharge) (string, error) {
+	if err := platform.connectedRefund(charge); err != nil {
+		return "", err
+	}
+	return refundFingerprint(platform.client, charge), nil
+}
+
+// CreateCustomerRefund refunds a direct charge on the restaurant's connected
+// account; the money comes from that account's Stripe balance.
+func (platform *Platform) CreateCustomerRefund(ctx context.Context, charge CustomerRefundCharge) (CustomerRefund, error) {
+	if err := platform.connectedRefund(charge); err != nil {
+		return CustomerRefund{}, err
+	}
+	var refund CustomerRefund
+	if _, err := platform.client.requestAs(ctx, charge.Account, http.MethodPost, "/refunds", customerRefundKey(charge), customerRefundForm(charge), &refund); err != nil {
+		return CustomerRefund{}, err
+	}
+	return refund, refund.Validate(charge, "")
+}
+
+func (platform *Platform) RetrieveCustomerRefund(ctx context.Context, charge CustomerRefundCharge, id string) (CustomerRefund, error) {
+	if err := platform.connectedRefund(charge); err != nil || !refundPattern.MatchString(id) {
+		return CustomerRefund{}, ErrInput
+	}
+	var refund CustomerRefund
+	if _, err := platform.client.requestAs(ctx, charge.Account, http.MethodGet, "/refunds/"+id, "", nil, &refund); err != nil {
 		return CustomerRefund{}, err
 	}
 	return refund, refund.Validate(charge, id)

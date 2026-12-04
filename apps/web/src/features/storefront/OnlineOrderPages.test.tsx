@@ -97,15 +97,15 @@ beforeEach(() => {
     path.startsWith('/pos/terminals') ? { items: [terminal] } : order,
   );
 });
-it('filters orders through status tabs without a separate filter card', async () => {
+it('filters the order table through a single status dropdown', async () => {
   mocks.request.mockResolvedValue({ items: [order], total: 1, page_size: 20 });
   view(false, true);
 
   expect(await screen.findByRole('link', { name: 'WEB-TEST' })).toBeVisible();
-  expect(
-    screen.queryByRole('combobox', { name: 'กรองสถานะ' }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: /พร้อมรับสินค้า/ }));
+  expect(screen.getByRole('table')).toBeVisible();
+  fireEvent.change(screen.getByRole('combobox', { name: 'กรองสถานะ' }), {
+    target: { value: 'READY' },
+  });
   await waitFor(() =>
     expect(mocks.request).toHaveBeenLastCalledWith(
       'org',

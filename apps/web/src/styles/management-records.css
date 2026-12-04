@@ -1,0 +1,146 @@
+.management-record-page .sales-heading-icon {
+  display: none;
+}
+
+.management-record-page .sales-heading-main h1 {
+  font-size: var(--ui-display-sm);
+  line-height: var(--ui-display-sm-leading);
+  overflow-wrap: anywhere;
+}
+
+.management-record-page .sales-heading-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.management-record-page .returns-history table.record-table {
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: var(--ui-text-sm);
+}
+
+.management-record-page .returns-history table.record-table :is(th, td) {
+  border-radius: 0;
+  border-block-end: 1px solid var(--border);
+  padding-inline: var(--space-2);
+}
+
+.management-record-page .returns-history table.record-table th {
+  background: var(--secondary);
+  white-space: normal;
+}
+
+.management-record-page .returns-history table.record-table tbody tr {
+  box-shadow: none;
+}
+
+.management-record-page .management-record-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.management-record-page .management-record-filters select {
+  width: auto;
+  max-width: 100%;
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-text-sm);
+}
+
+.management-record-page .management-record-table .record-table {
+  width: 100%;
+  min-width: 0;
+  font-size: var(--ui-text-sm);
+  border-collapse: collapse;
+}
+
+.catalog-page.management-record-page .management-record-table :is(th, td) {
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.catalog-page.management-record-page .management-record-table th {
+  background: var(--secondary);
+  white-space: normal;
+}
+
+.catalog-page.management-record-page .management-record-table tbody tr {
+  box-shadow: none;
+}
+
+.management-record-page .management-record-table th:first-child {
+  width: 13%;
+}
+
+.management-record-page .management-record-table th:nth-child(3) {
+  width: 27%;
+}
+
+.management-record-page .management-record-table th:last-child {
+  width: 27%;
+}
+
+.management-record-page .management-record-table td:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
+.management-record-page .management-record-table td:last-child strong {
+  white-space: nowrap;
+}
+
+.management-record-page .management-record-table td small {
+  display: block;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 767px) {
+  .management-record-page .returns-history {
+    padding-inline: var(--space-2);
+  }
+
+  .management-record-page .returns-history table.record-table .button {
+    min-height: var(--ui-touch-target);
+    padding-inline: var(--space-2);
+  }
+
+  .management-record-page.sales-page > .sales-kpi-grid:not(.no-print) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .management-record-page.sales-page > .sales-kpi-grid:not(.no-print) .sales-kpi-card {
+    padding: var(--space-3);
+  }
+
+  .management-record-page.sales-page > .sales-kpi-grid:not(.no-print) .sales-kpi-icon {
+    display: none;
+  }
+  .management-record-page.online-admin .sales-table-card:has(.management-record-filters) {
+    padding-inline: var(--space-2);
+  }
+
+  .management-record-page .management-record-table .record-table {
+    table-layout: fixed;
+  }
+
+  .catalog-page.management-record-page .management-record-table :is(th, td) {
+    padding-inline: var(--space-1);
+  }
+
+  .management-record-page .management-record-table td .tag {
+    white-space: normal;
+    padding-inline: var(--space-1);
+  }
+
+  .management-record-page .sales-heading-main h1 {
+    font-size: var(--ui-display-xs);
+    line-height: var(--ui-display-xs-leading);
+  }
+
+  .management-record-page
+    :is(.sales-heading-actions .button, .management-record-filters select) {
+    min-height: var(--ui-touch-target);
+  }
+}

@@ -77,6 +77,7 @@ test('Compose forwards optional Stripe Checkout settings only to the API', () =>
     STRIPE_PAYMENTS_MODE: '${STRIPE_PAYMENTS_MODE:-off}',
     STRIPE_PLATFORM_SECRET_KEY: '${STRIPE_PLATFORM_SECRET_KEY:-}',
     STRIPE_CONNECT_WEBHOOK_SECRET: '${STRIPE_CONNECT_WEBHOOK_SECRET:-}',
+    STRIPE_LIVE_PAYMENTS_APPROVED: '${STRIPE_LIVE_PAYMENTS_APPROVED:-}',
   };
   const example = read('.env.example').split(/\r?\n/u);
 

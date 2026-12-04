@@ -49,6 +49,7 @@ import {
   openPaymentPage,
   requestShopPayment,
   savePaymentReturn,
+  shopPaymentMode,
 } from './shop-payment';
 import { rememberShopOrder } from './shop-saved-orders';
 
@@ -409,6 +410,10 @@ function CartContents({ slug }: { slug: string }) {
         identity.key,
         identity.token,
         'checkout',
+        undefined,
+        shopPaymentMode(
+          queryClient.getQueryData<ShopSettings>(shopSettingsKey),
+        ),
       );
       if (attempt.state === 'PAID') {
         finishOrder();
@@ -435,10 +440,9 @@ function CartContents({ slug }: { slug: string }) {
     const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
     if (settings?.status !== 'success') return;
 
-    const onlinePayment = Boolean(
-      settings.data?.customer_checkout_enabled &&
-      order.payment_status !== 'PAID_AT_STORE',
-    );
+    const onlinePayment =
+      shopPaymentMode(settings.data) !== 'off' &&
+      order.payment_status !== 'PAID_AT_STORE';
     if (!tableToken && order.id === identity.key) {
       try {
         rememberShopOrder(slug, identity.key, identity.token, onlinePayment);
@@ -1059,9 +1063,11 @@ function CartContents({ slug }: { slug: string }) {
                   flexShrink: 0,
                 }}
               />
-              {shop.data?.customer_checkout_enabled
-                ? t('storefront.customer.confirmTestOrder')
-                : t('storefront.iUnderstandStockIsReservedAfterSuccessful')}
+              {shopPaymentMode(shop.data) === 'live'
+                ? t('storefront.customer.confirmRealOrder')
+                : shopPaymentMode(shop.data) === 'test'
+                  ? t('storefront.customer.confirmTestOrder')
+                  : t('storefront.iUnderstandStockIsReservedAfterSuccessful')}
             </label>
 
             <p

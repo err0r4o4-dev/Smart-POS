@@ -187,17 +187,21 @@ func TestLoadPlatformPayments(test *testing.T) {
 	for _, item := range []struct {
 		name, environment, origin, mode, key, secret string
 		valid, enabled, live                         bool
+		approved                                     string
 	}{
-		{"unset is off", "development", "http://localhost:8088", "", "", "", true, false, false},
-		{"explicit off", "production", "https://shop.example", "off", "", "", true, false, false},
-		{"test in development", "development", "http://localhost:8088", "test", "sk_test_synthetic", signingSecret, true, true, false},
-		{"test refused in production", "production", "https://shop.example", "test", "sk_test_synthetic", signingSecret, false, false, false},
-		{"live refused in development", "development", "https://shop.example", "live", "sk_live_synthetic", signingSecret, false, false, false},
-		{"live in production", "production", "https://shop.example", "live", "sk_live_synthetic", signingSecret, true, true, true},
-		{"live with test key", "production", "https://shop.example", "live", "sk_test_synthetic", signingSecret, false, false, false},
-		{"missing signing secret", "development", "http://localhost:8088", "test", "sk_test_synthetic", "", false, false, false},
-		{"invalid mode", "development", "http://localhost:8088", "LIVE", "sk_live_synthetic", signingSecret, false, false, false},
-		{"credentials while off", "development", "http://localhost:8088", "off", "sk_test_synthetic", signingSecret, false, false, false},
+		{"unset is off", "development", "http://localhost:8088", "", "", "", true, false, false, ""},
+		{"explicit off", "production", "https://shop.example", "off", "", "", true, false, false, ""},
+		{"test in development", "development", "http://localhost:8088", "test", "sk_test_synthetic", signingSecret, true, true, false, ""},
+		{"test refused in production", "production", "https://shop.example", "test", "sk_test_synthetic", signingSecret, false, false, false, ""},
+		{"live refused in development", "development", "https://shop.example", "live", "sk_live_synthetic", signingSecret, false, false, false, ""},
+		{"live without owner approval", "production", "https://shop.example", "live", "sk_live_synthetic", signingSecret, false, false, false, ""},
+		{"live approval must be exactly true", "production", "https://shop.example", "live", "sk_live_synthetic", signingSecret, false, false, false, "yes"},
+		{"live in production with approval", "production", "https://shop.example", "live", "sk_live_synthetic", signingSecret, true, true, true, "true"},
+		{"approval without live mode", "production", "https://shop.example", "off", "", "", false, false, false, "true"},
+		{"live with test key", "production", "https://shop.example", "live", "sk_test_synthetic", signingSecret, false, false, false, ""},
+		{"missing signing secret", "development", "http://localhost:8088", "test", "sk_test_synthetic", "", false, false, false, ""},
+		{"invalid mode", "development", "http://localhost:8088", "LIVE", "sk_live_synthetic", signingSecret, false, false, false, ""},
+		{"credentials while off", "development", "http://localhost:8088", "off", "sk_test_synthetic", signingSecret, false, false, false, ""},
 	} {
 		test.Run(item.name, func(test *testing.T) {
 			values := map[string]string{
@@ -205,6 +209,7 @@ func TestLoadPlatformPayments(test *testing.T) {
 				"SMTP_ADDR": "localhost:1025", "MAIL_FROM": "noreply@example.test", "SMTP_USER": "synthetic", "SMTP_PASSWORD": "synthetic",
 				"AUTH_TRUSTED_PROXY_IP": "172.30.42.2", "STRIPE_PAYMENTS_MODE": item.mode,
 				"STRIPE_PLATFORM_SECRET_KEY": item.key, "STRIPE_CONNECT_WEBHOOK_SECRET": item.secret,
+				"STRIPE_LIVE_PAYMENTS_APPROVED": item.approved,
 			}
 			settings, err := Parse(func(name string) string { return values[name] })
 			if (err == nil) != item.valid {

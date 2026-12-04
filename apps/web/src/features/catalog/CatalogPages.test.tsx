@@ -77,9 +77,11 @@ it('submits and clears the menu search without changing the selected status', ()
   const search = screen.getByRole('searchbox', { name: 'ค้นหาชื่อเมนู' });
   expect(search).toHaveValue('ข้าว');
   expect(screen.queryByLabelText('กรองหมวดหมู่')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('tab', { name: /เก็บถาวร/ }));
+  const status = screen.getByRole('combobox', { name: 'กรองสถานะ' });
+  expect(status).toHaveValue('');
+  fireEvent.change(status, { target: { value: 'ARCHIVED' } });
   fireEvent.change(search, { target: { value: '  ผัดกุ้ง  ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'ค้นหา', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'ค้นหา' }));
 
   const requestParams = () =>
     new URL(mocks.query.mock.lastCall?.[0], 'http://example.test').searchParams;
@@ -302,6 +304,24 @@ it('hides taxonomy management for a role without its specific permission', () =>
   mount(<TaxonomyPage kind="categories" />);
   expect(screen.queryByRole('button', { name: 'บันทึกหมวดหมู่' })).toBeNull();
 });
+it.each(['categories', 'units'] as const)(
+  'uses one status filter and preserves the search in %s',
+  (kind) => {
+    mount(<TaxonomyPage kind={kind} />);
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'รายการ' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'กรองสถานะ' }), {
+      target: { value: 'ARCHIVED' },
+    });
+    const params = new URL(
+      mocks.query.mock.lastCall?.[0],
+      'http://example.test',
+    ).searchParams;
+    expect(params.get('status')).toBe('ARCHIVED');
+    expect(params.get('search')).toBe('รายการ');
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  },
+);
 it('shows unknown barcode actions without fabricating a product', async () => {
   mocks.request.mockRejectedValue(new ApiError(404, 'Not found'));
   mount(<BarcodeScanner />);

@@ -35,6 +35,9 @@ func TestCustomerRefundDispatchAndRecovery(test *testing.T) {
 	}
 	created, retrieved := 0, 0
 	gateway.http.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.Header.Get("Stripe-Account") != "" {
+			test.Error("legacy platform refund must not send a connected account header")
+		}
 		if request.Method == http.MethodPost {
 			created++
 			body, problem := io.ReadAll(request.Body)

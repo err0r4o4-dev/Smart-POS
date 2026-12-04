@@ -158,7 +158,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   );
   expect(merchant.getByRole('link', { name: 'เริ่มร้านค้า' })).toHaveAttribute(
     'href',
-    '/setup',
+    '/login',
   );
   const hero = within(
     screen.getByRole('region', { name: 'ค้นหาร้านอาหารในชุมชนของคุณ' }),
@@ -327,7 +327,7 @@ it('displays the signed-in account and keeps store setup an explicit choice', as
   expect(screen.getByRole('button', { name: 'Test Customer' })).toBeVisible();
   expect(
     await screen.findByRole('link', { name: 'เริ่มร้านค้า' }),
-  ).toHaveAttribute('href', '/setup');
+  ).toHaveAttribute('href', '/login');
   expect(
     screen.queryByRole('link', { name: /เข้าสู่ระบบ/ }),
   ).not.toBeInTheDocument();

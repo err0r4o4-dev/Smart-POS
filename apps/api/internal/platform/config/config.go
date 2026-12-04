@@ -187,6 +187,11 @@ func platformPayments(getenv func(string) string, environment, origin string) (*
 		return nil, errors.New("STRIPE_PAYMENTS_MODE=test is allowed only in development")
 	case mode == stripe.ModeLive && environment == "development":
 		return nil, errors.New("STRIPE_PAYMENTS_MODE=live is not allowed in development")
+	case mode == stripe.ModeLive && getenv("STRIPE_LIVE_PAYMENTS_APPROVED") != "true":
+		// Real money needs a separate, explicit owner approval of the live pilot.
+		return nil, errors.New("STRIPE_PAYMENTS_MODE=live requires STRIPE_LIVE_PAYMENTS_APPROVED=true")
+	case mode != stripe.ModeLive && getenv("STRIPE_LIVE_PAYMENTS_APPROVED") != "":
+		return nil, errors.New("STRIPE_LIVE_PAYMENTS_APPROVED is only valid with STRIPE_PAYMENTS_MODE=live")
 	}
 	platform, err := stripe.NewPlatform(key, secret, mode, origin)
 	if err != nil {

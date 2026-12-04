@@ -51,6 +51,10 @@ func respond(writer http.ResponseWriter, request *http.Request, result any, err 
 		code, message, status = "INSUFFICIENT_STOCK", "สินค้าบางรายการไม่พร้อมขายหรือสต็อกไม่พอ กรุณาตรวจตะกร้า", 409
 	case errors.Is(err, ErrReviewNotReady):
 		code, message, status = "REVIEW_NOT_READY", "ให้คะแนนได้หลังออเดอร์เสร็จสมบูรณ์", 409
+	case errors.Is(err, ErrPaymentsUnavailable):
+		code, message, status = "PAYMENTS_UNAVAILABLE", "ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์", 409
+	case errors.Is(err, ErrRetryLater):
+		code, message, status = "RETRY_LATER", "ระบบกำลังบันทึกการชำระเงิน กรุณาลองใหม่", 503
 	case errors.Is(err, ErrConflict):
 		code, message, status = "CONFLICT", "ข้อมูลเปลี่ยนหรือยังมีออเดอร์/ตะกร้าที่ดำเนินการอยู่ กรุณาโหลดใหม่", 409
 	}

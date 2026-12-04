@@ -27,7 +27,7 @@ export function CatalogHeader({
   return (
     <StandardPageHeader
       icon={icon ?? <Package size={24} />}
-      eyebrow={t('catalog.manageProducts')}
+      eyebrow={showDescription ? t('catalog.manageProducts') : undefined}
       title={title}
       description={
         showDescription ? t('catalog.sharedOrganizationCatalog') : undefined
@@ -54,6 +54,28 @@ export function CatalogNav() {
         <span>{t('catalog.units')}</span>
       </Link>
     </nav>
+  );
+}
+export function CatalogStatusFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { t, labelCode } = useLanguage();
+  return (
+    <select
+      className="menu-status-filter"
+      aria-label={t('catalog.filterStatus')}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{t('common.all')}</option>
+      <option value="ACTIVE">{labelCode('ACTIVE')}</option>
+      <option value="INACTIVE">{labelCode('INACTIVE')}</option>
+      <option value="ARCHIVED">{labelCode('ARCHIVED')}</option>
+    </select>
   );
 }
 export function CatalogError({ error }: { error: unknown }) {

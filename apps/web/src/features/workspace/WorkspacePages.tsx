@@ -1,6 +1,7 @@
 import { useLanguage } from '../../app/language';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight, Store } from 'lucide-react';
+import '../../styles/management-records.css';
 import {
   useOrganization,
   OrganizationProvider,
@@ -110,14 +111,12 @@ export function ManagementHomePage() {
     }))
     .filter((group) => group.items.length > 0);
   return (
-    <div className="workspace-home">
+    <div className="workspace-home management-record-page">
       <StandardPageHeader
         icon={<Store size={24} />}
         title={t('workspace.storeOverview')}
         headingTabIndex={-1}
-        description={t('workspace.overviewSubtitle', {
-          store: tenant.context.organization.name,
-        })}
+        description={tenant.context.organization.name}
         actions={<Tag tone="amber">{localize(roleLabels[role])}</Tag>}
       />
       {groups.map((group) => (

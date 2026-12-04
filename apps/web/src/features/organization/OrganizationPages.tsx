@@ -44,6 +44,7 @@ import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { AccountMenu } from '../../components/ui/AccountMenu';
 import { HelpDropdown } from '../../components/ui/HelpDropdown';
 import './setup.css';
+import '../../styles/settings-surfaces.css';
 import { SetupAddressFields } from './SetupAddressFields';
 import { SetupTablesEditor } from './SetupTablesEditor';
 import { IssuedTableQRCards } from './IssuedTableQRCards';
@@ -1273,7 +1274,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         </div>
       </header>
 
-      <main className="setup-page" aria-labelledby="setup-title">
+      <main className="setup-page standard-settings" aria-labelledby="setup-title">
         <h1 id="setup-title" className="visually-hidden">
           {t('organization.setupHeading')}
         </h1>

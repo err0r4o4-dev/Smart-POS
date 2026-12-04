@@ -18,6 +18,7 @@ import {
 import type { ShopSettings } from '../../lib/storefront-api';
 import { AvailabilitySettings } from './AvailabilitySettings';
 import './settings.css';
+import '../../styles/settings-surfaces.css';
 
 interface RestaurantSettingsData {
   branch_id: string;
@@ -118,7 +119,7 @@ function SettingsContent() {
   }
 
   return (
-    <div className="settings-page">
+    <div className="settings-page standard-settings">
       <StandardPageHeader
         icon={<Settings size={26} />}
         title={t('organization.settingsTitle')}

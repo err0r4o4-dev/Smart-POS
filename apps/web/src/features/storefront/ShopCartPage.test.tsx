@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderInEnglish } from '../../test/render';
 import { StorefrontError } from '../../lib/storefront-api';
 import { ShopCartPage } from './ShopCartPage';
@@ -545,4 +545,81 @@ it('requires a QR token for dine-in and never submits an example table', async (
       body: expect.objectContaining({ table_token: expect.anything() }),
     }),
   );
+});
+
+describe('checkout payment mode wording', () => {
+  function mode(settings: Record<string, unknown>) {
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/quote'))
+        return {
+          quote_id: 'quote',
+          items: [],
+          estimated_total: '10.00',
+          currency: 'THB',
+        };
+      return { accepting_orders: true, ...settings };
+    });
+  }
+
+  it('asks for real PromptPay consent in live mode', async () => {
+    mode({ customer_checkout_enabled: true, payment_mode: 'live' });
+    view('', false, '/shop/test-shop/checkout');
+    expect(
+      await screen.findByText('ฉันยืนยันคำสั่งซื้อและจะชำระด้วยพร้อมเพย์'),
+    ).toBeVisible();
+    expect(
+      screen.queryByText(
+        'ฉันตรวจสอบรายการและยอดแล้ว และเข้าใจว่าระบบจะเปิดหน้าชำระเงินทดสอบของ Stripe',
+      ),
+    ).toBeNull();
+  });
+
+  it('keeps the test wording in test mode', async () => {
+    mode({ customer_checkout_enabled: true, payment_mode: 'test' });
+    view('', false, '/shop/test-shop/checkout');
+    expect(
+      await screen.findByText(
+        'ฉันตรวจสอบรายการและยอดแล้ว และเข้าใจว่าระบบจะเปิดหน้าชำระเงินทดสอบของ Stripe',
+      ),
+    ).toBeVisible();
+  });
+
+  it('explains when the restaurant cannot take online payment', async () => {
+    request.mockImplementation(async (path: string, options) => {
+      if (path.endsWith('/quote'))
+        return {
+          quote_id: 'quote',
+          items: [],
+          estimated_total: '10.00',
+          currency: 'THB',
+        };
+      if (path.endsWith('/orders')) return { id: options.key };
+      if (path.endsWith('/payment/checkout'))
+        throw new StorefrontError(
+          409,
+          'PAYMENTS_UNAVAILABLE',
+          'restaurant payments are not ready',
+        );
+      return {
+        accepting_orders: true,
+        customer_checkout_enabled: true,
+        payment_mode: 'live',
+      };
+    });
+    view('', false, '/shop/test-shop/checkout');
+    const confirm = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: '0800000000' },
+    });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(confirm);
+    expect(
+      await screen.findByText('ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์'),
+    ).toBeVisible();
+  });
 });

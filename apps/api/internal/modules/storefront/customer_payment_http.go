@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -17,10 +18,12 @@ type customerPaymentService interface {
 	AcceptCustomerWebhook(context.Context, []byte, string, time.Time) (PaymentAcceptance, error)
 }
 
+// publicPaymentAttempt never exposes the connected account, session or intent.
 type publicPaymentAttempt struct {
 	State       string `json:"state"`
 	AmountMinor int64  `json:"amount_minor"`
 	Currency    string `json:"currency"`
+	PayBy       string `json:"pay_by,omitempty"`
 }
 
 type publicCustomerCheckout struct {
@@ -29,7 +32,11 @@ type publicCustomerCheckout struct {
 }
 
 func publicPayment(attempt PaymentAttempt) publicPaymentAttempt {
-	return publicPaymentAttempt{State: attempt.State, AmountMinor: attempt.AmountMinor, Currency: attempt.Currency}
+	public := publicPaymentAttempt{State: attempt.State, AmountMinor: attempt.AmountMinor, Currency: attempt.Currency}
+	if attempt.PayBy != nil {
+		public.PayBy = attempt.PayBy.UTC().Format(time.RFC3339)
+	}
+	return public
 }
 
 func customerCheckoutEndpoint(service customerPaymentService, recover bool) http.HandlerFunc {
@@ -65,6 +72,25 @@ func customerPaymentWebhookEndpoint(service customerPaymentService) http.Handler
 	})
 }
 
+type connectWebhookService interface {
+	AcceptConnectWebhook(context.Context, []byte, string, time.Time) (PaymentAcceptance, error)
+}
+
+// connectWebhookEndpoint receives signed Stripe Connect events. Authenticated
+// events of unused types are acknowledged so Stripe stops redelivering them.
+func connectWebhookEndpoint(service connectWebhookService) http.HandlerFunc {
+	return endpoint(http.StatusOK, func(ctx context.Context, _, _ string, request *http.Request) (any, error) {
+		body, err := io.ReadAll(http.MaxBytesReader(nil, request.Body, 64<<10))
+		if err != nil {
+			return nil, ErrInput
+		}
+		if _, err = service.AcceptConnectWebhook(ctx, body, request.Header.Get("Stripe-Signature"), time.Now()); err != nil && !errors.Is(err, ErrEventIgnored) {
+			return nil, err
+		}
+		return map[string]bool{"received": true}, nil
+	})
+}
+
 func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Cache-Control", "no-store")
@@ -75,6 +101,7 @@ func noStore(next http.Handler) http.Handler {
 func (handler Handler) customerPaymentRoutes(router chi.Router) {
 	service := handler.Service
 	router.Post("/storefront-payments/stripe/webhook", customerPaymentWebhookEndpoint(service))
+	router.Post("/storefront-payments/stripe/connect-webhook", connectWebhookEndpoint(service))
 	router.With(noStore).Get("/storefronts/{slug}/payment/checkout", func(writer http.ResponseWriter, request *http.Request) {
 		slug := chi.URLParam(request, "slug")
 		if !slugPattern.MatchString(slug) {

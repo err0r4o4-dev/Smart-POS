@@ -1,0 +1,38 @@
+.standard-settings .sales-heading-icon,
+.standard-settings .storefront-header-icon,
+.standard-settings .settings-card-icon {
+  display: none;
+}
+
+.standard-settings :is(.sales-heading-main h1, .storefront-header-title, .setup-card-title) {
+  font-size: var(--ui-display-sm);
+  line-height: var(--ui-display-sm-leading);
+  overflow-wrap: anywhere;
+}
+
+.standard-settings :is(.settings-card, .storefront-card, .storefront-header-card) {
+  border-radius: var(--ui-radius-panel);
+  box-shadow: none;
+}
+
+.standard-settings .storefront-header-card {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.standard-settings :is(.sales-heading-actions, .storefront-header-actions, .settings-heading-actions) {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (max-width: 767px) {
+  .standard-settings :is(.sales-heading-main h1, .storefront-header-title, .setup-card-title) {
+    font-size: var(--ui-display-xs);
+    line-height: var(--ui-display-xs-leading);
+  }
+
+  .standard-settings :is(.sales-heading-actions .button, .storefront-header-actions > *, .settings-heading-actions > *) {
+    min-height: var(--ui-touch-target);
+  }
+}

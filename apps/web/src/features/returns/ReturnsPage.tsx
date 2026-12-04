@@ -7,6 +7,7 @@ import { useAuth } from '../../app/AuthProvider';
 import { useOrganization } from '../../app/OrganizationProvider';
 import { Button, Card, Loading, Tag } from '../../components/ui/primitives';
 import { StandardPageHeader } from '../../components/ui/StandardPage';
+import '../../styles/management-records.css';
 import { CatalogError } from '../catalog/CatalogUI';
 import { Field, SupplyTable } from '../purchasing/SupplyUI';
 import type { POSPage, POSShift, SaleSummary } from '../../lib/pos-api';
@@ -89,7 +90,7 @@ function RefundPage({ code }: { code: string }) {
   );
   const id = isID ? code : matches?.length === 1 ? matches[0].id : '';
   return (
-    <div className="catalog-page returns-page">
+    <div className="catalog-page returns-page management-record-page">
       <StandardPageHeader
         icon={<Undo2 size={24} />}
         eyebrow={t('returns.refundDetails')}
@@ -130,7 +131,9 @@ function ReturnsWorkspace({ refunds }: { refunds: boolean }) {
     `/${kind}?${filters}`,
   );
   return (
-    <div className="catalog-page returns-page">
+    <div
+      className={`catalog-page returns-page${refunds ? ' management-record-page' : ''}`}
+    >
       <StandardPageHeader
         icon={<Undo2 size={24} />}
         eyebrow={t('returns.businessOperations')}
@@ -149,6 +152,7 @@ function ReturnsWorkspace({ refunds }: { refunds: boolean }) {
         <h2>{refunds ? text.refundList : text.list}</h2>
         <Field label={text.filter}>
           <input
+            type="search"
             value={search}
             maxLength={100}
             onChange={(event) => {

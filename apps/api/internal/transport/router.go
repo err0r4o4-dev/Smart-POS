@@ -73,6 +73,8 @@ func RouterWithOptions(checker Readiness, logger *slog.Logger, options Options, 
 			restaurantService := &restaurant.Service{Organization: organizations}
 			if options.Platform != nil && options.Platform.Enabled() {
 				restaurantService.Payments = options.Platform
+				storefrontHandler.Service.Connect = options.Platform
+				storefrontHandler.Service.Accounts = restaurantService
 			}
 			restaurantHandler := restaurant.Handler{Service: restaurantService}
 			storefrontHandler.PublicRoutes(version)

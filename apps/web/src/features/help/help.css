@@ -284,6 +284,21 @@
   padding-top: 32px;
 }
 
+.public-faq-page .sales-heading-icon {
+  display: none;
+}
+
+.public-faq-page .help-faq-item {
+  border-radius: var(--ui-radius-panel);
+  box-shadow: none;
+}
+
+.public-faq-page .help-faq-trigger {
+  min-height: var(--ui-touch-target);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
 .public-help-page {
   width: min(100% - 2 * var(--layout-gutter, 24px), 1200px);
   margin: 0 auto;

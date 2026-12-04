@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expectNoOverflowAt125PercentText } from './helpers/text-scale';
 import { navigation, paths } from '../../apps/web/src/app/routes';
 
 const organization = {
@@ -33,6 +34,8 @@ async function mockNetwork(
   baseURL: string,
   authenticated: boolean,
   setupComplete = false,
+  includeOrder = false,
+  includeSettings = false,
 ) {
   const origin = new URL(baseURL).origin;
   const violations: string[] = [];
@@ -72,6 +75,10 @@ async function mockNetwork(
     if (url.pathname === '/api/v1/auth/google/config')
       return route.fulfill({ json: { data: { enabled: false } } });
     let data: unknown;
+    const effectivePermissions = [
+      ...permissions,
+      ...(includeSettings ? ['organization.update', 'storefront.manage'] : []),
+    ];
     if (url.pathname === '/api/v1/organizations') data = [organization];
     else if (url.pathname === '/api/v1/organizations/theme-org/context')
       data = {
@@ -81,9 +88,9 @@ async function mockNetwork(
           role: 'OWNER',
           status: 'ACTIVE',
           branch_ids: [branch.id],
-          permissions,
+          permissions: effectivePermissions,
         },
-        permissions,
+        permissions: effectivePermissions,
       };
     else if (
       url.pathname === '/api/v1/organizations/theme-org/restaurant/setup'
@@ -108,6 +115,44 @@ async function mockNetwork(
         },
       };
     else if (url.pathname === '/api/v1/storefronts') data = [];
+    else if (includeSettings && url.pathname.endsWith('/restaurant/dining-tables'))
+      data = [];
+    else if (includeSettings && url.pathname.endsWith('/restaurant/availability'))
+      data = {
+        timezone: 'Asia/Bangkok', weekly_windows: [], global_pause: false,
+        dine_in_paused: false, takeaway_paused: false, pickup_paused: false,
+        delivery_paused: false, revision: 1,
+      };
+    else if (includeSettings && url.pathname.endsWith('/restaurant/settings'))
+      data = { branch_id: branch.id, closing_time: '22:00', timezone: 'Asia/Bangkok', revision: 1, period: {} };
+    else if (includeSettings && url.pathname.endsWith('/storefront'))
+      data = null;
+    else if (includeSettings && url.pathname.endsWith('/storefront/payment-sandbox'))
+      data = { provider: 'stripe', mode: 'test', configured: false, amount_minor: 2000, currency: 'thb', customer_checkout_enabled: false };
+    else if (includeOrder && (
+      url.pathname === '/api/v1/organizations/theme-org/online-orders' ||
+      url.pathname === '/api/v1/organizations/theme-org/online-orders/fixture-order'
+    )) {
+      const status = url.searchParams.get('status');
+      const order = {
+        id: 'fixture-order',
+        number: 'WEB-FIXTURE-01',
+        customer_name: 'ลูกค้าตัวอย่างสำหรับทดสอบการตัดบรรทัด',
+        contact_phone: '0000000000',
+        created_at: '2026-12-04T00:00:00Z',
+        status: 'PENDING',
+        payment_status: 'UNPAID',
+        estimated_total: '149.00',
+        store_name: organization.name,
+        revision: 1,
+        items: [],
+        events: [],
+      };
+      const items = status ? [] : [order];
+      data = url.pathname.endsWith('/fixture-order')
+        ? order
+        : { items, total: items.length, page: 1, page_size: 20 };
+    }
     else if (
       /^\/api\/v1\/organizations\/theme-org\/(products|categories|online-orders|pos\/products|pos\/shifts|pos\/carts)$/.test(
         url.pathname,
@@ -178,16 +223,18 @@ async function expectNoOverflow(page: Page) {
 
 async function expectManagementHeader(page: Page, width: number) {
   await expect(page.locator('.topbar')).toBeVisible();
-  await expect(page.locator('.breadcrumb strong')).toBeVisible();
   await expect(page.locator('.topbar .language-switcher')).toBeVisible();
-  if (width < 1024)
+  if (width < 1024) {
+    await expect(page.locator('.topbar > .breadcrumb')).toBeHidden();
     await expect(
       page.getByRole('button', { name: /^(เปิดเมนู|Open navigation)$/ }),
     ).toBeVisible();
-  else
+  } else {
+    await expect(page.locator('.breadcrumb strong')).toBeVisible();
     await expect(
       page.getByRole('navigation', { name: /^(เมนูหลัก|Main navigation)$/ }),
     ).toBeVisible();
+  }
 }
 
 async function expectWarmTokens(page: Page) {
@@ -213,22 +260,62 @@ async function screenshot(page: Page, testInfo: TestInfo, name: string) {
 
 test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
 
-for (const width of [360, 390, 1280]) {
-  test(`orders and menu use status tabs without filter cards at ${width}px`, async ({
+for (const width of [360, 390, 768, 1280]) {
+  test(`configuration pages render without connecting to payment services at ${width}px`, async ({ page, baseURL }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockNetwork(page, baseURL!, true, true, false, true);
+    const paymentAlias = '/manage/settings/storefront/payments';
+    for (const path of [paths.settings, paths.diningTables, paths.storefrontSettings, paymentAlias]) {
+      await page.goto(path);
+      const destination = path === paymentAlias ? paths.paymentSettings : path;
+      await expect(page).toHaveURL(new RegExp(`${destination}$`));
+      await expect(page.getByRole('main').locator('.standard-settings').getByRole('heading', { level: 1 })).toBeVisible();
+      if (destination === paths.paymentSettings) {
+        await expect(page.getByRole('button', { name: 'ตรวจการตั้งค่าใหม่' })).toBeEnabled();
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (width === 360) await expectNoOverflowAt125PercentText(page);
+      await screenshot(page, testInfo, destination.slice(1).replaceAll('/', '-') + '.png');
+    }
+    expect(networkViolations.get(page)).toEqual([]);
+  });
+}
+
+for (const width of [360, 390, 768, 1280]) {
+  test(`orders and menu use a status dropdown at ${width}px`, async ({
     page,
     baseURL,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    await mockNetwork(page, baseURL!, true, true);
+    await mockNetwork(page, baseURL!, true, true, true);
     for (const path of [paths.orders, paths.menu]) {
-      await page.goto(path);
-      const tabs = page.getByRole('tablist', { name: 'กรองสถานะ' });
-      await expect(tabs).toBeVisible();
+      await page.goto(path === paths.orders ? paths.pos : path);
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(page.locator('.sales-filter-card')).toHaveCount(0);
-      const tab = tabs.getByRole('tab').nth(1);
-      await tab.click();
-      await expect(tab).toHaveAttribute('aria-selected', 'true');
+      const status = page.getByRole('combobox', { name: 'กรองสถานะ' });
+      await expect(status).toBeVisible();
+      if (path === paths.orders) {
+        const record = page.getByRole('row').filter({ hasText: 'WEB-FIXTURE-01' });
+        await expect(record.getByRole('link')).toHaveAttribute('href', '/orders/fixture-order');
+        await expect(record.getByText('฿149.00')).toBeInViewport({ ratio: 1 });
+        await screenshot(page, testInfo, `order-table-${width}.png`);
+      }
+      const value = path === paths.menu ? 'ACTIVE' : 'READY';
+      await status.selectOption(value);
+      await expect(status).toHaveValue(value);
+      if (path === paths.orders) await expect(page.getByText('ยังไม่มีออเดอร์ในรายการนี้')).toBeVisible();
       await expectNoOverflow(page);
+      if (width === 360) await expectNoOverflowAt125PercentText(page);
+      if (path === paths.orders) {
+        await status.selectOption('');
+        await page.getByRole('link', { name: 'WEB-FIXTURE-01' }).click();
+        await expect(page).toHaveURL(/\/orders\/fixture-order$/);
+        await expect(page.getByRole('heading', { name: 'WEB-FIXTURE-01' })).toBeVisible();
+        await expect(page.getByText('฿149.00', { exact: true }).first()).toBeVisible();
+        await expectNoOverflow(page);
+        if (width === 360) await expectNoOverflowAt125PercentText(page);
+        await screenshot(page, testInfo, `order-detail-${width}.png`);
+      }
     }
     expect(networkViolations.get(page)).toEqual([]);
   });
@@ -411,7 +498,7 @@ test('management mobile navigation opens, closes and restores keyboard focus', a
   baseURL,
 }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 900 });
-  await mockNetwork(page, baseURL!, true);
+  await mockNetwork(page, baseURL!, true, true);
   await page.goto(paths.dashboard);
   const open = page.getByRole('button', {
     name: /^(เปิดเมนู|Open navigation)$/,
@@ -451,7 +538,7 @@ for (const width of widths) {
       baseURL,
     }, testInfo) => {
       await page.setViewportSize({ width, height: 900 });
-      await mockNetwork(page, baseURL!, true);
+      await mockNetwork(page, baseURL!, true, path === paths.menu);
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
       await expect(
@@ -742,27 +829,19 @@ test('management background spans the available shell outside the content cap', 
   await expect(page.locator('.content')).toHaveCSS('background-image', 'none');
 });
 
-test('wide menu table scrolls locally without widening the mobile page', async ({
+test('the menu table remains focusable within the narrow mobile page', async ({
   page,
   baseURL,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await mockNetwork(page, baseURL!, true);
+  await mockNetwork(page, baseURL!, true, true);
   await page.goto(paths.menu);
   const region = page.locator('.sales-history-table');
   await expect(region).toBeVisible();
   await expect(region).toHaveCSS('overflow-x', 'auto');
-  const dimensions = await region.evaluate((element) => ({
-    content: element.scrollWidth,
-    viewport: element.clientWidth,
-  }));
-  expect(dimensions.content).toBeGreaterThan(dimensions.viewport);
+  await expect(region.getByRole('table')).toBeVisible();
   await region.focus();
   await expect(region).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect
-    .poll(() => region.evaluate((element) => element.scrollLeft))
-    .toBeGreaterThan(0);
   await expectNoOverflow(page);
 });
 

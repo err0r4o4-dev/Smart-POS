@@ -824,7 +824,7 @@ paths:
     post:
       operationId: createCustomerCheckout
       security: []
-      description: Opens Stripe test Checkout for PromptPay. Requires an allowed Origin and tracking token; limited to 20 requests per IP per hour. Provider dispatch is idempotent and recovery may be required after an uncertain response.
+      description: Opens Stripe Checkout for PromptPay. Requires an allowed Origin and tracking token; limited to 20 requests per IP per hour. Provider dispatch is idempotent and recovery may be required after an uncertain response. When Stripe Connect is configured the session is a direct charge on the restaurant's connected account, frozen to that account with a 15-minute pay window and a 31-minute provider expiry; it returns 409 PAYMENTS_UNAVAILABLE (ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์) unless the restaurant's account is ready, connected and PromptPay-enabled, and never falls back to the platform account. Recovery always uses the attempt's own bound account, even after the restaurant disconnects.
       requestBody:
         required: true
         content:
@@ -1125,6 +1125,75 @@ paths:
         '503':
           {
             description: Dependency unavailable,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+  /api/v1/storefront-payments/stripe/connect-webhook:
+    post:
+      operationId: acceptConnectPaymentWebhook
+      security: []
+      description: Stripe Connect event signed with the platform's Connect signing secret, limited to 65536 bytes; no browser session or Origin. The event's connected account and mode must match the attempt's persisted binding before any evidence is recorded; events from other accounts return 404 without effects. A valid checkout event that arrives before its session is bound returns 503 RETRY_LATER so Stripe redelivers it. A paid result is recorded as PAID only with the provider's successful-payment time; otherwise it stays non-terminal for reconciliation. refund.updated and refund.failed only update a refund that an authorized owner already requested on that connected account, after matching account, mode, refund, PaymentIntent, amount and currency; a succeeded refund cancels the order and releases its hold once, and a terminal refund state never changes (a conflicting later result is kept for review). Authenticated events of unused types are acknowledged with 200. Duplicate events return the same acknowledgement.
+      parameters:
+        - {
+            name: Stripe-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: Verified event accepted, replayed or ignored
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [received]
+                    properties:
+                      received: { type: boolean, const: true }
+        '400':
+          {
+            description: Invalid signature, account or mode,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '404':
+          {
+            description: Event does not match a bound attempt,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '409':
+          {
+            description: Event conflicts with frozen evidence,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '503':
+          {
+            description: RETRY_LATER (session not yet bound) or Connect not configured,
             content:
               {
                 application/json:
@@ -19749,7 +19818,11 @@ components:
       properties:
         customer_checkout_enabled:
           type: boolean
-          description: Present in public storefront settings when customer Stripe test Checkout is enabled.
+          description: Present in public storefront settings when customer online payment is enabled. Kept for one release; use payment_mode.
+        payment_mode:
+          type: string
+          enum: ['off', test, live]
+          description: Public storefront settings only. live means real PromptPay payments to the restaurant's own Stripe account; test means Stripe test mode with no real money.
         assistant_enabled:
           type: boolean
           description: Present only when the local storefront assistant pilot is enabled.
@@ -20354,11 +20427,18 @@ components:
       type: object
       additionalProperties: false
       required: [state, amount_minor, currency]
+      description: Never contains the connected account, Checkout Session or PaymentIntent.
       properties:
         state:
-          { type: string, enum: [REQUESTED, OPEN, PROCESSING, EXPIRED, PAID] }
+          type: string
+          enum: [REQUESTED, OPEN, PROCESSING, CHECKING, EXPIRED, PAID]
+          description: CHECKING means the 15-minute pay window ended and SmartPOS is confirming the result with Stripe; the stock hold is kept and no new payment link is offered.
         amount_minor: { type: integer, format: int64 }
         currency: { type: string }
+        pay_by:
+          type: string
+          format: date-time
+          description: UTC end of the 15-minute PromptPay window for connected payments; omitted for legacy platform test attempts.
     PublicPaymentAttemptEnvelope:
       type: object
       additionalProperties: false

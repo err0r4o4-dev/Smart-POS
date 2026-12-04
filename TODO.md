@@ -1,0 +1,24 @@
+# TODO
+
+## Task 9: End-to-end test-mode acceptance and docs (owner chose: all but the walk)
+
+- [x] Step 1 prerequisite check: owner gates (Connect enabled, .env, stripe listen, secret rotation) not verifiable by agent; walk marked BLOCKED
+- [x] Step 5 full checks: gofmt/vet/go test, api-check race, root test/typecheck/lint/build
+- [x] Step 6 docs: payment-sandbox.md "Connected PromptPay" section, README env table, tasks.md T3.3 progress line (append only)
+- [x] Step 7 independent whole-branch review done: 0 critical, 5 important, 8 minor
+- [ ] Step 4 walk: BLOCKED on owner gates; owner checklist written in docs
+
+## Review fixes (owner: "fix all", 2026-12-04)
+
+Policy defaults chosen (safe, reversible): I3 escalate once with a STUCK review after the 24h late boundary, keep hold (no auto-release without evidence); I4 refuse a fresh create once the 30-min provider floor is gone (close as NOT_CREATED via worker, customer reorders); live mode needs explicit STRIPE_LIVE_PAYMENTS_APPROVED=true.
+
+- [x] I5 + M4: non-SmartPOS checkout / unbound account events acknowledged (tests first)
+- [x] I1: webhook PAID after release / late writes review (tests first)
+- [x] I2: no URL after pay_by on any connected path (tests first)
+- [x] I4: no fresh connected create without the 30-min provider floor; replay only (tests first)
+- [x] I3: one-time escalation review for long CHECKING / dedupe PROVIDER_UNREACHABLE (tests first)
+- [x] M1 legacy webhook rejects connected attempts; M2 reconcileReleased checks released; M5 line item name; M6 web live accepts only cs_live_; M7 live approval flag; M8 suspended orgs still reconciled
+- [x] M3 doc note on app.system_actor
+- [x] Full checks, migration down/up
+- [x] Independent re-review of fixes: all closed; N1 clock drift (important), N2, N3 fixed with tests; N4/N5 recorded as known minor
+- [x] Ledger, docs

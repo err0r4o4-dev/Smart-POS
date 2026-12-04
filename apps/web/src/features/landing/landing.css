@@ -564,16 +564,14 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  border-radius: var(--radius-control);
+  border-radius: var(--ui-radius-panel);
   background: var(--surface);
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 2px 8px rgb(40 30 10 / 7%);
+  box-shadow: 0 0 0 1px var(--border);
 }
 .landing-shop-cover {
   position: relative;
   min-block-size: var(--discovery-shop-cover-height);
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0;
   background: var(--primary-subtle);
 }
 .landing-shop-cover img {

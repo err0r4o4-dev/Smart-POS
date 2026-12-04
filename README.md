@@ -347,12 +347,17 @@ unit tests and mocked browser checks do not establish either.
 | `DATABASE_URL`               | Required native Go DB URL; derived by Compose                       | `postgres://smartpos_dev:<url-encoded-local-password>@127.0.0.1:5432/smartpos?sslmode=disable` |
 | `AUTH_TRUSTED_PROXY_IP`      | Exact trusted non-loopback peer; omit for direct native development | Compose derives it from `CADDY_PROXY_IP`                                                       |
 | `AI_SERVICE_NAME`            | FastAPI health service name (`AI_` prefix)                          | `smartpos-ai`; not passed by Compose today                                                     |
+| `STRIPE_PAYMENTS_MODE`       | Restaurant PromptPay via Stripe Connect: `off`, `test` or `live`    | `off`; `live` is not authorized in this repository                                             |
+| `STRIPE_PLATFORM_SECRET_KEY` | Server-only platform key; prefix must match the mode                | `sk_test_…` for `test`; never commit or paste                                                  |
+| `STRIPE_CONNECT_WEBHOOK_…`   | `STRIPE_CONNECT_WEBHOOK_SECRET`: Connect endpoint signing secret    | `whsec_…`; separate from `STRIPE_CUSTOMER_WEBHOOK_SECRET`                                      |
 
 Changing `GATEWAY_PORT` requires matching `PUBLIC_ORIGIN`. Change subnet and both fixed IPs together. Root overrides named `API_ADDR`, `DATABASE_URL` or `AUTH_TRUSTED_PROXY_IP` do not replace the fixed/derived Compose values. Production validation requires HTTPS origin, authenticated SMTP and trusted proxy; passing validation does not make this stack production-ready.
 
 ### Online-flow configuration status
 
 Compose forwards server-only `STRIPE_TEST_SECRET_KEY` for the development diagnostic and optional `SINGLE_STORE_ORGANIZATION_ID` for explicit existing-organization scoping. Never put keys/secrets in browser bundles, URLs or documentation. Native configuration also parses default-off `STRIPE_CUSTOMER_CHECKOUT_ENABLED` and server-only `STRIPE_CUSTOMER_WEBHOOK_SECRET`, but customer config is not forwarded to the storefront service or through Compose, and no customer Checkout/webhook/refund routes are registered. These are internal foundation settings, not instructions to enable a completed customer flow. Implementation remains paused; this refresh does not change environment files or start services.
+
+Restaurant PromptPay through Stripe Connect (direct charges to the restaurant's own Stripe account) uses the three `STRIPE_PAYMENTS_MODE` / `STRIPE_PLATFORM_SECRET_KEY` / `STRIPE_CONNECT_WEBHOOK_SECRET` settings above. When the mode is `test` or `live`, new orders never fall back to the platform account. Setup, the test-mode acceptance checklist and the go-live checklist are in [docs/architecture/payment-sandbox.md](docs/architecture/payment-sandbox.md#connected-promptpay-stripe-connect). End-to-end test-mode acceptance has not been run yet, and live mode is not authorized.
 
 ### Verification configuration
 

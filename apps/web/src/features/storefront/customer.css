@@ -351,8 +351,7 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  border-radius: var(--ui-radius-panel);
 }
 .customer-shop-cover {
   position: relative;

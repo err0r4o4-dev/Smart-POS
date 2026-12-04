@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -709,6 +710,38 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 			t.Fatal(problem)
 		}
 		paymentPersistenceAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "payment-fixture"), first.Organization.ID)
+	})
+	t.Run("stripe connect payments", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c5a00000-0000-4000-8000-000000000010", createInput("CONNECTPAY"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectPaymentsAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "connect-pay"))
+	})
+	t.Run("stripe connect payment reviews", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c5b00000-0000-4000-8000-000000000010", createInput("CONNECTREVIEW"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectReviewAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "connect-review"))
+	})
+	t.Run("stripe connect refunds", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c7a00000-0000-4000-8000-000000000010", createInput("CONNECTREFUND"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectRefundsAcceptance(t, ctx, multi, ownerSession, state.Organization.ID, seedShop(state, "connect-refund"))
+	})
+	t.Run("stripe connect payment worker", func(t *testing.T) {
+		for part, key := range map[int]string{1: "c6a00000-0000-4000-8000-000000000010", 2: "c6a00000-0000-4000-8000-000000000020", 3: "c6a00000-0000-4000-8000-000000000030", 4: "c6a00000-0000-4000-8000-000000000040", 5: "c6a00000-0000-4000-8000-000000000050"} {
+			t.Run(fmt.Sprintf("part %d", part), func(t *testing.T) {
+				state, problem := multi.Create(ctx, owner.ID, key, createInput(fmt.Sprintf("CONNECTWORKER%d", part)))
+				if problem != nil {
+					t.Fatal(problem)
+				}
+				paymentWorkerAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, fmt.Sprintf("connect-worker-%d", part)), part)
+			})
+		}
 	})
 	t.Run("stripe connect payment schema", func(t *testing.T) {
 		state, problem := multi.Create(ctx, owner.ID, "c5900000-0000-4000-8000-000000000010", createInput("CONNECTSCHEMA"))

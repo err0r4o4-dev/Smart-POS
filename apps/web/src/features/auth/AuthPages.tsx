@@ -97,11 +97,11 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { signIn, signInWithGoogleLink } = useAuth();
   const linkingGoogle = params.get('google') === 'link_required';
-  const destination = safeReturnTo(
+  const returnTo =
     (linkingGoogle && params.get('returnTo') === paths.workspace
       ? pendingGoogleReturn()
-      : null) ?? params.get('returnTo'),
-  );
+      : null) ?? params.get('returnTo');
+  const destination = safeReturnTo(returnTo, paths.setup);
   useEffect(() => {
     if (params.has('google') && !linkingGoogle) clearGoogleReturn();
   }, [params, linkingGoogle]);
@@ -211,7 +211,7 @@ export function LoginPage() {
       <div className="auth-links">
         <div className="auth-link-register-prompt">
           <span>{t('auth.noAccountYet')}</span>
-          <Link to={authLink(paths.register, destination)}>
+          <Link to={authLink(paths.register, returnTo ?? '/')}>
             {t('auth.createAccount')}
             <ChevronRight size={18} aria-hidden="true" />
           </Link>

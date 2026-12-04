@@ -3804,7 +3804,7 @@ paths:
       security: [{ sessionCookie: [] }]
       description: >-
         Requires live MFA assurance for this authenticated session, including an
-        empty list. Missing assurance returns 403 MFA_REQUIRED; invalid or expired
+        empty list, unless every owned store is a pre-launch restaurant draft. Missing assurance returns 403 MFA_REQUIRED; invalid or expired
         authentication returns 401 UNAUTHENTICATED. No organization data is
         returned on denial. Complete verification in account security and retry
         explicitly. Active OWNER and single-store filters remain authoritative.
@@ -3836,7 +3836,8 @@ paths:
       security: [{ sessionCookie: [] }]
       description: >-
         Requires a verified account and live MFA assurance for this authenticated
-        session, including replay. Atomically creates organization, OWNER
+        session, including replay. A RESTAURANT may be created as a pre-launch
+        draft with a live primary session when the Owner has no launched store. Atomically creates organization, OWNER
         membership, active main branch, default THB/Asia-Bangkok configuration
         and audit. If organization code is omitted, the server generates it; if
         branch is omitted, the main branch is named สาขาหลัก with code MAIN.
@@ -3877,7 +3878,7 @@ paths:
     get:
       operationId: getOrganization
       security: [{ sessionCookie: [] }]
-      description: Returns the same independently authorized Context as the context endpoint; requires live session MFA assurance (403 MFA_REQUIRED), current active OWNER membership and organization scope. Invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload.
+      description: Returns the same independently authorized Context as the context endpoint; requires live session MFA assurance (403 MFA_REQUIRED) unless the organization is a pre-launch restaurant draft, current active OWNER membership and organization scope. Invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload.
       responses:
         '200': { $ref: '#/components/responses/OrganizationContext' }
         '401': { $ref: '#/components/responses/AuthError' }
@@ -3928,7 +3929,7 @@ paths:
     get:
       operationId: organizationContext
       security: [{ sessionCookie: [] }]
-      description: Live session MFA assurance and active OWNER membership revalidated on every call, including after organization lock waits and before returning private data. Only ACTIVE authorized branches. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload. Account security remains accessible independently. This is not a five-minute sensitive-action authorization grant; List and other business endpoints are separate enforcement boundaries.
+      description: Live session MFA assurance (or, for a pre-launch restaurant draft, a live email-verified primary session) and active OWNER membership revalidated on every call, including after organization lock waits and before returning private data. Only ACTIVE authorized branches. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload. Account security remains accessible independently. This is not a five-minute sensitive-action authorization grant; List and other business endpoints are separate enforcement boundaries.
       responses:
         '200': { $ref: '#/components/responses/OrganizationContext' }
         '401': { $ref: '#/components/responses/AuthError' }
@@ -18279,7 +18280,7 @@ paths:
       operationId: getRestaurantSetup
       security:
         - sessionCookie: []
-      description: Owner-only, verified-account setup progress and server-authoritative readiness. Omit branch_id for organization-scoped restaurant setup without branch, stock, terminal or shift infrastructure. Organization-scoped and explicit retained-branch reads require live session MFA, rechecked after query waits before returning private state; missing assurance returns 403 MFA_REQUIRED and invalid or expired authentication returns 401 UNAUTHENTICATED, without data. An explicit branch_id selects retained legacy setup with the same independent MFA authorization; no branch is chosen automatically. No setup data is returned for a foreign organization. Organization-scoped setup does not yet enable legacy branch-bound ordering or settlement. Organization-scoped setup writes and matching replays also require independent live MFA authorization.
+      description: Owner-only, verified-account setup progress and server-authoritative readiness. Omit branch_id for organization-scoped restaurant setup without branch, stock, terminal or shift infrastructure. Organization-scoped and explicit retained-branch reads accept a live primary session for a pre-launch draft and otherwise require live session MFA, rechecked after query waits before returning private state; missing assurance returns 403 MFA_REQUIRED and invalid or expired authentication returns 401 UNAUTHENTICATED, without data. An explicit branch_id selects retained legacy setup with the same independent MFA authorization; no branch is chosen automatically. No setup data is returned for a foreign organization. Organization-scoped setup does not yet enable legacy branch-bound ordering or settlement. Setup writes follow the same pre-launch draft rule; completion and Stripe onboarding/refresh always require live session MFA.
       parameters:
         - name: branch_id
           in: query
@@ -18306,7 +18307,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupProfile
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security:
         - sessionCookie: []
       parameters:
@@ -18431,7 +18432,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupServices
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -18463,7 +18464,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupTables
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       summary: Save tables and optionally issue QR codes; native edits preserve still-active QR codes unless generation is requested.
       security: [{ sessionCookie: [] }]
       parameters:
@@ -18495,7 +18496,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupMenu
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -18526,7 +18527,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupPayments
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -18611,7 +18612,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupOrders
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -18642,7 +18643,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     post:
       operationId: completeRestaurantSetup
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization. The server validates required restaurant profile, service modes, dine-in tables, payment and order settings, starts the 30-day trial and records audit state in one transaction. Store coordinates are optional and are not collected during setup. Menu items are optional and can be added after setup; missing menu items or legacy menu-step progress do not block completion. Other missing prerequisites return conflict and never fabricate readiness.
+      description: Opening the store is the MFA boundary for first-time setup. Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization. The server validates required restaurant profile, service modes, dine-in tables, payment and order settings, starts the 30-day trial and records audit state in one transaction. Store coordinates are optional and are not collected during setup. Menu items are optional and can be added after setup; missing menu items or legacy menu-step progress do not block completion. Other missing prerequisites return conflict and never fabricate readiness.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'

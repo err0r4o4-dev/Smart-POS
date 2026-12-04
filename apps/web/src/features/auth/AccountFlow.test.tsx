@@ -43,6 +43,7 @@ function journey(path = '/login') {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/" element={<h1>Public home</h1>} />
+          <Route path="/setup" element={<h1>Store setup</h1>} />
           <Route path="/shop/:slug/cart" element={<h1>Original cart</h1>} />
           <Route
             path="/verify-email"
@@ -83,13 +84,14 @@ it('keeps an existing unverified session out of a direct private route', async (
 });
 
 it.each([
-  ['/login', 'Public home'],
+  ['/login', 'Store setup'],
+  ['/login?returnTo=%2F', 'Public home'],
   [
     '/login?returnTo=%2Fshop%2Fbistro%2Fcart%3Ffulfillment%3DPICKUP',
     'Original cart',
   ],
   ['/login?returnTo=%2Fworkspace', 'Private workspace'],
-  ['/login?returnTo=%2F%2Fexample.test', 'Public home'],
+  ['/login?returnTo=%2F%2Fexample.test', 'Store setup'],
 ])('routes a verified login from %s to %s', async (path, heading) => {
   requests.login.mockResolvedValue({
     ...session,

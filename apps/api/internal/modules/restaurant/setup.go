@@ -755,11 +755,25 @@ func setupMenuSKU(item SetupMenuItemInput) string {
 	return "SETUP_" + strings.ToUpper(hex.EncodeToString(digest[:]))
 }
 
+// beginSetup authorizes retained branch setup drafts, accepting a primary
+// session until the restaurant launches. Completion uses beginSetupMFA.
 func beginSetup(ctx context.Context, service *Service, user, org, branch string) (*organization.Authorization, string, error) {
+	return beginSetupWith(ctx, service, user, org, branch, true)
+}
+
+func beginSetupMFA(ctx context.Context, service *Service, user, org, branch string) (*organization.Authorization, string, error) {
+	return beginSetupWith(ctx, service, user, org, branch, false)
+}
+
+func beginSetupWith(ctx context.Context, service *Service, user, org, branch string, draft bool) (*organization.Authorization, string, error) {
 	if service.Organization == nil || service.Organization.Pool == nil {
 		return nil, "", ErrSetupUnavailable
 	}
-	authorization, err := service.Organization.AuthorizeMFA(ctx, user, org, "organization.update")
+	authorize := service.Organization.AuthorizeMFA
+	if draft {
+		authorize = service.Organization.AuthorizeSetup
+	}
+	authorization, err := authorize(ctx, user, org, "organization.update")
 	if err != nil {
 		return nil, "", err
 	}
@@ -1409,7 +1423,8 @@ func (service *Service) Complete(ctx context.Context, user, org, branch, key str
 	if err := validateSetupIdempotencyKey(key); err != nil {
 		return SetupState{}, err
 	}
-	authorization, branch, err := beginSetup(ctx, service, user, org, branch)
+	// Opening the store is the MFA boundary for first-time setup.
+	authorization, branch, err := beginSetupMFA(ctx, service, user, org, branch)
 	if err != nil {
 		return SetupState{}, err
 	}

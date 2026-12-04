@@ -75,7 +75,6 @@ import {
 } from './setup-api';
 import { validateStoreProfile, type ProfileErrors } from './setup-validation';
 import { ApiError } from '../../lib/api';
-import { getMFAStatus } from '../auth/mfa-api';
 import { authLink } from '../auth/auth-destination';
 import { MFARequiredState } from './MFARequiredState';
 import {
@@ -770,11 +769,17 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
     if (!stripeScope || stripePending) return;
     setStripePending(true);
     setStripeError('');
+    setRecovery(null);
     startStripeOnboarding({ organizationID: stripeScope, branchID: '' }, csrf)
       .then((url) => window.location.assign(url))
-      .catch(() => {
+      .catch((failure: unknown) => {
         if (!activeRef.current) return;
         setStripePending(false);
+        // Connecting a payout account is the MFA boundary during setup.
+        if (failure instanceof ApiError && failure.code === 'MFA_REQUIRED') {
+          setRecovery('mfa');
+          return;
+        }
         setStripeError(t('organization.setupStripeError'));
       });
   };
@@ -1065,10 +1070,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         };
         let nextContext = setupContext;
         if (!nextContext) {
-          const assurance = await getMFAStatus();
-          if (!activeRef.current) return;
-          if (!assurance.session_verified)
-            throw new ApiError(403, '', undefined, 'MFA_REQUIRED');
+          // A new restaurant is a draft; MFA is asked for at Stripe and completion.
           const key = await reserveCreationKey(
             state.session.user.id,
             JSON.stringify(payload),

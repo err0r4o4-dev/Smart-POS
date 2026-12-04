@@ -19,11 +19,14 @@ const publicParameters = new Set([
   'page',
 ]);
 
-export function safeReturnTo(value: string | null): string {
-  if (!value || value.length > 2048) return '/';
+export function safeReturnTo(
+  value: string | null,
+  fallback: '/' | typeof paths.setup = '/',
+): string {
+  if (!value || value.length > 2048) return fallback;
   if (accountRoutes.has(value)) return value;
   const [pathname, query] = value.split('#', 1)[0].split('?', 2);
-  if (!publicRoutes.test(pathname)) return '/';
+  if (!publicRoutes.test(pathname)) return fallback;
   const source = new URLSearchParams(query);
   const destination = new URLSearchParams();
   // Never copy tracking or table-access credentials into an authentication URL.

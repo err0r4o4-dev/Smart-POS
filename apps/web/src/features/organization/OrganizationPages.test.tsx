@@ -271,26 +271,46 @@ afterEach(() => {
   });
 });
 
-it('requires MFA before reserving or sending a store creation', async () => {
+it('creates a store before MFA so the owner can finish the setup details first', async () => {
   mocks.role = null;
   mocks.mfaStatus.mockResolvedValue({
     enabled: false,
     session_verified: false,
   });
+  mocks.request.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/organizations'
+        ? {
+            organization: { id: 'org-new' },
+            branches: [{ id: 'branch-new' }],
+          }
+        : { ...setupState },
+    ),
+  );
   renderSetup(['/setup'], true);
   fireEvent.change(screen.getByLabelText('Store name'), {
     target: { value: 'New store' },
   });
   fillRequiredContactAndAddress(true);
   fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/organizations',
+      expect.objectContaining({ method: 'POST' }),
+    ),
+  );
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/organizations/org-new/restaurant/setup/profile',
+      expect.objectContaining({ method: 'PUT' }),
+    ),
+  );
+  expect(mocks.mfaStatus).not.toHaveBeenCalled();
   expect(
-    await screen.findByRole('link', {
+    screen.queryByRole('link', {
       name: 'Open two-step verification (new tab)',
     }),
-  ).toHaveAttribute('href', '/security');
-  expect(mocks.request).not.toHaveBeenCalled();
-  expect(sessionStorage.getItem('smartpos-creation:user')).toBeNull();
-  expect(screen.getByLabelText('Store name')).toHaveValue('New store');
+  ).not.toBeInTheDocument();
 });
 
 it('keeps the same creation key across MFA errors and remounts, and blocks changed details', async () => {
@@ -732,6 +752,40 @@ it('offers to connect Stripe and sends the owner to the hosted onboarding link',
   expect(screen.getByLabelText(/PromptPay/)).toBeDisabled();
 });
 
+it('asks for MFA when connecting Stripe from a session without MFA', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  renderOrganizationSetup({
+    connected: false,
+    ready: false,
+    details_submitted: false,
+    disconnected: false,
+  });
+  mocks.request.mockImplementation((path: string) =>
+    path.endsWith('/stripe/onboarding')
+      ? Promise.reject(
+          new ApiError(403, 'MFA required', undefined, 'MFA_REQUIRED'),
+        )
+      : Promise.resolve(
+          stripeSetupState({
+            connected: false,
+            ready: false,
+            details_submitted: false,
+            disconnected: false,
+          }),
+        ),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+  );
+  expect(
+    await screen.findByRole('link', {
+      name: 'ไปที่การยืนยันตัวตน 2 ขั้นตอน (เปิดแท็บใหม่)',
+    }),
+  ).toHaveAttribute('href', '/security');
+  expect(assign).not.toHaveBeenCalled();
+});
+
 it('enables PromptPay and shows the masked payout bank once Stripe is ready', async () => {
   renderOrganizationSetup({
     connected: true,
@@ -839,7 +893,7 @@ it('creates and saves a profile using only visible store fields', async () => {
   });
   expect(screen.queryByLabelText('ประเภทร้าน')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('อีเมลร้าน')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('โทรศัพท์ร้าน'), {
+  fireEvent.change(screen.getByLabelText('หมายเลขโทรศัพท์ร้าน'), {
     target: { value: '0812345678' },
   });
   fireEvent.change(screen.getByLabelText('บ้านเลขที่ / เลขที่ตั้งร้าน'), {
@@ -1525,7 +1579,9 @@ it('preserves server table and zone codes on save', async () => {
 
 function fillRequiredContactAndAddress(english = false) {
   fireEvent.change(
-    screen.getByLabelText(english ? 'Store phone' : 'โทรศัพท์ร้าน'),
+    screen.getByLabelText(
+      english ? 'Store phone number' : 'หมายเลขโทรศัพท์ร้าน',
+    ),
     { target: { value: '0812345678' } },
   );
   fireEvent.change(
@@ -1559,7 +1615,7 @@ async function completeProfile() {
   fireEvent.change(screen.getByLabelText('ชื่อร้าน'), {
     target: { value: 'ร้านตัวอย่าง' },
   });
-  fireEvent.change(screen.getByLabelText('โทรศัพท์ร้าน'), {
+  fireEvent.change(screen.getByLabelText('หมายเลขโทรศัพท์ร้าน'), {
     target: { value: '0812345678' },
   });
   fireEvent.change(screen.getByLabelText('จังหวัด'), {
@@ -2183,7 +2239,7 @@ it('renders standalone form layout without backoffice sidebar or hero panel', ()
   expect(
     screen.queryByPlaceholderText('เช่น contact@velocafe.com'),
   ).not.toBeInTheDocument();
-  expect(screen.getByPlaceholderText('เช่น 061-507-1665')).toBeVisible();
+  expect(screen.getByPlaceholderText('เช่น 081-234-5678')).toBeVisible();
   expect(screen.getByPlaceholderText('เช่น 99/9 หมู่ 3 ถนน...')).toBeVisible();
   expect(
     screen.getByPlaceholderText(
@@ -2326,16 +2382,16 @@ it('saves standard address fields in the existing profile contract and restores 
 it('requires visible profile fields but keeps description optional', async () => {
   renderSetup();
   expect(screen.getByLabelText('คำอธิบายร้าน')).not.toBeRequired();
-  expect(screen.getByLabelText('โทรศัพท์ร้าน')).toBeRequired();
+  expect(screen.getByLabelText('หมายเลขโทรศัพท์ร้าน')).toBeRequired();
   expect(screen.getByLabelText('บ้านเลขที่ / เลขที่ตั้งร้าน')).toBeRequired();
   expect(screen.getByLabelText('จังหวัด')).toBeRequired();
   fireEvent.change(screen.getByLabelText('ชื่อร้าน'), {
     target: { value: 'ร้านใหม่' },
   });
   fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-  expect(screen.getByLabelText('โทรศัพท์ร้าน')).toHaveAccessibleDescription(
-    'กรอกโทรศัพท์ร้าน',
-  );
+  expect(
+    screen.getByLabelText('หมายเลขโทรศัพท์ร้าน'),
+  ).toHaveAccessibleDescription('กรุณากรอกหมายเลขโทรศัพท์ร้าน');
   expect(
     screen.getByLabelText('บ้านเลขที่ / เลขที่ตั้งร้าน'),
   ).toHaveAccessibleDescription('กรอกบ้านเลขที่ / เลขที่ตั้งร้าน');

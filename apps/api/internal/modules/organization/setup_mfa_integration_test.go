@@ -30,6 +30,9 @@ func verifyRetainedSetupReadMFA(t *testing.T, ctx context.Context, pool, admin *
 
 func verifySetupReadMFA(t *testing.T, ctx context.Context, pool, admin *pgxpool.Pool, auth identity.Handler, organizations *organization.Service, user, org, branch, primaryToken string, primary context.Context, assured testsupport.MFASession) {
 	t.Helper()
+	// Pre-launch drafts accept a primary session (draft_setup_integration_test);
+	// this regression covers launched stores, which still require MFA.
+	markLaunched(t, ctx, admin, org, "acct_LaunchedRead"+map[bool]string{true: "Branch", false: "Org"}[branch != ""])
 	service := &restaurant.Service{Organization: organizations}
 	denied := func(request context.Context, actor string, want error) {
 		t.Helper()

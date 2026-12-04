@@ -12,11 +12,27 @@ import (
 	"smartpos/api/internal/modules/organization"
 )
 
+// beginOrganizationSetup requires MFA. It guards completion, Stripe onboarding
+// and every post-launch restaurant operation that reuses it.
 func (service *Service) beginOrganizationSetup(ctx context.Context, user, org string) (*organization.Authorization, error) {
+	return service.beginOrganizationSetupWith(ctx, user, org, false)
+}
+
+// beginOrganizationSetupDraft accepts a primary session while the restaurant
+// has not launched, so the Owner can finish setup details before MFA.
+func (service *Service) beginOrganizationSetupDraft(ctx context.Context, user, org string) (*organization.Authorization, error) {
+	return service.beginOrganizationSetupWith(ctx, user, org, true)
+}
+
+func (service *Service) beginOrganizationSetupWith(ctx context.Context, user, org string, draft bool) (*organization.Authorization, error) {
 	if service.Organization == nil || service.Organization.Pool == nil {
 		return nil, ErrSetupUnavailable
 	}
-	authorization, err := service.Organization.AuthorizeMFA(ctx, user, org, "organization.update")
+	authorize := service.Organization.AuthorizeMFA
+	if draft {
+		authorize = service.Organization.AuthorizeSetup
+	}
+	authorization, err := authorize(ctx, user, org, "organization.update")
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +53,7 @@ func (service *Service) beginOrganizationSetup(ctx context.Context, user, org st
 }
 
 func (service *Service) organizationSetup(ctx context.Context, user, org string) (SetupState, error) {
-	authorization, err := service.beginOrganizationSetup(ctx, user, org)
+	authorization, err := service.beginOrganizationSetupDraft(ctx, user, org)
 	if err != nil {
 		return SetupState{}, err
 	}
@@ -195,7 +211,12 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 	if err := validateSetupIdempotencyKey(key); err != nil {
 		return SetupState{}, err
 	}
-	authorization, err := service.beginOrganizationSetup(ctx, user, org)
+	begin := service.beginOrganizationSetupDraft
+	if operation == "complete" {
+		// Opening the store is the MFA boundary for first-time setup.
+		begin = service.beginOrganizationSetup
+	}
+	authorization, err := begin(ctx, user, org)
 	if err != nil {
 		return SetupState{}, err
 	}

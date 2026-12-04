@@ -230,6 +230,13 @@ func (service *Service) List(ctx context.Context, userID string) ([]Organization
 	}
 	defer tx.Rollback(ctx)
 	access, err := identity.RequireMFA(ctx, tx, userID)
+	if errors.Is(err, identity.ErrMFARequired) {
+		// A primary session may list only while every owned store is a
+		// pre-launch restaurant draft; any launched store keeps requiring MFA.
+		if access, err = service.draftOnlyAccess(ctx, tx, userID); err != nil {
+			return nil, err
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -262,12 +269,25 @@ func (service *Service) Context(ctx context.Context, userID, orgID string) (Cont
 	}
 	defer tx.Rollback(ctx)
 	access, err := identity.RequireMFA(ctx, tx, userID)
+	if errors.Is(err, identity.ErrMFARequired) {
+		access, err = identity.RequireSession(ctx, tx, userID)
+	}
 	if err != nil {
 		return Context{}, err
 	}
 	actor, err := authorizeTransaction(ctx, tx, userID, orgID, "organization.read")
 	if err != nil {
 		return Context{}, err
+	}
+	if access.SessionOnly() {
+		// The organization row is locked above, so a concurrent launch is seen.
+		draft, problem := preLaunch(ctx, tx, orgID)
+		if problem != nil {
+			return Context{}, problem
+		}
+		if !draft {
+			return Context{}, identity.ErrMFARequired
+		}
 	}
 	if err = access.Recheck(ctx); err != nil {
 		return Context{}, err
@@ -327,6 +347,14 @@ func (service *Service) create(ctx context.Context, userID, key string, input Cr
 		return Context{}, err
 	}
 	access, err := identity.RequireMFA(ctx, tx, userID)
+	if errors.Is(err, identity.ErrMFARequired) && input.BusinessType == "RESTAURANT" {
+		// A new restaurant starts as a pre-launch draft; MFA is required later
+		// to connect Stripe and to complete setup (open the store).
+		// An Owner who already runs a launched store must still use MFA.
+		if access, err = identity.RequireSession(ctx, tx, userID); err == nil {
+			err = service.ownedStoresAreDrafts(ctx, tx, userID, orgID)
+		}
+	}
 	if err != nil {
 		return Context{}, err
 	}

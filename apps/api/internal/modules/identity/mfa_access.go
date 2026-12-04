@@ -20,6 +20,37 @@ type MFAAccess struct {
 	sessionID string
 	factorID  string
 	recent    bool
+	// primary accepts a live primary session without MFA assurance. Only
+	// owner setup drafts that are not yet live may use it (RequireSession).
+	primary bool
+}
+
+// RequireSession takes the same security locks as RequireMFA but accepts a live
+// primary-only session for an active, email-verified account. It exists for
+// pre-launch store setup drafts only; anything that moves money, connects a
+// payout account or opens the store must use RequireMFA.
+func RequireSession(ctx context.Context, tx pgx.Tx, userID string) (*MFAAccess, error) {
+	session := SessionFromContext(ctx)
+	if tx == nil || session.ID == "" || userID == "" || session.User.ID != userID {
+		return nil, ErrInvalidToken
+	}
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR NO KEY UPDATE`, userID).Scan(&locked); err != nil {
+		return nil, mfaAccessError(err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM auth_sessions WHERE id=$1 AND user_id=$2 FOR SHARE`, session.ID, userID).Scan(&locked); err != nil {
+		return nil, mfaAccessError(err)
+	}
+	access := &MFAAccess{tx: tx, userID: userID, sessionID: session.ID, primary: true}
+	if err := access.Recheck(ctx); err != nil {
+		return nil, err
+	}
+	return access, nil
+}
+
+// SessionOnly reports whether the access was granted without MFA assurance.
+func (access *MFAAccess) SessionOnly() bool {
+	return access == nil || access.primary
 }
 
 // RequireMFA acquires security locks before any business locks. The caller owns
@@ -75,6 +106,21 @@ func (access *MFAAccess) Recheck(ctx context.Context) error {
 	session := SessionFromContext(ctx)
 	if session.ID != access.sessionID || session.User.ID != access.userID {
 		return ErrInvalidToken
+	}
+	if access.primary {
+		var account, live bool
+		err := access.tx.QueryRow(ctx, `WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS now)
+		 SELECT u.status='ACTIVE' AND u.email_verified_at IS NOT NULL AND u.email_verified_at<=d.now,
+		 s.revoked_at IS NULL AND s.created_at<=d.now AND s.expires_at>d.now
+		 FROM auth_sessions s JOIN users u ON u.id=s.user_id CROSS JOIN decision d
+		 WHERE s.id=$1 AND s.user_id=$2`, access.sessionID, access.userID).Scan(&account, &live)
+		if err != nil {
+			return mfaAccessError(err)
+		}
+		if !account || !live {
+			return ErrInvalidToken
+		}
+		return nil
 	}
 	var account, live, assured, recent bool
 	err := access.tx.QueryRow(ctx, `WITH decision AS MATERIALIZED (SELECT clock_timestamp() AS now)

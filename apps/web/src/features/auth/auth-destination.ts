@@ -1,7 +1,7 @@
 import { paths } from '../../app/routes';
 
 const publicRoutes =
-  /^(?:\/|\/areas(?:\/[a-z0-9-]+)?|\/shop(?:\/[a-z0-9-]+(?:\/(?:cart|checkout))?)?)$/i;
+  /^(?:\/|\/merchants|\/areas(?:\/[a-z0-9-]+)?|\/shop(?:\/[a-z0-9-]+(?:\/(?:cart|checkout))?)?)$/i;
 const accountRoutes = new Set<string>([
   paths.setup,
   paths.security,

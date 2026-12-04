@@ -48,9 +48,9 @@ export function LandingFooter({ directory = false }: { directory?: boolean }) {
     {
       title: 'landing.footerMerchants',
       links: [
-        ['landing.footerRegister', '/#for-merchants'],
-        ['landing.footerMerchantGuide', paths.help],
-        ['landing.footerPricing', paths.help],
+        ['landing.footerRegister', paths.merchants],
+        ['landing.footerMerchantGuide', `${paths.merchants}#guide`],
+        ['landing.footerPricing', `${paths.merchants}#pricing`],
       ],
     },
     {

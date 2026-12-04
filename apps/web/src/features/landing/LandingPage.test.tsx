@@ -297,8 +297,14 @@ it('provides the reference footer without a duplicate language selector', () => 
     expect(footer.getByRole('heading', { name })).toBeVisible();
   expect(footer.getByRole('link', { name: 'สมัครร้านค้า' })).toHaveAttribute(
     'href',
-    '/#for-merchants',
+    '/merchants',
   );
+  expect(
+    footer.getByRole('link', { name: 'วิธีใช้งานร้านค้า' }),
+  ).toHaveAttribute('href', '/merchants#guide');
+  expect(
+    footer.getByRole('link', { name: 'แพ็กเกจและค่าบริการ' }),
+  ).toHaveAttribute('href', '/merchants#pricing');
   expect(footer.getByRole('link', { name: 'หมวดหมู่อาหาร' })).toHaveAttribute(
     'href',
     '#landing-categories',
@@ -397,7 +403,9 @@ it('shows all user stores instead of nearby stores when signed in', async () => 
   ).not.toBeInTheDocument();
   const list = await screen.findByRole('list', { name: 'ร้านค้าของคุณ' });
   expect(within(list).getAllByRole('listitem')).toHaveLength(5);
-  expect(within(list).getByRole('link', { name: 'ร้านของฉัน 5' })).toBeVisible();
+  expect(
+    within(list).getByRole('link', { name: 'ร้านของฉัน 5' }),
+  ).toBeVisible();
   expect(
     fetchMock.mock.calls.some(([url]) => url === '/api/v1/storefronts/mine'),
   ).toBe(true);

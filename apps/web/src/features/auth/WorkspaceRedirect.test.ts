@@ -40,3 +40,7 @@ it('keeps the directory page and all selected public filters', () => {
   const directory = '/shop?q=noodles&filter=open&filter=delivery&page=2';
   expect(safeReturnTo(directory)).toBe(directory);
 });
+it('allows returning to the public merchant onboarding gateway', () => {
+  expect(safeReturnTo('/merchants')).toBe('/merchants');
+  expect(safeReturnTo('/merchants?next=//example.test')).toBe('/merchants');
+});

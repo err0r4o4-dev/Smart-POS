@@ -28,6 +28,11 @@ export const PaymentSandboxPage = lazy(() =>
   })),
 );
 
+export const MerchantRegisterPage = lazy(() =>
+  import('../features/landing/MerchantRegisterPage').then((module) => ({
+    default: module.MerchantRegisterPage,
+  })),
+);
 export const LandingPage = lazy(() =>
   import('../features/landing/LandingPage').then((module) => ({
     default: module.LandingPage,

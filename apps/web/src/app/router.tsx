@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from 'react';
 import {
   LandingPage,
+  MerchantRegisterPage,
   StorefrontPage,
   ShopCartPage,
   ShopTrackingPage,
@@ -109,6 +110,16 @@ const routes: RouteObject[] = [
         <LandingPage />
         <ScrollToPublicSection id="for-merchants" />
         <ScrollToPublicSection id="landing-categories" />
+      </>
+    ),
+  },
+  {
+    path: paths.merchants,
+    element: (
+      <>
+        <MerchantRegisterPage />
+        <ScrollToPublicSection id="guide" />
+        <ScrollToPublicSection id="pricing" />
       </>
     ),
   },

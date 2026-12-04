@@ -7,6 +7,7 @@ import { dashboard } from './dashboard';
 import { help } from './help';
 import { inventory } from './inventory';
 import { landing } from './landing';
+import { merchants } from './merchants';
 import { loyalty } from './loyalty';
 import { organization } from './organization';
 import { pos } from './pos';
@@ -42,6 +43,7 @@ export const messages = {
     help: help.th,
     inventory: inventory.th,
     landing: landing.th,
+    merchants: merchants.th,
     loyalty: loyalty.th,
     organization: organization.th,
     pos: pos.th,
@@ -70,6 +72,7 @@ export const messages = {
     help: help.en,
     inventory: inventory.en,
     landing: landing.en,
+    merchants: merchants.en,
     loyalty: loyalty.en,
     organization: organization.en,
     pos: pos.en,

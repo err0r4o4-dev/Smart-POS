@@ -54,14 +54,14 @@ vi.mock('../../app/AuthProvider', () => ({
   }),
 }));
 
-function renderMerchantPage() {
+function renderMerchantPage(entry = '/merchants') {
   return render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <MemoryRouter initialEntries={['/merchants']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/merchants" element={<MerchantRegisterPage />} />
         </Routes>
@@ -148,9 +148,15 @@ describe('MerchantRegisterPage', () => {
     expect(
       screen.getByRole('region', { name: 'วิธีใช้งานและขั้นตอนเปิดร้านค้า' }),
     ).toHaveAttribute('id', 'guide');
+    const pricingSection = screen.getByRole('region', {
+      name: 'แพ็กเกจและค่าบริการ',
+    });
+    expect(pricingSection).toHaveAttribute('id', 'pricing');
     expect(
-      screen.getByRole('region', { name: 'แพ็กเกจและค่าบริการ' }),
-    ).toHaveAttribute('id', 'pricing');
+      within(pricingSection).getByRole('link', {
+        name: 'ดูแพ็กเกจและเปรียบเทียบราคาทั้งหมด',
+      }),
+    ).toHaveAttribute('href', '/merchants/pricing');
 
     const gateway = within(
       screen.getByRole('region', { name: 'สถานะการสมัครร้านค้า' }),
@@ -305,5 +311,69 @@ describe('MerchantRegisterPage', () => {
     expect(screen.getByRole('contentinfo').textContent).not.toMatch(
       /[\u0e01-\u0e3a\u0e40-\u0e5b]/i,
     );
+  });
+
+  it('preserves selected plan and billing parameters through registration and setup links', async () => {
+    const anonymousView = renderMerchantPage(
+      '/merchants?plan=pro&billing=yearly',
+    );
+
+    const gateway = within(
+      screen.getByRole('region', { name: 'สถานะการสมัครร้านค้า' }),
+    );
+    expect(gateway.getByText('แพ็กเกจที่เลือก')).toBeVisible();
+    expect(gateway.getByText('Pro · รายปี')).toBeVisible();
+    expect(
+      gateway.getByRole('link', { name: 'เปลี่ยนแพ็กเกจ' }),
+    ).toHaveAttribute('href', '/merchants/pricing');
+    expect(
+      gateway.getByRole('link', { name: 'สมัครบัญชีเพื่อเปิดร้าน' }),
+    ).toHaveAttribute(
+      'href',
+      '/register?returnTo=%2Fmerchants%3Fplan%3Dpro%26billing%3Dyearly',
+    );
+    anonymousView.unmount();
+
+    mocks.status = 'authenticated';
+    mockGatewayEndpoints({
+      hasStore: false,
+      canCreate: true,
+      mfaEnabled: true,
+      sessionVerified: true,
+    });
+    renderMerchantPage('/merchants?plan=pro&billing=yearly');
+    expect(
+      await screen.findByRole('link', { name: 'เริ่มตั้งค่าร้านค้า' }),
+    ).toHaveAttribute('href', '/setup?plan=pro&billing=yearly');
+  });
+
+  it('carries selected plan returnTo into security setup when 2FA is not verified', async () => {
+    mocks.status = 'authenticated';
+    mockGatewayEndpoints({
+      hasStore: false,
+      canCreate: true,
+      mfaEnabled: false,
+      sessionVerified: false,
+    });
+    renderMerchantPage('/merchants?plan=pro&billing=yearly');
+
+    expect(
+      await screen.findByRole('link', { name: 'ตั้งค่าความปลอดภัย 2 ชั้น' }),
+    ).toHaveAttribute(
+      'href',
+      '/security?returnTo=%2Fmerchants%3Fplan%3Dpro%26billing%3Dyearly',
+    );
+  });
+
+  it('ignores unknown plan query values safely', () => {
+    renderMerchantPage('/merchants?plan=invalid&billing=weekly');
+
+    const gateway = within(
+      screen.getByRole('region', { name: 'สถานะการสมัครร้านค้า' }),
+    );
+    expect(gateway.queryByText('แพ็กเกจที่เลือก')).not.toBeInTheDocument();
+    expect(
+      gateway.getByRole('link', { name: 'สมัครบัญชีเพื่อเปิดร้าน' }),
+    ).toHaveAttribute('href', '/register?returnTo=%2Fmerchants');
   });
 });

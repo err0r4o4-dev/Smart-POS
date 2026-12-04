@@ -304,7 +304,7 @@ it('provides the reference footer without a duplicate language selector', () => 
   ).toHaveAttribute('href', '/merchants#guide');
   expect(
     footer.getByRole('link', { name: 'แพ็กเกจและค่าบริการ' }),
-  ).toHaveAttribute('href', '/merchants#pricing');
+  ).toHaveAttribute('href', '/merchants/pricing');
   expect(footer.getByRole('link', { name: 'หมวดหมู่อาหาร' })).toHaveAttribute(
     'href',
     '#landing-categories',

@@ -33,6 +33,11 @@ export const MerchantRegisterPage = lazy(() =>
     default: module.MerchantRegisterPage,
   })),
 );
+export const MerchantPricingPage = lazy(() =>
+  import('../features/landing/MerchantPricingPage').then((module) => ({
+    default: module.MerchantPricingPage,
+  })),
+);
 export const LandingPage = lazy(() =>
   import('../features/landing/LandingPage').then((module) => ({
     default: module.LandingPage,

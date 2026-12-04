@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -27,6 +27,13 @@ import { Tag } from '../../components/ui/primitives';
 import type { TranslationKey } from '../../i18n';
 import { authLink, clearGoogleReturn } from '../auth/auth-destination';
 import { getMFAStatus } from '../auth/mfa-api';
+import {
+  findMerchantPlan,
+  merchantRegisterWithPlanPath,
+  merchantSetupWithPlanPath,
+  parseBillingCycle,
+  parseMerchantPlan,
+} from './merchant-plans';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
 import { LandingFooter } from './LandingFooter';
 import { LandingHeader } from './LandingHeader';
@@ -266,6 +273,13 @@ export function MerchantRegisterPage() {
                     </li>
                   ))}
                 </ul>
+                <Link
+                  className="button merchants-primary-action merchants-pricing-compare-btn"
+                  to={paths.merchantPricing}
+                >
+                  <span>{t('merchants.pricingCompareAction')}</span>
+                  <ArrowRight size={17} aria-hidden="true" />
+                </Link>
               </article>
               <aside className="card merchants-payment-note-card">
                 <span className="merchants-icon-badge" aria-hidden="true">
@@ -344,8 +358,45 @@ export function MerchantRegisterPage() {
 
 function MerchantGatewayCard() {
   const { t } = useLanguage();
+  const [searchParams] = useSearchParams();
   const { state, refresh } = useAuth();
   const user = state.session?.user;
+  const selectedPlanId = parseMerchantPlan(searchParams.get('plan'));
+  const billingCycle = parseBillingCycle(searchParams.get('billing'));
+  const selectedPlan = selectedPlanId ? findMerchantPlan(selectedPlanId) : null;
+  const returnDestination = merchantRegisterWithPlanPath(
+    selectedPlanId,
+    billingCycle,
+  );
+  const setupDestination = merchantSetupWithPlanPath(
+    selectedPlanId,
+    billingCycle,
+  );
+  const selectedPlanBanner = selectedPlan ? (
+    <div className="merchants-selected-plan">
+      <div>
+        <span className="merchants-selected-plan-label">
+          {t('merchants.selectedPlanLabel')}
+        </span>
+        <strong>
+          {t('merchants.selectedPlanValue', {
+            plan: t(selectedPlan.nameKey),
+            billing: t(
+              billingCycle === 'yearly'
+                ? 'merchants.billingYearly'
+                : 'merchants.billingMonthly',
+            ),
+          })}
+        </strong>
+      </div>
+      <Link
+        className="merchants-selected-plan-change"
+        to={paths.merchantPricing}
+      >
+        {t('merchants.selectedPlanChange')}
+      </Link>
+    </div>
+  ) : null;
   const stores = useStoreStatus(user?.email_verified ? user.id : undefined);
   const shouldCheckMfa =
     state.status === 'authenticated' &&
@@ -402,19 +453,20 @@ function MerchantGatewayCard() {
         </div>
       ) : state.status === 'anonymous' ? (
         <div className="merchants-gateway-state">
+          {selectedPlanBanner}
           <h2>{t('merchants.gatewayReadyTitle')}</h2>
           <p>{t('merchants.gatewayReadyLead')}</p>
           <div className="merchants-gateway-actions">
             <Link
               className="button merchants-primary-action"
-              to={authLink(paths.register, paths.merchants)}
+              to={authLink(paths.register, returnDestination)}
             >
               <span>{t('merchants.gatewaySignUp')}</span>
               <ArrowRight size={17} aria-hidden="true" />
             </Link>
             <Link
               className="merchants-secondary-link"
-              to={authLink(paths.login, paths.merchants)}
+              to={authLink(paths.login, returnDestination)}
             >
               <span>{t('merchants.gatewaySignIn')}</span>
             </Link>
@@ -426,13 +478,14 @@ function MerchantGatewayCard() {
         </div>
       ) : user?.email_verified === false ? (
         <div className="merchants-gateway-state">
+          {selectedPlanBanner}
           <Tag tone="amber">{t('merchants.gatewayVerifyTag')}</Tag>
           <h2>{t('merchants.gatewayVerifyTitle')}</h2>
           <p>{t('merchants.gatewayVerifyBody')}</p>
           <div className="merchants-gateway-actions">
             <Link
               className="button merchants-primary-action"
-              to={authLink(paths.verifyEmail, paths.merchants)}
+              to={authLink(paths.verifyEmail, returnDestination)}
             >
               <span>{t('merchants.gatewayVerifyAction')}</span>
               <ArrowRight size={17} aria-hidden="true" />
@@ -474,6 +527,7 @@ function MerchantGatewayCard() {
         </div>
       ) : (
         <div className="merchants-gateway-state">
+          {selectedPlanBanner}
           <h2>{t('merchants.gatewayChecklistTitle')}</h2>
           <ul className="merchants-readiness-list">
             <li className="is-done">
@@ -543,7 +597,7 @@ function MerchantGatewayCard() {
                 </button>
                 <Link
                   className="merchants-secondary-link"
-                  to={paths.setup}
+                  to={setupDestination}
                   onClick={clearGoogleReturn}
                 >
                   <span>{t('merchants.actionContinueSetup')}</span>
@@ -552,7 +606,7 @@ function MerchantGatewayCard() {
             ) : mfaQuery.data?.session_verified ? (
               <Link
                 className="button merchants-primary-action"
-                to={paths.setup}
+                to={setupDestination}
                 onClick={clearGoogleReturn}
               >
                 <span>{t('merchants.actionStartSetup')}</span>
@@ -562,7 +616,11 @@ function MerchantGatewayCard() {
               <>
                 <Link
                   className="button merchants-primary-action"
-                  to={paths.security}
+                  to={
+                    selectedPlanId
+                      ? authLink(paths.security, returnDestination)
+                      : paths.security
+                  }
                 >
                   <span>
                     {t(
@@ -575,7 +633,7 @@ function MerchantGatewayCard() {
                 </Link>
                 <Link
                   className="merchants-secondary-link"
-                  to={paths.setup}
+                  to={setupDestination}
                   onClick={clearGoogleReturn}
                 >
                   <span>{t('merchants.actionContinueSetup')}</span>

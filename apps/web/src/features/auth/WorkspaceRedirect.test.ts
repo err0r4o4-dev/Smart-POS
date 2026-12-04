@@ -18,8 +18,12 @@ it.each([
   },
 );
 
-it('returns to setup after signing in from verification', () => {
+it('returns to setup after signing in from verification and keeps plan parameters safely', () => {
   expect(safeReturnTo('/setup')).toBe('/setup');
+  expect(
+    safeReturnTo('/setup?plan=pro&billing=yearly&next=//example.test'),
+  ).toBe('/setup?plan=pro&billing=yearly');
+  expect(safeReturnTo('/setup?next=//example.test')).toBe('/setup');
 });
 
 it('allows the exact account security destination after signing in again', () => {
@@ -40,7 +44,11 @@ it('keeps the directory page and all selected public filters', () => {
   const directory = '/shop?q=noodles&filter=open&filter=delivery&page=2';
   expect(safeReturnTo(directory)).toBe(directory);
 });
-it('allows returning to the public merchant onboarding gateway', () => {
+it('allows returning to the public merchant onboarding and pricing pages with plan selection', () => {
   expect(safeReturnTo('/merchants')).toBe('/merchants');
   expect(safeReturnTo('/merchants?next=//example.test')).toBe('/merchants');
+  expect(safeReturnTo('/merchants/pricing')).toBe('/merchants/pricing');
+  expect(
+    safeReturnTo('/merchants?plan=pro&billing=yearly&next=//example.test'),
+  ).toBe('/merchants?plan=pro&billing=yearly');
 });

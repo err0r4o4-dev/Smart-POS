@@ -50,7 +50,7 @@ export function LandingFooter({ directory = false }: { directory?: boolean }) {
       links: [
         ['landing.footerRegister', paths.merchants],
         ['landing.footerMerchantGuide', `${paths.merchants}#guide`],
-        ['landing.footerPricing', `${paths.merchants}#pricing`],
+        ['landing.footerPricing', paths.merchantPricing],
       ],
     },
     {

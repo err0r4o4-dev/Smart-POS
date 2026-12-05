@@ -1,25 +1,13 @@
 import { useLanguage } from '../../app/language';
-import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowRight, Store } from 'lucide-react';
-import '../../styles/management-records.css';
+import { Navigate, useLocation } from 'react-router-dom';
 import {
   useOrganization,
   OrganizationProvider,
 } from '../../app/OrganizationProvider';
-import {
-  canAccess,
-  isManagementRole,
-  roleLabels,
-  workspaceHome,
-} from '../../app/access';
-import {
-  paths,
-  navigation,
-  navigationGroups,
-  type NavigationItem,
-} from '../../app/routes';
-import { Card, ErrorState, Loading, Tag } from '../../components/ui/primitives';
-import { StandardPageHeader } from '../../components/ui/StandardPage';
+import { isManagementRole, workspaceHome } from '../../app/access';
+import { paths } from '../../app/routes';
+import { ErrorState, Loading } from '../../components/ui/primitives';
+import { ManagementDashboard } from './ManagementDashboard';
 import { WorkspaceAreaGate } from './WorkspaceRouting';
 import { MFARequiredState } from '../organization/MFARequiredState';
 
@@ -58,73 +46,10 @@ export function WorkspaceEntryPage() {
   );
 }
 
-function TaskCards({ items }: { items: NavigationItem[] }) {
-  const { t, localize } = useLanguage();
-
-  const tenant = useOrganization();
-  if (!tenant.context) return null;
-  const access = {
-    authenticated: true as const,
-    role: tenant.context.membership.role,
-    permissions: tenant.context.permissions,
-  };
-  const visibleItems = items.filter((item) =>
-    canAccess(access, item.permission, item.roles),
-  );
-  if (!visibleItems.length)
-    return (
-      <p role="status">{t('workspace.noAuthorizedToolsInThisAreaContact')}</p>
-    );
-  return (
-    <div className="workspace-task-grid">
-      {visibleItems.map((item) => (
-        <Link key={item.to} className="workspace-task" to={item.to}>
-          <span>{localize(item.label ?? '')}</span>
-          <ArrowRight size={19} aria-hidden="true" />
-        </Link>
-      ))}
-    </div>
-  );
-}
-
 export function ManagementHomePage() {
-  const { t, localize } = useLanguage();
-  const tenant = useOrganization();
-  if (!tenant.context) return null;
-  const role = tenant.context.membership.role;
-  if (!isManagementRole(role)) return <Navigate to={paths.forbidden} replace />;
-  const access = {
-    authenticated: true as const,
-    role,
-    permissions: tenant.context.permissions,
-  };
-  const groups = navigationGroups
-    .map((group) => ({
-      ...group,
-      items: navigation.filter(
-        (item) =>
-          group.paths.includes(item.to) &&
-          (item.to !== paths.diningTables ||
-            tenant.context?.organization.business_type === 'RESTAURANT') &&
-          canAccess(access, item.permission, item.roles),
-      ),
-    }))
-    .filter((group) => group.items.length > 0);
-  return (
-    <div className="workspace-home management-record-page">
-      <StandardPageHeader
-        icon={<Store size={24} />}
-        title={t('workspace.storeOverview')}
-        headingTabIndex={-1}
-        description={tenant.context.organization.name}
-        actions={<Tag tone="amber">{localize(roleLabels[role])}</Tag>}
-      />
-      {groups.map((group) => (
-        <Card key={group.id}>
-          <h2>{localize(group.label)}</h2>
-          <TaskCards items={group.items} />
-        </Card>
-      ))}
-    </div>
-  );
+  const { context } = useOrganization();
+  if (!context) return null;
+  if (!isManagementRole(context.membership.role))
+    return <Navigate to={paths.forbidden} replace />;
+  return <ManagementDashboard organization={context.organization} />;
 }

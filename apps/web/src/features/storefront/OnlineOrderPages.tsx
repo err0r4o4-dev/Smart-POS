@@ -104,7 +104,6 @@ function useCommand() {
 type Command = ReturnType<typeof useCommand>;
 type SettingsInput = Pick<
   ShopSettings,
-  | 'slug'
   | 'name'
   | 'description'
   | 'contact_phone'
@@ -119,14 +118,15 @@ type SettingsInput = Pick<
 
 export function StorefrontSettingsPage({
   embedded = false,
-}: { embedded?: boolean } = {}) {
+  listingsOnly = false,
+}: { embedded?: boolean; listingsOnly?: boolean } = {}) {
   const { t } = useLanguage();
 
   const scope = useScope();
   const settings = useShopQuery<ShopSettings>('/storefront', true, true);
   const terminals = useShopQuery<POSPage<POSTerminal>>(
     `/pos/terminals?branch_id=${scope.branch}&status=ACTIVE&page_size=100`,
-    !!scope.branch,
+    !listingsOnly && !!scope.branch,
   );
   const command = useCommand();
   const [search, setSearch] = useState('');
@@ -134,7 +134,7 @@ export function StorefrontSettingsPage({
   const [page, setPage] = useState(1);
   const listings = useShopQuery<ShopPage<ShopProduct>>(
     `/storefront/products?search=${encodeURIComponent(submitted)}&page=${page}`,
-    !!settings.data,
+    listingsOnly && !!settings.data,
   );
   return (
     <div className="catalog-page online-admin standard-settings settings-ui">
@@ -142,7 +142,11 @@ export function StorefrontSettingsPage({
         <StandardPageHeader
           icon={<Store size={24} />}
           eyebrow={t('storefront.receiveOnlineOrders')}
-          title={t('storefront.onlineStorefrontSettings')}
+          title={t(
+            listingsOnly
+              ? 'storefront.publishedProducts'
+              : 'storefront.onlineStorefrontSettings',
+          )}
           description={t('storefront.publishSelectedProductsForPickupAndPos')}
           actions={
             <>
@@ -163,11 +167,17 @@ export function StorefrontSettingsPage({
       )}
 
       {embedded && (
-        <p className="notice">
-          {t('storefront.publishSelectedProductsForPickupAndPos')}
-        </p>
+        <header className="settings-ui-actions">
+          <h2 id="online-storefront-settings">
+            {t('storefront.onlineStorefrontSettings')}
+          </h2>
+          <Link className="button button-secondary" to={paths.paymentSettings}>
+            {t('storefront.testStripeSandbox')}
+          </Link>
+        </header>
       )}
-      {settings.isPending || (scope.branch && terminals.isPending) ? (
+      {settings.isPending ||
+      (!listingsOnly && scope.branch && terminals.isPending) ? (
         <Loading>{t('storefront.loadingSettings')}</Loading>
       ) : null}
       {(settings.error || terminals.error) && (
@@ -180,17 +190,19 @@ export function StorefrontSettingsPage({
         />
       )}
       {command.error && <ShopError error={command.error} />}
-      {settings.isSuccess && (!scope.branch || terminals.data) && (
-        <SettingsForm
-          key={`${scope.org}:${scope.branch}:${settings.data?.revision ?? 0}`}
-          initial={settings.data}
-          organizationName={scope.tenant.context?.organization.name ?? ''}
-          terminals={terminals.data?.items ?? []}
-          command={command}
-          embedded={embedded}
-        />
-      )}
-      {settings.data && (
+      {!listingsOnly &&
+        settings.isSuccess &&
+        (!scope.branch || terminals.data) && (
+          <SettingsForm
+            key={`${scope.org}:${scope.branch}:${settings.data?.revision ?? 0}`}
+            initial={settings.data}
+            organizationName={scope.tenant.context?.organization.name ?? ''}
+            terminals={terminals.data?.items ?? []}
+            command={command}
+            embedded={embedded}
+          />
+        )}
+      {listingsOnly && settings.data && (
         <>
           <StandardFilterCard
             title={t('storefront.publishedProducts')}
@@ -348,7 +360,6 @@ function SettingsForm({
   const { t, language } = useLanguage();
 
   const [form, setForm] = useState<SettingsInput>(() => ({
-    slug: initial?.slug ?? '',
     name: initial?.name ?? organizationName,
     description: initial?.description ?? '',
     contact_phone: initial?.contact_phone ?? '',
@@ -363,6 +374,23 @@ function SettingsForm({
     revision: initial?.revision ?? 0,
   }));
   const [saved, setSaved] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<
+    'storefront.publicUrlCopied' | 'storefront.publicUrlCopyFailed'
+  >();
+  const publicUrl = initial?.slug
+    ? new URL(
+        `/shop/${encodeURIComponent(initial.slug)}`,
+        window.location.origin,
+      ).href
+    : '';
+  async function copyUrl() {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopyStatus('storefront.publicUrlCopied');
+    } catch {
+      setCopyStatus('storefront.publicUrlCopyFailed');
+    }
+  }
   const draft = !initial?.terminal_id && !form.terminal_id;
   const set = (key: keyof SettingsInput, value: string | boolean) =>
     setForm({ ...form, [key]: value });
@@ -401,24 +429,20 @@ function SettingsForm({
             onChange={(event) => set('name', event.target.value)}
           />
         </label>
-        <label>
-          {t('storefront.urlNameSlug')}
-          <input
-            pattern="[a-z][a-z0-9\-]{2,49}"
-            minLength={3}
-            maxLength={50}
-            value={form.slug}
-            onChange={(event) => set('slug', event.target.value)}
-            placeholder="my-shop"
-            aria-describedby="storefront-slug-help storefront-slug-preview"
-          />
-          <small id="storefront-slug-help">
-            {t('storefront.slugAutoGenerationHelp')}
-          </small>
-          <small id="storefront-slug-preview" className="online-slug-preview">
-            /shop/{form.slug || 'my-shop'}
-          </small>
-        </label>
+        <div className="online-settings-url">
+          <label htmlFor="storefront-public-url">
+            {t('storefront.publicUrl')}
+          </label>
+          <input id="storefront-public-url" readOnly value={publicUrl} />
+          {publicUrl ? (
+            <Button className="button-secondary" onClick={copyUrl}>
+              {t('storefront.copyPublicUrl')}
+            </Button>
+          ) : (
+            <small>{t('storefront.publicUrlPending')}</small>
+          )}
+          {copyStatus && <small role="status">{t(copyStatus)}</small>}
+        </div>
         <label className="online-wide">
           {t('storefront.aboutTheStore')}
           <input
@@ -630,6 +654,16 @@ function SettingsSection({
 }
 export function OnlineOrdersPage() {
   const { t, localize, formatDateTime } = useLanguage();
+  const title = t('storefront.allOrders');
+  const columns = [
+    t('catalog.rowNumber'),
+    t('storefront.orderNumberColumn'),
+    t('storefront.orderCustomerColumn'),
+    t('storefront.orderPhoneColumn'),
+    t('storefront.orderTimeColumn'),
+    t('auth.status'),
+    t('storefront.orderAmountColumn'),
+  ];
 
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
@@ -642,7 +676,7 @@ export function OnlineOrdersPage() {
     <div className="catalog-page online-admin management-record-page">
       <StandardPageHeader
         icon={<ShoppingBag size={24} />}
-        title={t('pos.onlineOrders')}
+        title={title}
         actions={
           <>
             <Button
@@ -652,15 +686,6 @@ export function OnlineOrdersPage() {
               <RefreshCw size={15} aria-hidden="true" />
               <span>{t('storefront.refreshList')}</span>
             </Button>
-            {scope.tenant.can('storefront.manage') && (
-              <Link
-                className="button sales-new-sale-btn"
-                to="/settings/storefront"
-              >
-                <Store size={15} aria-hidden="true" />
-                <span>{t('storefront.storefrontSettings')}</span>
-              </Link>
-            )}
             {scope.tenant.can('pos.access') && (
               <Link className="button button-secondary" to="/pos/shifts">
                 {t('pos.paymentReview')}
@@ -704,51 +729,53 @@ export function OnlineOrdersPage() {
           </p>
         )}
         {!!orders.data?.items.length && (
-          <div
-            className="table-scroll management-record-table"
-            tabIndex={0}
-            role="region"
-            aria-label={t('pos.onlineOrders')}
-          >
-            <table className="record-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t('catalog.rowNumber')}</th>
-                  <th scope="col">{t('pos.onlineOrders')}</th>
-                  <th scope="col">{t('auth.status')}</th>
-                  <th scope="col">{t('pos.total')}</th>
+          <div className="table-scroll management-record-table">
+            <table className="record-table" role="table" aria-label={title}>
+              <thead role="rowgroup">
+                <tr role="row">
+                  {columns.map((label) => (
+                    <th key={label} role="columnheader" scope="col">
+                      {label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {orders.data.items.map((order, index) => (
-                  <tr key={order.id}>
-                    <td>{(page - 1) * orders.data!.page_size + index + 1}</td>
-                    <td>
-                      <Link to={`/orders/${order.id}`}>{order.number}</Link>
-                      <small>
-                        {order.customer_name} · {order.contact_phone}
-                      </small>
-                      <small>{formatDateTime(order.created_at)}</small>
-                    </td>
-                    <td>
+                  <tr key={order.id} role="row">
+                    {[
+                      (page - 1) * orders.data!.page_size + index + 1,
+                      <Link to={`/orders/${order.id}`}>{order.number}</Link>,
+                      order.customer_name || '—',
+                      order.contact_phone || '—',
+                      <time dateTime={order.created_at}>
+                        {formatDateTime(order.created_at)}
+                      </time>,
                       <Tag
                         tone={
                           order.status === 'COMPLETED' ? 'success' : 'amber'
                         }
                       >
                         {localize(orderStatusLabels[order.status])}
-                      </Tag>
-                    </td>
-                    <td>
-                      <strong>
-                        ฿{moneyText(order.final_total ?? order.estimated_total)}
-                      </strong>
-                      <small>
-                        {order.payment_status === 'UNPAID'
-                          ? t('storefront.unpaid')
-                          : t('storefront.paidInStore')}
-                      </small>
-                    </td>
+                      </Tag>,
+                      <>
+                        <strong>
+                          ฿{moneyText(order.final_total ?? order.estimated_total)}
+                        </strong>
+                        <small>
+                          {order.payment_status === 'UNPAID'
+                            ? t('storefront.unpaid')
+                            : t('storefront.paidInStore')}
+                        </small>
+                      </>,
+                    ].map((value, column) => (
+                      <td key={columns[column]} role="cell">
+                        <span className="order-cell-label" aria-hidden="true">
+                          {columns[column]}
+                        </span>
+                        {value}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

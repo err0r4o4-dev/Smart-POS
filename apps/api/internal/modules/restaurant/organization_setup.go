@@ -77,7 +77,8 @@ func (service *Service) paymentsLive() bool {
 func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string, paymentsLiveMode bool) (SetupState, error) {
 	state := SetupState{OrganizationID: org, Capabilities: SetupCapabilities{CardPayments: false}}
 	var name, code, businessType, email, phone, address string
-	err := tx.QueryRow(ctx, "SELECT name,code,business_type,contact_email,contact_phone,address FROM organizations WHERE id=$1", org).Scan(&name, &code, &businessType, &email, &phone, &address)
+	err := tx.QueryRow(ctx, `SELECT name,code,business_type,contact_email,contact_phone,address,
+	 EXISTS(SELECT 1 FROM storefronts WHERE organization_id=$1) FROM organizations WHERE id=$1`, org).Scan(&name, &code, &businessType, &email, &phone, &address, &state.HasStorefront)
 	if err != nil {
 		return state, dbError(err)
 	}
@@ -89,10 +90,10 @@ func readOrganizationSetup(ctx context.Context, tx pgx.Tx, org string, paymentsL
 	err = tx.QueryRow(ctx, `SELECT profile_saved,services_saved,tables_saved,payments_saved,orders_saved,
 	 dine_in,takeaway,delivery,pickup,cash_enabled,bank_transfer_enabled,promptpay_enabled,table_qr_enabled,
 	 qr_ordering_enabled,kitchen_enabled,auto_confirm_orders,vat_rate::text,service_charge_rate::text,
-	 location,completed_at IS NOT NULL FROM restaurant_profiles WHERE organization_id=$1`, org).Scan(
+	 location,completed_at IS NOT NULL,revision FROM restaurant_profiles WHERE organization_id=$1`, org).Scan(
 		&profileSaved, &servicesSaved, &tablesSaved, &paymentsSaved, &ordersSaved,
 		&state.Services.DineIn, &state.Services.Takeaway, &state.Services.Delivery, &pickup, &cash, &bank, &promptPay, &tableQR,
-		&orderQR, &kitchen, &autoConfirm, &vat, &serviceCharge, &location, &state.Completed)
+		&orderQR, &kitchen, &autoConfirm, &vat, &serviceCharge, &location, &state.Completed, &state.Revision)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return state, dbError(err)
 	}
@@ -251,7 +252,7 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 	if err = authorization.Recheck(ctx); err != nil {
 		return SetupState{}, err
 	}
-	if state.Completed && operation != "complete" {
+	if state.Completed && (operation != "complete" || input.(SetupCompleteInput).Storefront != nil) {
 		return SetupState{}, ErrConflict
 	}
 	var tokens []IssuedTableQRToken
@@ -305,6 +306,20 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 		case "complete":
 			if !state.Ready {
 				return SetupState{}, ErrConflict
+			}
+			if draft := input.(SetupCompleteInput).Storefront; draft != nil {
+				if state.HasStorefront {
+					return SetupState{}, ErrConflict
+				}
+				if service.SaveSetupStorefront == nil {
+					return SetupState{}, ErrSetupUnavailable
+				}
+				if err = service.SaveSetupStorefront(ctx, authorization, user, org, *draft); err != nil {
+					return SetupState{}, err
+				}
+				if err = authorization.Recheck(ctx); err != nil {
+					return SetupState{}, err
+				}
 			}
 			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET completed_at=now(),trial_ends_at=now()+interval '30 days' WHERE organization_id=$1 AND completed_at IS NULL", org)
 		default:

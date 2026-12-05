@@ -170,6 +170,61 @@
   white-space: nowrap;
 }
 
+.menu-taxonomy-fields {
+  min-inline-size: 0;
+}
+
+.menu-taxonomy-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  inline-size: min(35rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-floating);
+}
+
+.menu-taxonomy-dialog::backdrop {
+  background: rgb(20 27 45 / 48%);
+}
+
+.menu-taxonomy-dialog h2 {
+  margin-block: 0 var(--space-4);
+  font-size: var(--ui-display-xs);
+  overflow-wrap: anywhere;
+}
+
+.menu-taxonomy-dialog .catalog-actions {
+  justify-content: flex-end;
+  margin-block-start: var(--space-4);
+}
+
+.menu-taxonomy-dialog .catalog-actions .button {
+  min-block-size: var(--ui-touch-target);
+}
+
+.menu-food-dialog {
+  inline-size: min(43rem, calc(100% - 2rem));
+}
+
+.menu-food-dialog .card {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.menu-food-dialog .catalog-actions {
+  flex-wrap: wrap;
+}
+
 .menu-content-page .catalog-dl {
   grid-template-columns: minmax(0, auto) minmax(0, 1fr);
 }

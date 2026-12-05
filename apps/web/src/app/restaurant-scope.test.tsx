@@ -33,7 +33,6 @@ import {
   HeldCartsPage,
   POSRegisterPage,
   SettingsPage,
-  StorefrontSettingsPage,
   PaymentSandboxPage,
 } from './route-pages';
 
@@ -155,6 +154,10 @@ it('exposes only clean root restaurant paths in sidebar navigation', () => {
     '/help',
   ]);
   expect(links.some((link) => link.startsWith('/manage'))).toBe(false);
+  const menuLinks = navigation
+    .find((item) => item.to === '/menu')
+    ?.submenu?.destinations.map((item) => item.to);
+  expect(menuLinks).not.toContain('/menu/published');
 });
 
 it('maps canonical restaurant routes directly to their pages', () => {
@@ -182,12 +185,29 @@ it('maps canonical restaurant routes directly to their pages', () => {
     ['/pos/shifts/close', POSRegisterPage],
     ['/pos/shifts/history', POSRegisterPage],
     ['/settings', SettingsPage],
-    ['/settings/storefront', StorefrontSettingsPage],
     ['/settings/payments', PaymentSandboxPage],
   ] as const) {
     const element = matchRoutes(router.routes, path)?.at(-1)?.route.element;
     expect(isValidElement(element) && element.type, path).toBe(component);
   }
+});
+
+it('sends the old published menu link to the main menu', () => {
+  const element = matchRoutes(router.routes, '/menu/published')?.at(-1)
+    ?.route.element;
+  expect(element).toMatchObject({
+    type: Navigate,
+    props: { to: '/menu', replace: true },
+  });
+});
+
+it('sends the old storefront settings bookmark to settings', () => {
+  const element = matchRoutes(router.routes, '/settings/storefront')?.at(-1)
+    ?.route.element;
+  expect(element).toMatchObject({
+    type: Navigate,
+    props: { to: '/settings', replace: true },
+  });
 });
 
 it('sends the old counter bookmark to the order workspace', () => {

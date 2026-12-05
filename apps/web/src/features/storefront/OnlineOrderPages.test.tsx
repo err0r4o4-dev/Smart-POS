@@ -60,7 +60,7 @@ const order = {
   items: [],
   events: [],
 };
-function view(settings = false, orderList = false) {
+function view(settings = false, orderList = false, listingsOnly = false) {
   return render(
     <QueryClientProvider
       client={
@@ -74,13 +74,17 @@ function view(settings = false, orderList = false) {
     >
       <MemoryRouter
         initialEntries={[
-          settings ? '/settings/storefront' : orderList ? '/orders' : '/orders/order',
+          settings
+            ? '/settings/storefront'
+            : orderList
+              ? '/orders'
+              : '/orders/order',
         ]}
       >
         <Routes>
           <Route
             path="/settings/storefront"
-            element={<StorefrontSettingsPage />}
+            element={<StorefrontSettingsPage listingsOnly={listingsOnly} />}
           />
           <Route path="/orders/:orderId" element={<OnlineOrderPage />} />
           <Route path="/orders" element={<OnlineOrdersPage />} />
@@ -130,9 +134,7 @@ it('allows initial store setup when settings do not exist', async () => {
   ).toBeVisible();
   expect(save).toBeEnabled();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText(/ชื่อใน URL/), {
-    target: { value: 'test-shop' },
-  });
+  expect(screen.getByLabelText('URL หน้าร้าน')).toHaveAttribute('readonly');
   fireEvent.change(screen.getByLabelText(/เครื่องขาย \/ สาขา/), {
     target: { value: 'terminal' },
   });
@@ -147,7 +149,6 @@ it('allows initial store setup when settings do not exist', async () => {
         method: 'PUT',
         csrf: 'csrf',
         body: expect.objectContaining({
-          slug: 'test-shop',
           terminal_id: 'terminal',
           category_codes: ['noodles', 'drinks'],
           revision: 0,
@@ -156,7 +157,7 @@ it('allows initial store setup when settings do not exist', async () => {
     ),
   );
 });
-it('allows an empty slug so the server can generate it', async () => {
+it('omits slug so the server can generate it', async () => {
   mocks.request.mockImplementation(
     async (_org: string, path: string, options: { method?: string }) => {
       if (path.startsWith('/pos/terminals')) return { items: [terminal] };
@@ -177,7 +178,7 @@ it('allows an empty slug so the server can generate it', async () => {
       '/storefront',
       expect.objectContaining({
         method: 'PUT',
-        body: expect.objectContaining({ slug: '' }),
+        body: expect.not.objectContaining({ slug: expect.anything() }),
       }),
     ),
   );
@@ -303,7 +304,7 @@ it('lets staff mark a published menu item sold out', async () => {
       return {};
     },
   );
-  view(true);
+  view(true, false, true);
   await screen.findByText('กาแฟ');
   fireEvent.click(screen.getByRole('button', { name: 'ทำเครื่องหมายหมด' }));
   await waitFor(() =>
@@ -379,9 +380,7 @@ it('saves a separate online terminal without replacing the front terminal', asyn
   );
   view(true);
   await screen.findByRole('button', { name: 'บันทึกการตั้งค่า' });
-  fireEvent.change(screen.getByLabelText(/ชื่อใน URL/), {
-    target: { value: 'test-shop' },
-  });
+  expect(screen.getByLabelText('URL หน้าร้าน')).toHaveAttribute('readonly');
   fireEvent.change(screen.getByLabelText(/เครื่องขาย \/ สาขา/), {
     target: { value: 'terminal' },
   });

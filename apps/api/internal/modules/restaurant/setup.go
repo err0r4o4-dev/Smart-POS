@@ -63,6 +63,8 @@ type SetupState struct {
 	Complete            bool                  `json:"complete"`
 	Ready               bool                  `json:"ready"`
 	Completed           bool                  `json:"completed"`
+	Revision            int64                 `json:"revision,omitempty"`
+	HasStorefront       bool                  `json:"has_storefront,omitempty"`
 	Readiness           SetupReadiness        `json:"readiness"`
 	Capabilities        SetupCapabilities     `json:"capabilities"`
 	PaymentAccount      *PaymentAccountStatus `json:"payment_account,omitempty"`
@@ -206,7 +208,16 @@ type SetupOrdersInput struct {
 }
 
 type SetupCompleteInput struct {
-	BranchID string `json:"branch_id"`
+	BranchID   string                `json:"branch_id"`
+	Storefront *SetupStorefrontDraft `json:"storefront,omitempty"`
+}
+
+type SetupStorefrontDraft struct {
+	Name               string `json:"name"`
+	ContactPhone       string `json:"contact_phone"`
+	Description        string `json:"description"`
+	PickupInstructions string `json:"pickup_instructions"`
+	ShippingFee        string `json:"shipping_fee"`
 }
 
 func (input *SetupProfileInput) normalize(branch string) error {
@@ -382,11 +393,28 @@ func (input *SetupOrdersInput) normalize(branch string) error {
 }
 func (input SetupOrdersInput) Validate() error { return input.normalize(input.BranchID) }
 func (input SetupCompleteInput) Validate() error {
-	if input.BranchID != "" && !uuidPattern.MatchString(strings.TrimSpace(input.BranchID)) {
+	if input.BranchID != "" && (input.Storefront != nil || !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) {
 		return ErrInput
+	}
+	if draft := input.Storefront; draft != nil {
+		fee, err := pricing.Decimal(draft.ShippingFee, 2)
+		if err != nil || fee < 0 || fee > 99999999 || !profileText(strings.TrimSpace(draft.Name), 200, true) || !profileText(draft.ContactPhone, 30, false) || !profileText(draft.Description, 1000, false) || !profileText(draft.PickupInstructions, 1000, false) {
+			return ErrInput
+		}
 	}
 	return nil
 }
+
+func (service *Service) CompleteWithDetails(ctx context.Context, user, org, key string, input SetupCompleteInput) (SetupState, error) {
+	if err := input.Validate(); err != nil {
+		return SetupState{}, err
+	}
+	if input.Storefront == nil {
+		return service.Complete(ctx, user, org, input.BranchID, key)
+	}
+	return service.saveOrganizationSetup(ctx, user, org, key, "complete", input)
+}
+
 func validateSetupIdempotencyKey(key string) error {
 	if !uuidPattern.MatchString(strings.TrimSpace(key)) {
 		return ErrInput

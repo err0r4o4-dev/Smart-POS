@@ -1,3 +1,4 @@
+import { StorefrontSettingsPage } from '../storefront/OnlineOrderPages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ import {
 } from '../../lib/organization-api';
 import type { ShopSettings } from '../../lib/storefront-api';
 import { AvailabilitySettings } from './AvailabilitySettings';
+import { RestaurantOfferings } from './RestaurantOfferings';
 import './settings.css';
 import '../../styles/settings-surfaces.css';
 
@@ -169,7 +171,18 @@ function SettingsContent() {
         tenant.context?.membership.role === 'OWNER' &&
         user &&
         csrf && (
-          <AvailabilitySettings user={user} organization={org.id} csrf={csrf} />
+          <>
+            <AvailabilitySettings
+              user={user}
+              organization={org.id}
+              csrf={csrf}
+            />
+            <RestaurantOfferings
+              user={user}
+              organization={org.id}
+              csrf={csrf}
+            />
+          </>
         )}
       <div className="settings-grid">
         <div className="settings-column">
@@ -264,40 +277,9 @@ function SettingsContent() {
         </div>
         <div className="settings-column">
           <ClosingHours />
-          {tenant.can('storefront.manage') && (
-            <section
-              className="settings-card"
-              aria-labelledby="storefront-card-title"
-            >
-              <header className="settings-card-header">
-                <div className="settings-card-icon" aria-hidden="true">
-                  <Store size={18} />
-                </div>
-                <div>
-                  <h2
-                    id="storefront-card-title"
-                    className="settings-card-title"
-                  >
-                    {t('organization.settingsOnlineStore')}
-                  </h2>
-                  <p className="settings-card-subtitle">
-                    {t('organization.settingsOnlineDescription')}
-                  </p>
-                </div>
-              </header>
-              <div className="settings-card-body">
-                <Link
-                  to={paths.storefrontSettings}
-                  className="settings-btn-secondary"
-                >
-                  <Store size={16} aria-hidden="true" />
-                  {t('organization.settingsGoOnline')}
-                </Link>
-              </div>
-            </section>
-          )}
         </div>
       </div>
+      {tenant.can('storefront.manage') && <StorefrontSettingsPage embedded />}
     </div>
   );
 }

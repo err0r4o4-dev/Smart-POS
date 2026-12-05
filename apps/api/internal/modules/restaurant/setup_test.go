@@ -34,9 +34,85 @@ func TestSetupRoutesAreRegistered(t *testing.T) {
 		"PUT /restaurant/setup/payments",
 		"PUT /restaurant/setup/orders",
 		"POST /restaurant/setup/complete",
+		"PUT /restaurant/profile",
+		"PUT /restaurant/services",
+		"PUT /restaurant/payments",
 	} {
 		if !seen[route] {
 			t.Fatalf("missing route %s", route)
+		}
+	}
+}
+
+func TestRestaurantProfileInputRejectsSetupOnlyFields(t *testing.T) {
+	for _, body := range []string{
+		`{"revision":1,"name":"Shop","contact_email":"","contact_phone":"","address":"x","service_modes":{"dine_in":true,"takeaway":false,"delivery":false}}`,
+		`{"revision":1,"name":"Shop","contact_email":"","contact_phone":"","address":"x","business_type":"RETAIL"}`,
+		`{"revision":1,"name":"Shop","contact_email":"","contact_phone":"","address":"x","code":"OTHER"}`,
+		`{"revision":1,"name":"Shop","contact_email":"","contact_phone":"","address":"x","branch_id":"11111111-1111-4111-8111-111111111111"}`,
+		// Omitted contact fields must not be read as "clear this value".
+		`{"revision":1,"name":"Shop"}`,
+		`{"revision":1,"name":"Shop","contact_email":"","contact_phone":""}`,
+		`{"revision":1,"name":"Shop","contact_email":"","address":"x"}`,
+	} {
+		router := chi.NewRouter()
+		Handler{Service: &Service{}}.TenantRoutes(router)
+		req := httptest.NewRequest(http.MethodPut, "/restaurant/profile", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("setup-only profile field accepted (%d): %s", res.Code, body)
+		}
+	}
+}
+
+func TestRestaurantProfileInputValidation(t *testing.T) {
+	text := func(value string) *string { return &value }
+	valid := RestaurantProfileInput{Revision: 1, Name: " Shop ", ContactEmail: text("owner@example.test"), ContactPhone: text("0800000000"), Address: text(" 1 Road ")}
+	if err := valid.normalize(); err != nil || valid.Name != "Shop" || *valid.Address != "1 Road" {
+		t.Fatalf("valid profile rejected: %v %q", err, valid.Name)
+	}
+	for name, change := range map[string]func(*RestaurantProfileInput){
+		"blank name":       func(input *RestaurantProfileInput) { input.Name = " " },
+		"bad email":        func(input *RestaurantProfileInput) { input.ContactEmail = text("not-email") },
+		"missing revision": func(input *RestaurantProfileInput) { input.Revision = 0 },
+		"missing email":    func(input *RestaurantProfileInput) { input.ContactEmail = nil },
+		"missing phone":    func(input *RestaurantProfileInput) { input.ContactPhone = nil },
+		"missing address":  func(input *RestaurantProfileInput) { input.Address = nil },
+		"newline address":  func(input *RestaurantProfileInput) { input.Address = text("1 Road\nInjected") },
+		"nul name":         func(input *RestaurantProfileInput) { input.Name = "Shop\x00" },
+		"location address": func(input *RestaurantProfileInput) {
+			input.Location = &SetupLocationInput{Address: "other", Confirmed: true}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := valid
+			change(&input)
+			if input.normalize() == nil {
+				t.Fatal("invalid profile accepted")
+			}
+		})
+	}
+}
+
+func TestRestaurantAdditionsRequireAnEnabledChoice(t *testing.T) {
+	service := &Service{}
+	if _, err := service.SaveRestaurantServices(nil, "", "", RestaurantServicesInput{Revision: 1}); !errors.Is(err, ErrInput) {
+		t.Fatalf("empty service addition: %v", err)
+	}
+	if _, err := service.SaveRestaurantPayments(nil, "", "", RestaurantPaymentsInput{Revision: 1}); !errors.Is(err, ErrInput) {
+		t.Fatalf("empty payment addition: %v", err)
+	}
+	for _, body := range []string{`{"revision":1,"cash":false}`, `{"revision":1,"card":true}`} {
+		router := chi.NewRouter()
+		Handler{Service: service}.TenantRoutes(router)
+		req := httptest.NewRequest(http.MethodPut, "/restaurant/payments", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		router.ServeHTTP(res, req)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("payment body %s status %d", body, res.Code)
 		}
 	}
 }

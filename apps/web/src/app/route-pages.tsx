@@ -58,11 +58,6 @@ export const OnlineOrderPage = lazy(() =>
     default: module.OnlineOrderPage,
   })),
 );
-export const StorefrontSettingsPage = lazy(() =>
-  import('../features/storefront/OnlineOrderPages').then((module) => ({
-    default: module.StorefrontSettingsPage,
-  })),
-);
 export const DashboardPage = lazy(() =>
   import('../features/dashboard/DashboardPage').then((module) => ({
     default: module.DashboardPage,

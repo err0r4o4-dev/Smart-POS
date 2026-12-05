@@ -450,6 +450,10 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		verifyAvailabilityRLS(t, ctx, organizations.Pool, owner, org, other)
 	})
 	verifyBranchlessPickup(t, ctx, guestCtx, organizations, owner, guest)
+	// Runs last: it renames the restaurant and adds modes other checks assert.
+	t.Run("completed_profile_edits_keep_setup_locked", func(t *testing.T) {
+		verifyCompletedProfileEdit(t, ctx, guestCtx, organizations, owner, guest, org, profile.Address)
+	})
 }
 
 func verifyBranchlessSetupIsolation(t *testing.T, ctx context.Context, organizations *organization.Service, owner, original, foreignZone string) string {

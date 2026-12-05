@@ -5,7 +5,22 @@ import (
 	"errors"
 
 	"smartpos/api/internal/modules/organization"
+	"smartpos/api/internal/modules/restaurant"
 )
+
+// SaveSetupDraft uses the caller's locked, MFA-authorized completion transaction.
+// A zero revision makes this create-only; it never publishes or opens ordering.
+func SaveSetupDraft(ctx context.Context, authorization *organization.Authorization, user, org string, draft restaurant.SetupStorefrontDraft) error {
+	input := SettingsInput{Name: draft.Name, ContactPhone: draft.ContactPhone, Description: draft.Description, PickupInstructions: draft.PickupInstructions, ShippingFee: draft.ShippingFee}
+	if err := input.validate(); err != nil {
+		return restaurant.ErrInput
+	}
+	_, err := saveOrganizationSettings(ctx, authorization, user, org, input)
+	if errors.Is(err, ErrConflict) {
+		return restaurant.ErrConflict
+	}
+	return err
+}
 
 func saveOrganizationSettings(ctx context.Context, authorization *organization.Authorization, user, org string, input SettingsInput) (Settings, error) {
 	tx := authorization.Tx

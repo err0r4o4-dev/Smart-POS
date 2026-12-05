@@ -9,6 +9,7 @@ import (
 	"smartpos/api/internal/modules/identity"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/modules/restaurant"
+	"smartpos/api/internal/modules/storefront"
 )
 
 func verifyBranchlessPickup(t *testing.T, ctx, guestCtx context.Context, organizations *organization.Service, owner, guest string) {
@@ -181,9 +182,20 @@ func verifyBranchlessPickup(t *testing.T, ctx, guestCtx context.Context, organiz
 	if err != nil || !state.Ready {
 		t.Fatalf("Pickup-only readiness: %v", err)
 	}
-	state, err = service.Complete(ctx, owner, org, "", "a0941111-1111-4111-8111-111111111111")
-	if err != nil || !state.Completed || !state.Ready {
-		t.Fatalf("Pickup-only completion: %v", err)
+	service.SaveSetupStorefront = storefront.SaveSetupDraft
+	completeKey := "a0941111-1111-4111-8111-111111111111"
+	completion := restaurant.SetupCompleteInput{Storefront: &restaurant.SetupStorefrontDraft{Name: "Pickup draft", Description: "A synthetic description", ContactPhone: "0800000000", PickupInstructions: "Collect at the counter", ShippingFee: "15.25"}}
+	state, err = service.CompleteWithDetails(ctx, owner, org, completeKey, completion)
+	if err != nil || !state.Completed || !state.Ready || !state.HasStorefront {
+		t.Fatalf("Pickup-only completion with storefront draft: %+v, %v", state, err)
+	}
+	if _, err = service.CompleteWithDetails(ctx, owner, org, completeKey, completion); err != nil {
+		t.Fatalf("completion replay failed: %v", err)
+	}
+	shops := &storefront.Service{Organization: organizations}
+	draft, err := shops.Settings(ctx, owner, org)
+	if err != nil || draft == nil || draft.Name != "Pickup draft" || draft.Description != "A synthetic description" || draft.ShippingFee != "15.25" || draft.Revision != 1 || draft.Published || draft.AcceptingOrders || draft.DeliveryEnabled || !randomSlugAcceptancePattern.MatchString(draft.Slug) {
+		t.Fatalf("launch did not preserve one unpublished storefront draft: %+v, %v", draft, err)
 	}
 	if _, err = service.SaveServices(ctx, owner, org, "a0951111-1111-4111-8111-111111111111", disabled); !errors.Is(err, restaurant.ErrConflict) {
 		t.Fatalf("completed Pickup mutated: %v", err)

@@ -18728,6 +18728,94 @@ paths:
         '404': { $ref: '#/components/responses/AuthError' }
         '409': { $ref: '#/components/responses/AuthError' }
         '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/profile:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    put:
+      operationId: updateRestaurantProfile
+      description: Owner with live session MFA edits a launched restaurant's name, contact details, address and confirmed map location. Requires the current setup revision; business type, code and service modes are not accepted here. contact_email, contact_phone and address must all be present (send "" to clear one); omitting any returns 400 so a partial body never erases data. Values are trimmed; CR, LF and NUL are rejected. Setup draft endpoints stay locked after launch. Records RESTAURANT_PROFILE_UPDATED.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, name, contact_email, contact_phone, address]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                contact_email: { type: string }
+                contact_phone: { type: string, maxLength: 30 }
+                address: { type: string, maxLength: 1000 }
+                location:
+                  { $ref: '#/components/schemas/RestaurantSetupLocation' }
+      responses: &completedRestaurantResponses
+        '200':
+          description: Updated setup state with the new revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RestaurantSetupState' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/services:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    put:
+      operationId: addRestaurantServices
+      description: Owner with live session MFA turns on additional service modes for a launched restaurant. Modes already on stay on (false means unchanged); use availability pauses to stop a mode temporarily. Requires the current setup revision and at least one true mode; 409 when every requested mode is already on (nothing is written or audited). Records RESTAURANT_SERVICES_ADDED.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                dine_in: { type: boolean }
+                takeaway: { type: boolean }
+                delivery: { type: boolean }
+                pickup: { type: boolean }
+      responses: *completedRestaurantResponses
+  /api/v1/organizations/{id}/restaurant/payments:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    put:
+      operationId: addRestaurantPayments
+      description: Owner with live session MFA turns on additional payment methods for a launched restaurant. Methods already on stay on (false means unchanged). PromptPay requires a ready connected account (409 otherwise). Requires the current setup revision and at least one true method; 409 when every requested method is already on (nothing is written or audited). Records RESTAURANT_PAYMENTS_ADDED.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                cash: { type: boolean }
+                bank_transfer: { type: boolean }
+                promptpay: { type: boolean }
+      responses: *completedRestaurantResponses
   /api/v1/organizations/{id}/restaurant/settings:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -19300,6 +19388,13 @@ components:
         complete: { type: boolean }
         ready: { type: boolean }
         completed: { type: boolean }
+        has_storefront:
+          type: boolean
+          description: Present as true when an organization already has storefront settings.
+        revision:
+          type: integer
+          minimum: 1
+          description: Organization-scope setup revision. Send it back to the post-launch profile, services and payments endpoints. Omitted for branch-scoped setup.
         readiness:
           type: object
           required: [ready, incomplete]
@@ -19632,6 +19727,17 @@ components:
       additionalProperties: false
       properties:
         branch_id: { type: string, format: uuid }
+        storefront:
+          description: Optional unpublished storefront draft for organization-scope setup only. Saved atomically with launch; never replaces an existing storefront.
+          type: object
+          additionalProperties: false
+          required: [name, shipping_fee]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 200 }
+            contact_phone: { type: string, maxLength: 30 }
+            description: { type: string, maxLength: 1000 }
+            pickup_instructions: { type: string, maxLength: 1000 }
+            shipping_fee: { type: string, pattern: '^(0|[1-9][0-9]{0,5})(\.[0-9]{1,2})?$' }
     RestaurantPeriod:
       type: object
       additionalProperties: false

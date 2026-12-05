@@ -1,6 +1,6 @@
 import { useLanguage } from '../../app/language';
-import { useState, type FormEvent } from 'react';
-import { Pencil, Search } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import { Button, Card, Tag } from '../../components/ui/primitives';
 import { QueryFeedback } from '../../components/feedback/QueryFeedback';
 import type {
@@ -84,11 +84,10 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const [editing, setEditing] = useState<Taxonomy | null>(null);
-  const [value, setValue] = useState<TaxonomyInput>(blank(kind));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [editor, setEditor] = useState<{ item: Taxonomy | null } | null>(null);
   const [saved, setSaved] = useState(false);
+  const dialogTrigger = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const query = useCatalogQuery<CatalogPage<Taxonomy>>(
     `/${kind}?page=${page}&page_size=20&search=${encodeURIComponent(search)}&status=${status}`,
   );
@@ -97,37 +96,47 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
     ? (query.data.page - 1) * query.data.page_size
     : 0;
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
+  function openEditor(trigger: HTMLButtonElement, item: Taxonomy | null) {
+    dialogTrigger.current = trigger;
     setSaved(false);
-    try {
-      await catalog.request(
-        `/${kind}${editing ? `/${editing.id}` : ''}`,
-        editing ? 'PATCH' : 'POST',
-        value,
-      );
-      setEditing(null);
-      setValue(blank(kind));
-      await catalog.refresh();
-      setSaved(true);
-    } catch (problem) {
-      setError(
-        problem instanceof Error ? problem.message : t('catalog.unableToSave'),
-      );
-    } finally {
-      setBusy(false);
-    }
+    setEditor({ item });
   }
+
+  function closeEditor() {
+    setEditor(null);
+    const trigger = dialogTrigger.current;
+    (trigger?.isConnected ? trigger : searchInput.current)?.focus();
+  }
+
+  async function save(item: Taxonomy | null, value: TaxonomyInput) {
+    await catalog.request(
+      `/${kind}${item ? `/${item.id}` : ''}`,
+      item ? 'PATCH' : 'POST',
+      value,
+    );
+    await catalog.refresh();
+    setSaved(true);
+  }
+
   return (
     <div className="catalog-page sales-page menu-list-page menu-taxonomy-page">
-      <CatalogHeader title={t(labels[kind])} showDescription={false} />
+      <CatalogHeader title={t(labels[kind])} showDescription={false}>
+        {allowed && (
+          <Button
+            aria-haspopup="dialog"
+            onClick={(event) => openEditor(event.currentTarget, null)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {t('catalog.addValue0', { value0: t(labels[kind]) })}
+          </Button>
+        )}
+      </CatalogHeader>
       <Card className="sales-table-card">
         <div className="menu-filter-bar">
           <div className="menu-search">
             <Search className="menu-search-icon" aria-hidden="true" />
             <input
+              ref={searchInput}
               type="search"
               aria-label={t('catalog.searchValue0', {
                 value0: t(labels[kind]),
@@ -225,11 +234,10 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
                           <Button
                             className="button-secondary menu-taxonomy-edit"
                             aria-label={`${t('catalog.edit')} ${item.name}`}
-                            onClick={() => {
-                              setEditing(item);
-                              setValue(inputOf(item, kind));
-                              setSaved(false);
-                            }}
+                            aria-haspopup="dialog"
+                            onClick={(event) =>
+                              openEditor(event.currentTarget, item)
+                            }
                           >
                             <Pencil size={14} aria-hidden="true" />
                             <span>{t('catalog.edit')}</span>
@@ -251,125 +259,188 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
           </>
         )}
       </Card>
-      {allowed && (
-        <Card>
-          <h2>
-            {editing
-              ? t('catalog.editValue02', { value0: editing.name })
-              : t('catalog.addValue0', { value0: t(labels[kind]) })}
-          </h2>
-          <form onSubmit={(event) => void submit(event)}>
-            <div className="tenant-form-grid">
-              <CatalogField
-                label={t('catalog.value0Name', { value0: t(labels[kind]) })}
-                required
-                value={value.name}
-                change={(name) => setValue({ ...value, name })}
-              />
-              <StatusSelect
-                value={value.status}
-                archive={!!editing}
-                change={(next) => setValue({ ...value, status: next })}
-              />
-              <CatalogField
-                label={t('catalog.value0Description', {
-                  value0: t(labels[kind]),
-                })}
-                value={value.description}
-                maxLength={2000}
-                change={(description) => setValue({ ...value, description })}
-              />
-              {kind === 'categories' && (
-                <TaxonomySelect
-                  label={t('catalog.parentCategory2')}
-                  value={value.parent_id ?? null}
-                  items={(options.data ?? []).filter(
-                    (item) => item.id !== editing?.id,
-                  )}
-                  change={(parent_id) => setValue({ ...value, parent_id })}
-                />
-              )}
-              {kind === 'units' && (
-                <>
-                  <CatalogField
-                    label={t('catalog.unitCode')}
-                    required
-                    maxLength={50}
-                    value={value.code ?? ''}
-                    change={(code) => setValue({ ...value, code })}
-                  />
-                  <label className="tenant-field">
-                    {t('catalog.unitType')}
-                    <select
-                      value={value.unit_type}
-                      onChange={(event) =>
-                        setValue({ ...value, unit_type: event.target.value })
-                      }
-                    >
-                      {['COUNT', 'WEIGHT', 'VOLUME', 'PACKAGING'].map(
-                        (item) => (
-                          <option key={item} value={item}>
-                            {labelCode(item)}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <TaxonomySelect
-                    label={t('catalog.baseUnit')}
-                    value={value.base_unit_id ?? null}
-                    items={(options.data ?? []).filter(
-                      (item) => !item.base_unit_id && item.id !== editing?.id,
-                    )}
-                    change={(base_unit_id) =>
-                      setValue({
-                        ...value,
-                        base_unit_id,
-                        conversion_factor: base_unit_id
-                          ? value.conversion_factor
-                          : '1',
-                      })
-                    }
-                  />
-                  <CatalogField
-                    label={t('catalog.baseUnitsPer1Unit')}
-                    required
-                    value={value.conversion_factor ?? '1'}
-                    change={(conversion_factor) =>
-                      setValue({ ...value, conversion_factor })
-                    }
-                  />
-                </>
-              )}
-            </div>
-            {kind === 'units' && (
-              <p className="notice">
-                {t('catalog.conversionIsExactMetadata6DecimalPlaces')}
-              </p>
-            )}
-            <CatalogError error={error} />
-            {saved && <p role="status">{t('catalog.saved')}</p>}
-            <div className="catalog-actions">
-              <Button type="submit" disabled={busy}>
-                {busy
-                  ? t('catalog.saving')
-                  : t('catalog.saveValue0', { value0: t(labels[kind]) })}
-              </Button>
-              {editing && (
-                <Button
-                  className="button-secondary"
-                  onClick={() => {
-                    setEditing(null);
-                    setValue(blank(kind));
-                  }}
-                >
-                  {t('catalog.cancelEditing')}
-                </Button>
-              )}
-            </div>
-          </form>
-        </Card>
+      {saved && <p role="status">{t('catalog.saved')}</p>}
+      {allowed && editor && (
+        <TaxonomyForm
+          key={editor.item?.id ?? kind}
+          kind={kind}
+          editing={editor.item}
+          options={options.data ?? []}
+          save={(value) => save(editor.item, value)}
+          onClose={closeEditor}
+        />
       )}
     </div>
+  );
+}
+
+function TaxonomyForm({
+  kind,
+  editing,
+  options,
+  save,
+  onClose,
+}: {
+  kind: Kind;
+  editing: Taxonomy | null;
+  options: Taxonomy[];
+  save: (value: TaxonomyInput) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t, labelCode } = useLanguage();
+  const [value, setValue] = useState(() =>
+    editing ? inputOf(editing, kind) : blank(kind),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const titleID = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await save(value);
+      close();
+    } catch (problem) {
+      setError(
+        problem instanceof Error ? problem.message : t('catalog.unableToSave'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fields = (
+    <form onSubmit={(event) => void submit(event)}>
+      <fieldset className="menu-taxonomy-fields" disabled={busy}>
+        <div className="tenant-form-grid">
+          <CatalogField
+            label={t('catalog.value0Name', { value0: t(labels[kind]) })}
+            required
+            value={value.name}
+            change={(name) => setValue({ ...value, name })}
+          />
+          <StatusSelect
+            value={value.status}
+            archive={!!editing}
+            change={(next) => setValue({ ...value, status: next })}
+          />
+          <CatalogField
+            label={t('catalog.value0Description', {
+              value0: t(labels[kind]),
+            })}
+            value={value.description}
+            maxLength={2000}
+            change={(description) => setValue({ ...value, description })}
+          />
+          {kind === 'categories' && (
+            <TaxonomySelect
+              label={t('catalog.parentCategory2')}
+              value={value.parent_id ?? null}
+              items={options.filter((item) => item.id !== editing?.id)}
+              change={(parent_id) => setValue({ ...value, parent_id })}
+            />
+          )}
+          {kind === 'units' && (
+            <>
+              <CatalogField
+                label={t('catalog.unitCode')}
+                required
+                maxLength={50}
+                value={value.code ?? ''}
+                change={(code) => setValue({ ...value, code })}
+              />
+              <label className="tenant-field">
+                {t('catalog.unitType')}
+                <select
+                  value={value.unit_type}
+                  onChange={(event) =>
+                    setValue({ ...value, unit_type: event.target.value })
+                  }
+                >
+                  {['COUNT', 'WEIGHT', 'VOLUME', 'PACKAGING'].map((item) => (
+                    <option key={item} value={item}>
+                      {labelCode(item)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <TaxonomySelect
+                label={t('catalog.baseUnit')}
+                value={value.base_unit_id ?? null}
+                items={options.filter(
+                  (item) => !item.base_unit_id && item.id !== editing?.id,
+                )}
+                change={(base_unit_id) =>
+                  setValue({
+                    ...value,
+                    base_unit_id,
+                    conversion_factor: base_unit_id
+                      ? value.conversion_factor
+                      : '1',
+                  })
+                }
+              />
+              <CatalogField
+                label={t('catalog.baseUnitsPer1Unit')}
+                required
+                value={value.conversion_factor ?? '1'}
+                change={(conversion_factor) =>
+                  setValue({ ...value, conversion_factor })
+                }
+              />
+            </>
+          )}
+        </div>
+        {kind === 'units' && (
+          <p className="notice">
+            {t('catalog.conversionIsExactMetadata6DecimalPlaces')}
+          </p>
+        )}
+        <CatalogError error={error} />
+      </fieldset>
+      <div className="catalog-actions">
+        <Button className="button-secondary" disabled={busy} onClick={close}>
+          {t(editing ? 'catalog.cancelEditing' : 'common.cancel')}
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy
+            ? t('catalog.saving')
+            : t('catalog.saveValue0', { value0: t(labels[kind]) })}
+        </Button>
+      </div>
+    </form>
+  );
+
+  return (
+    <dialog
+      ref={dialog}
+      className="menu-taxonomy-dialog"
+      aria-labelledby={titleID}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) close();
+      }}
+    >
+      <h2 id={titleID}>
+        {editing
+          ? t('catalog.editValue02', { value0: editing.name })
+          : t('catalog.addValue0', { value0: t(labels[kind]) })}
+      </h2>
+      {fields}
+    </dialog>
   );
 }

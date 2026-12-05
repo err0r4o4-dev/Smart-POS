@@ -1,5 +1,5 @@
 import { useLanguage } from '../../app/language';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
@@ -23,16 +23,15 @@ import {
   useTaxonomyOptions,
   type StorefrontListings,
 } from './catalog-hooks';
+import { CatalogError, CatalogHeader, Pagination } from './CatalogUI';
+import { ProductFields, VariantEditor } from './ProductForm';
+import { MenuModifierEditor, ModifierFields } from './MenuModifierEditor';
 import {
-  CatalogError,
-  CatalogHeader,
-  Pagination,
-} from './CatalogUI';
-import {
-  ProductFields,
-  VariantEditor,
-} from './ProductForm';
-import { MenuModifierEditor } from './MenuModifierEditor';
+  validModifierGroups,
+  type ModifierGroup,
+} from './menu-modifier-fields';
+import { ApiError } from '../../lib/api';
+import { organizationRequest } from '../../lib/organization-api';
 import './menu-list.css';
 
 export function ProductsPage() {
@@ -73,6 +72,10 @@ export function ProductsPage() {
   const publishable = !!publication?.settings?.terminal_id;
   const [publishing, setPublishing] = useState('');
   const [publishError, setPublishError] = useState('');
+  const canCreate = catalog.tenant.can('catalog.create');
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const addTrigger = useRef<HTMLButtonElement>(null);
   async function togglePublished(item: ShopProduct) {
     if (!publication?.settings) return;
     setPublishing(item.variant_id);
@@ -99,11 +102,19 @@ export function ProductsPage() {
         showDescription={false}
       >
         <>
-          {catalog.tenant.can('catalog.create') && (
-            <Link className="button sales-new-sale-btn" to="/menu/new">
+          {canCreate && (
+            <Button
+              className="sales-new-sale-btn"
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                addTrigger.current = event.currentTarget;
+                setAdded(false);
+                setAdding(true);
+              }}
+            >
               <Plus size={16} aria-hidden="true" />
               <span>{t('catalog.addMenuItem')}</span>
-            </Link>
+            </Button>
           )}
         </>
       </CatalogHeader>
@@ -257,9 +268,63 @@ export function ProductsPage() {
           </>
         )}
       </Card>
+      {added && <p role="status">{t('catalog.productSaved')}</p>}
+      {canCreate && adding && (
+        <AddFoodDialog
+          onClose={(saved) => {
+            setAdding(false);
+            setAdded(saved);
+            addTrigger.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
+
+function AddFoodDialog({ onClose }: { onClose: (saved: boolean) => void }) {
+  const { t } = useLanguage();
+  const titleID = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const saving = useRef(false);
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+
+  function close(saved: boolean) {
+    dialog.current?.close();
+    onClose(saved);
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="menu-taxonomy-dialog menu-food-dialog"
+      aria-labelledby={titleID}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!saving.current) close(false);
+      }}
+    >
+      <h2 id={titleID}>{t('catalog.addMenuItem')}</h2>
+      <ProductEditorPage
+        dialogControls={{
+          close,
+          setSaving: (busy) => {
+            saving.current = busy;
+          },
+        }}
+      />
+    </dialog>
+  );
+}
+
+type ProductDialogControls = {
+  close: (saved: boolean) => void;
+  setSaving: (busy: boolean) => void;
+};
+
 function PublishControl({
   item,
   name,
@@ -344,7 +409,9 @@ export function ProductDetailsPage() {
                 {singleVariant && (
                   <p>
                     {t('catalog.sellingPrice')}{' '}
-                    <strong>{singleVariant.selling_price} {singleVariant.currency}</strong>
+                    <strong>
+                      {singleVariant.selling_price} {singleVariant.currency}
+                    </strong>
                   </p>
                 )}
               </div>
@@ -357,7 +424,9 @@ export function ProductDetailsPage() {
                   <h2>{variant.name}</h2>
                   <p>
                     {t('catalog.sellingPrice')}{' '}
-                    <strong>{variant.selling_price} {variant.currency}</strong>
+                    <strong>
+                      {variant.selling_price} {variant.currency}
+                    </strong>
                   </p>
                 </Card>
               )}
@@ -377,7 +446,13 @@ export function ProductDetailsPage() {
     </div>
   );
 }
-export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
+export function ProductEditorPage({
+  edit = false,
+  dialogControls,
+}: {
+  edit?: boolean;
+  dialogControls?: ProductDialogControls;
+}) {
   const { t } = useLanguage();
   const { id = '' } = useParams();
   const query = useCatalogQuery<Product>(`/products/${id}`, edit);
@@ -387,20 +462,28 @@ export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
   if (pending || error) {
     return (
       <div className="catalog-page menu-content-page">
-        <CatalogHeader
-          title={t(edit ? 'catalog.editProduct' : 'catalog.addMenuItem')}
-          showDescription={false}
-        />
+        {!dialogControls && (
+          <CatalogHeader
+            title={t(edit ? 'catalog.editProduct' : 'catalog.addMenuItem')}
+            showDescription={false}
+          />
+        )}
         <QueryFeedback
-          loading={
-            (edit && query.isFetching) || categories.isFetching
-          }
+          loading={(edit && query.isFetching) || categories.isFetching}
           error={error}
           retry={() => {
             if (edit && query.error) void query.refetch();
             if (categories.error) void categories.refetch();
           }}
         />
+        {dialogControls && (
+          <Button
+            className="button-secondary"
+            onClick={() => dialogControls.close(false)}
+          >
+            {t('common.cancel')}
+          </Button>
+        )}
       </div>
     );
   }
@@ -409,17 +492,20 @@ export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
       key={edit ? id : 'new'}
       initial={edit ? query.data : undefined}
       categories={categories.data ?? []}
+      dialogControls={dialogControls}
     />
   );
 }
 function ProductEditor({
   initial,
   categories,
+  dialogControls,
 }: {
   initial?: Product;
   categories: Parameters<typeof ProductFields>[0]['categories'];
+  dialogControls?: ProductDialogControls;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
 
   const catalog = useCatalog();
   const navigate = useNavigate();
@@ -435,6 +521,12 @@ function ProductEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [groups, setGroups] = useState<ModifierGroup[]>([]);
+  const [created, setCreated] = useState<Product | null>(null);
+  const [modifierAttempt, setModifierAttempt] = useState<{
+    revision: number;
+    key: string;
+  } | null>(null);
   const canSetToppings =
     catalog.tenant.context?.organization.business_type === 'RESTAURANT' &&
     catalog.tenant.context.membership.role === 'OWNER';
@@ -457,9 +549,15 @@ function ProductEditor({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || preparingImage || imageError) return;
-    const submitter = (event.nativeEvent as SubmitEvent).submitter;
-    const withToppings =
-      canSetToppings && submitter?.getAttribute('name') === 'add-toppings';
+    const withToppings = !initial && canSetToppings && groups.length > 0;
+    if (withToppings && !validModifierGroups(groups)) {
+      setError(
+        language === 'th'
+          ? 'กรุณาตรวจชื่อ ราคา และจำนวนที่เลือกได้ของท็อปปิ้ง'
+          : 'Check the topping names, prices, and choice limits.',
+      );
+      return;
+    }
     const variant = {
       ...blankVariant,
       name: t('catalog.standardMenuOption'),
@@ -471,119 +569,219 @@ function ProductEditor({
       return;
     }
     setBusy(true);
+    dialogControls?.setSaving(true);
     setError('');
     setSaved(false);
+    let product = created;
     try {
       if (!initial) {
-        menuCode.current ||= 'MENU-' + Array.from(
-          crypto.getRandomValues(new Uint8Array(16)),
-          (byte) => byte.toString(16).padStart(2, '0'),
-        ).join('').toUpperCase();
+        menuCode.current ||=
+          'MENU-' +
+          Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+            byte.toString(16).padStart(2, '0'),
+          )
+            .join('')
+            .toUpperCase();
       }
-      const product = await catalog.request<Product>(
+      product ??= await catalog.request<Product>(
         `/products${initial ? `/${initial.id}` : ''}`,
         initial ? 'PATCH' : 'POST',
         initial
           ? value
           : {
               ...value,
-              variants: [{ ...variant, sku: menuCode.current, unit_id: undefined }],
+              variants: [
+                { ...variant, sku: menuCode.current, unit_id: undefined },
+              ],
               ...(imagePreview && { menu_image: imagePreview.split(',')[1] }),
             },
       );
+      if (withToppings) {
+        setCreated(product);
+        const variantID = product.variants?.[0]?.id;
+        if (!variantID) throw new Error(t('catalog.unableToSave'));
+        const path = `/organizations/${catalog.orgID}/restaurant/menu/${encodeURIComponent(variantID)}/modifiers`;
+        const options = {
+          csrf: catalog.csrf,
+          signal: catalog.controller.current.signal,
+        };
+        let attempt = modifierAttempt;
+        if (!attempt) {
+          const { revision } = await organizationRequest<{ revision: number }>(
+            path,
+            options,
+          );
+          attempt = { revision, key: crypto.randomUUID() };
+          setModifierAttempt(attempt);
+        }
+        const { revision, key } = attempt;
+        await organizationRequest(path, {
+          ...options,
+          method: 'PUT',
+          key,
+          body: { revision, groups },
+        });
+      }
       await catalog.refresh();
       if (initial) {
         setValue(productInput(product));
         setSaved(true);
+      } else if (dialogControls) {
+        dialogControls.close(true);
       } else {
         const next = new URLSearchParams();
         const barcode = params.get('barcode');
         if (barcode) next.set('barcode', barcode);
-        if (withToppings && product.variants[0])
-          next.set('toppings', product.variants[0].id);
         navigate(`/menu/${product.id}${next.size ? `?${next}` : ''}`);
       }
     } catch (problem) {
-      setError(
-        problem instanceof Error ? problem.message : t('catalog.unableToSave'),
-      );
+      const message =
+        problem instanceof Error ? problem.message : t('catalog.unableToSave');
+      if (withToppings && product) {
+        if (
+          problem instanceof ApiError &&
+          problem.status >= 400 &&
+          problem.status < 500
+        )
+          setModifierAttempt(null);
+        void catalog.refresh();
+        setError(
+          language === 'th'
+            ? `สร้างเมนูแล้ว แต่ยังยืนยันการบันทึกท็อปปิ้งไม่ได้ กดบันทึกเมนูเพื่อลองเฉพาะท็อปปิ้งอีกครั้ง: ${message}`
+            : `The menu item was created. Topping save is unconfirmed. Save again to retry only the toppings: ${message}`,
+        );
+      } else setError(message);
     } finally {
       setBusy(false);
+      dialogControls?.setSaving(false);
     }
   }
   return (
     <div className="catalog-page menu-content-page">
-      <CatalogHeader
-        title={initial ? t('catalog.editProduct') : t('catalog.addMenuItem')}
-        showDescription={false}
-      >
-        <Link
-          className="button button-secondary"
-          to={initial ? `/menu/${initial.id}` : '/menu'}
+      {!dialogControls && (
+        <CatalogHeader
+          title={initial ? t('catalog.editProduct') : t('catalog.addMenuItem')}
+          showDescription={false}
         >
-          <ArrowLeft size={16} aria-hidden="true" />
-          {t('catalog.backReturnToList')}
-        </Link>
-      </CatalogHeader>
+          <Link
+            className="button button-secondary"
+            to={initial ? `/menu/${initial.id}` : '/menu'}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+            {t('catalog.backReturnToList')}
+          </Link>
+        </CatalogHeader>
+      )}
       <Card>
         <form onSubmit={(event) => void submit(event)}>
-          <h2>{t(initial ? 'catalog.productInformation' : 'catalog.menuInformation')}</h2>
-          <ProductFields
-            value={value}
-            change={setValue}
-            categories={categories}
-            archive={!!initial && catalog.tenant.can('catalog.archive')}
-            creatingMenu={!initial}
-          />
-          {!initial && (
-            <div className="tenant-form-grid">
-              <label className="tenant-field">
-                {t('catalog.menuSellingPrice')}
-                <input
-                  value={price}
-                  onChange={(event) => setPrice(event.target.value)}
-                  inputMode="decimal"
-                  maxLength={19}
-                  required
-                />
-              </label>
-              <div className="tenant-field">
+          {!dialogControls && (
+            <h2>
+              {t(
+                initial
+                  ? 'catalog.productInformation'
+                  : 'catalog.menuInformation',
+              )}
+            </h2>
+          )}
+          <fieldset className="menu-taxonomy-fields" disabled={!!created}>
+            <ProductFields
+              value={value}
+              change={setValue}
+              categories={categories}
+              archive={!!initial && catalog.tenant.can('catalog.archive')}
+              creatingMenu={!initial}
+            />
+            {!initial && (
+              <div className="tenant-form-grid">
                 <label className="tenant-field">
-                  {t('catalog.foodPhoto')}
+                  {t('catalog.menuSellingPrice')}
                   <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={busy || preparingImage}
-                    aria-invalid={!!imageError}
-                    onChange={(event) => {
-                      const input = event.currentTarget;
-                      const file = input.files?.[0];
-                      input.value = '';
-                      if (file) void selectPhoto(file);
-                    }}
+                    value={price}
+                    onChange={(event) => setPrice(event.target.value)}
+                    inputMode="decimal"
+                    maxLength={19}
+                    required
                   />
                 </label>
-                <small>{t('catalog.foodPhotoHint')}</small>
-                {preparingImage && <p role="status">{t('catalog.preparingFoodPhoto')}</p>}
-                {imageError && <CatalogError error={imageError} />}
-                {imagePreview && (
-                  <img className="menu-food-photo-preview" src={imagePreview} alt={t('catalog.foodPhotoPreview')} />
-                )}
-                {(imagePreview || imageError) && (
-                  <Button className="button-secondary" disabled={busy} onClick={() => {
-                    setImagePreview('');
-                    setImageError('');
-                  }}>
-                    {t('catalog.removeFoodPhoto')}
-                  </Button>
-                )}
+                <div className="tenant-field">
+                  <label className="tenant-field">
+                    {t('catalog.foodPhoto')}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={busy || preparingImage}
+                      aria-invalid={!!imageError}
+                      onChange={(event) => {
+                        const input = event.currentTarget;
+                        const file = input.files?.[0];
+                        input.value = '';
+                        if (file) void selectPhoto(file);
+                      }}
+                    />
+                  </label>
+                  <small>{t('catalog.foodPhotoHint')}</small>
+                  {preparingImage && (
+                    <p role="status">{t('catalog.preparingFoodPhoto')}</p>
+                  )}
+                  {imageError && <CatalogError error={imageError} />}
+                  {imagePreview && (
+                    <img
+                      className="menu-food-photo-preview"
+                      src={imagePreview}
+                      alt={t('catalog.foodPhotoPreview')}
+                    />
+                  )}
+                  {(imagePreview || imageError) && (
+                    <Button
+                      className="button-secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setImagePreview('');
+                        setImageError('');
+                      }}
+                    >
+                      {t('catalog.removeFoodPhoto')}
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
+          </fieldset>
+          {!initial && canSetToppings && (
+            <fieldset
+              className="menu-modifier-editor"
+              disabled={busy || (!!created && !!modifierAttempt)}
+            >
+              <legend>
+                {language === 'th'
+                  ? 'ท็อปปิ้ง (ไม่บังคับ)'
+                  : 'Toppings (optional)'}
+              </legend>
+              <ModifierFields
+                groups={groups}
+                update={(next) => {
+                  setGroups(next);
+                  setError('');
+                }}
+              />
+            </fieldset>
           )}
           <CatalogError error={error} />
           {saved && <p role="status">{t('catalog.productSaved')}</p>}
           <div className="catalog-actions">
-            <Button type="submit" disabled={busy || preparingImage || !!imageError}>
+            {dialogControls && (
+              <Button
+                className="button-secondary"
+                disabled={busy}
+                onClick={() => dialogControls.close(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+            )}
+            <Button
+              type="submit"
+              disabled={busy || preparingImage || !!imageError}
+            >
               {t(
                 busy
                   ? 'catalog.saving'
@@ -592,11 +790,6 @@ function ProductEditor({
                     : 'catalog.saveMenuItem',
               )}
             </Button>
-            {!initial && canSetToppings && (
-              <Button type="submit" name="add-toppings" className="button-secondary" disabled={busy || preparingImage || !!imageError}>
-                {t('catalog.saveAndAddToppings')}
-              </Button>
-            )}
           </div>
         </form>
       </Card>
@@ -634,7 +827,10 @@ async function prepareMenuPhoto(file: File) {
       context.drawImage(photo, 0, 0, canvas.width, canvas.height);
       const preview = canvas.toDataURL('image/jpeg', 0.82);
       // Leave room for the server to re-encode the JPEG within its 1 MiB limit.
-      if (preview.startsWith('data:image/jpeg;base64,') && preview.length <= 1024 * 1024) {
+      if (
+        preview.startsWith('data:image/jpeg;base64,') &&
+        preview.length <= 1024 * 1024
+      ) {
         return preview;
       }
     }

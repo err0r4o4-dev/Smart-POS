@@ -422,6 +422,17 @@ func (service *Service) Update(ctx context.Context, userID, orgID string, input 
 	}
 	tx := authorization.Tx
 	defer tx.Rollback(ctx)
+	// A launched restaurant keeps its code and business type: the restaurant
+	// setup and post-launch settings depend on both.
+	var code, businessType string
+	var launched bool
+	if err = tx.QueryRow(ctx, `SELECT o.code,o.business_type,EXISTS(SELECT 1 FROM restaurant_profiles p WHERE p.organization_id=o.id AND p.completed_at IS NOT NULL)
+	 FROM organizations o WHERE o.id=$1 FOR UPDATE`, orgID).Scan(&code, &businessType, &launched); err != nil {
+		return Organization{}, dbError(err)
+	}
+	if launched && (input.Code != code || input.BusinessType != businessType) {
+		return Organization{}, ErrConflict
+	}
 	if err = authorization.Recheck(ctx); err != nil {
 		return Organization{}, err
 	}

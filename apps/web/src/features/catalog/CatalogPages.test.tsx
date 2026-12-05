@@ -1,5 +1,5 @@
 import { render } from '../../test/render';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
@@ -24,13 +24,19 @@ const mocks = vi.hoisted(() => ({
   units: vi.fn(),
   listings: vi.fn(),
   listingsRefresh: vi.fn(),
+  context: vi.fn(),
+  organizationRequest: vi.fn(),
+}));
+vi.mock('../../lib/organization-api', async (original) => ({
+  ...(await original<typeof import('../../lib/organization-api')>()),
+  organizationRequest: mocks.organizationRequest,
 }));
 vi.mock('./catalog-hooks', () => ({
   useCatalog: () => ({
     orgID: 'organization-a',
     csrf: 'csrf',
     controller: { current: { signal: new AbortController().signal } },
-    tenant: { can: mocks.can },
+    tenant: { can: mocks.can, context: mocks.context() },
     request: mocks.request,
     refresh: mocks.refresh,
   }),
@@ -51,7 +57,14 @@ function mount(element: React.ReactNode, path = '/') {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
   mocks.can.mockReturnValue(true);
+  mocks.context.mockReturnValue(undefined);
   mocks.units.mockReturnValue([unit]);
   mocks.refresh.mockResolvedValue(undefined);
   mocks.listingsRefresh.mockResolvedValue(undefined);
@@ -322,11 +335,79 @@ it('validates the default variant on the create-product page', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('ราคาขาย');
   expect(mocks.request).not.toHaveBeenCalled();
 });
+it('adds food from the list dialog without leaving the current search', async () => {
+  mocks.request.mockReset().mockResolvedValueOnce({ id: 'new-product' });
+  mount(<ProductsPage />, '/menu?search=ข้าว');
+  const trigger = screen.getByRole('button', { name: 'เพิ่มอาหาร' });
+  fireEvent.click(trigger);
+  let dialog = screen.getByRole('dialog', { name: 'เพิ่มอาหาร' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'ยกเลิก' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(mocks.request).not.toHaveBeenCalled();
+  expect(trigger).toHaveFocus();
+
+  fireEvent.click(trigger);
+  dialog = screen.getByRole('dialog', { name: 'เพิ่มอาหาร' });
+  fireEvent.change(within(dialog).getByLabelText('ชื่ออาหาร'), {
+    target: { value: 'ข้าวผัด' },
+  });
+  fireEvent.change(within(dialog).getByLabelText(/ราคาขาย/), {
+    target: { value: '35.00' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'บันทึกเมนู' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/products',
+    'POST',
+    expect.objectContaining({ name: 'ข้าวผัด' }),
+  );
+  expect(mocks.refresh).toHaveBeenCalledOnce();
+  expect(screen.getByRole('searchbox')).toHaveValue('ข้าว');
+  expect(trigger).toHaveFocus();
+});
+it('saves food and extras from one dialog and retries extras without recreating food', async () => {
+  mocks.context.mockReturnValue({
+    organization: { business_type: 'RESTAURANT' },
+    membership: { role: 'OWNER' },
+  });
+  mocks.request.mockReset().mockResolvedValueOnce({
+    id: 'new-product',
+    variants: [{ id: 'new-variant' }],
+  });
+  mocks.organizationRequest.mockReset()
+    .mockResolvedValueOnce({ revision: 4 })
+    .mockRejectedValueOnce(new Error('Connection interrupted'))
+    .mockResolvedValueOnce({ revision: 5 });
+  mount(<ProductsPage />, '/menu');
+  fireEvent.click(screen.getByRole('button', { name: 'เพิ่มอาหาร' }));
+  const form = within(screen.getByRole('dialog'));
+  expect(form.queryByRole('button', { name: 'บันทึกและเพิ่มท็อปปิ้ง' })).toBeNull();
+  fireEvent.change(form.getByLabelText('ชื่ออาหาร'), { target: { value: 'ข้าวผัด' } });
+  fireEvent.change(form.getByLabelText(/ราคาขาย/), { target: { value: '35.00' } });
+  fireEvent.click(form.getByRole('button', { name: 'เพิ่มรายการพิเศษ' }));
+  fireEvent.change(form.getByLabelText('ชื่อของเพิ่ม'), { target: { value: 'ไข่ดาว' } });
+  const save = form.getByRole('button', { name: 'บันทึกเมนู' });
+  fireEvent.click(save);
+  expect(await form.findByRole('alert')).toHaveTextContent('สร้างเมนูแล้ว');
+  fireEvent.click(save);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mocks.request).toHaveBeenCalledOnce();
+  const path = '/organizations/organization-a/restaurant/menu/new-variant/modifiers';
+  expect(mocks.organizationRequest).toHaveBeenNthCalledWith(2, path, expect.objectContaining({
+    method: 'PUT',
+    body: { revision: 4, groups: [expect.objectContaining({
+      options: [{ label: 'ไข่ดาว', extra_price: '0.00', saleable: true }],
+    })] },
+  }));
+  expect(mocks.organizationRequest.mock.calls[2][1].key).toBe(
+    mocks.organizationRequest.mock.calls[1][1].key,
+  );
+});
 it('shows an empty list and hides mutation actions for read-only roles', () => {
   mocks.can.mockReturnValue(false);
   mount(<ProductsPage />);
   expect(screen.getByText('ไม่พบสินค้า')).toBeVisible();
-  expect(screen.queryByRole('link', { name: 'เพิ่มอาหาร' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'เพิ่มอาหาร' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'นำเข้าสินค้า' })).toBeNull();
 });
 const menuItem = {
@@ -452,7 +533,91 @@ it('hides storefront publishing without storefront permission', () => {
 it('hides taxonomy management for a role without its specific permission', () => {
   mocks.can.mockReturnValue(false);
   mount(<TaxonomyPage kind="categories" />);
-  expect(screen.queryByRole('button', { name: 'บันทึกหมวดหมู่' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'เพิ่มหมวดหมู่' })).toBeNull();
+});
+it('creates a category from a dialog and returns focus to the add button', async () => {
+  mocks.request.mockReset().mockResolvedValueOnce({});
+  mount(<TaxonomyPage kind="categories" />);
+  const trigger = screen.getByRole('button', { name: 'เพิ่มหมวดหมู่' });
+  expect(screen.queryByRole('textbox', { name: 'ชื่อหมวดหมู่' })).toBeNull();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog', { name: 'เพิ่มหมวดหมู่' });
+  const name = within(dialog).getByRole('textbox', { name: 'ชื่อหมวดหมู่' });
+  fireEvent.change(name, { target: { value: 'ของหวาน' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'บันทึกหมวดหมู่' }));
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mocks.request).toHaveBeenCalledWith('/categories', 'POST', {
+    name: 'ของหวาน',
+    description: '',
+    status: 'ACTIVE',
+    revision: 0,
+    parent_id: null,
+  });
+  expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  expect(trigger).toHaveFocus();
+  fireEvent.click(trigger);
+  expect(within(screen.getByRole('dialog')).getByRole('textbox', {
+    name: 'ชื่อหมวดหมู่',
+  })).toHaveValue('');
+});
+it('edits a category in a dialog and keeps changes available after a save failure', async () => {
+  const category = {
+    id: 'category-a',
+    name: 'นมและผลิตภัณฑ์นม (ตัวอย่าง)',
+    description: 'รายละเอียดเดิม',
+    status: 'ACTIVE',
+    revision: 3,
+    parent_id: null,
+  };
+  mocks.query.mockReturnValue({
+    data: { items: [category], total: 1, page: 1, page_size: 20 },
+  });
+  mocks.request.mockReset()
+    .mockRejectedValueOnce(new Error('บันทึกไม่สำเร็จ'))
+    .mockResolvedValueOnce(category);
+
+  mount(<TaxonomyPage kind="categories" />);
+  const trigger = screen.getByRole('button', {
+    name: `แก้ไข ${category.name}`,
+  });
+  fireEvent.click(trigger);
+  const edit = within(
+    screen.getByRole('dialog', { name: `แก้ไข ${category.name}` }),
+  );
+  const name = edit.getByRole('textbox', { name: 'ชื่อหมวดหมู่' });
+  expect(name).toHaveValue(category.name);
+  fireEvent.change(name, { target: { value: 'ผลิตภัณฑ์นม' } });
+  const save = edit.getByRole('button', { name: 'บันทึกหมวดหมู่' });
+  fireEvent.click(save);
+  expect(save).toBeDisabled();
+  expect(await edit.findByRole('alert')).toHaveTextContent('บันทึกไม่สำเร็จ');
+  expect(name).toHaveValue('ผลิตภัณฑ์นม');
+
+  fireEvent.click(save);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(mocks.request).toHaveBeenLastCalledWith(
+    '/categories/category-a',
+    'PATCH',
+    {
+      name: 'ผลิตภัณฑ์นม',
+      description: category.description,
+      status: category.status,
+      revision: category.revision,
+      parent_id: null,
+    },
+  );
+  expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  expect(trigger).toHaveFocus();
+
+  fireEvent.click(trigger);
+  fireEvent.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'ยกเลิกการแก้ไข',
+    }),
+  );
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(mocks.request).toHaveBeenCalledTimes(2);
 });
 it.each(['categories', 'units'] as const)(
   'uses one status filter and preserves the search in %s',

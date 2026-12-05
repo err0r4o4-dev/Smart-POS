@@ -15,8 +15,9 @@ import (
 )
 
 type Service struct {
-	Organization *organization.Service
-	Payments     PaymentAccountGateway
+	Organization        *organization.Service
+	Payments            PaymentAccountGateway
+	SaveSetupStorefront func(context.Context, *organization.Authorization, string, string, SetupStorefrontDraft) error
 }
 
 func dbError(err error) error {

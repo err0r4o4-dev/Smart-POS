@@ -157,7 +157,28 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 		if err := input.Validate(); err != nil {
 			return nil, err
 		}
-		return service.Complete(ctx, user, org, input.BranchID, request.Header.Get("Idempotency-Key"))
+		return service.CompleteWithDetails(ctx, user, org, request.Header.Get("Idempotency-Key"), input)
+	}))
+	router.Put("/restaurant/profile", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
+		var input RestaurantProfileInput
+		if err := decode(request, &input); err != nil {
+			return nil, err
+		}
+		return service.SaveRestaurantProfile(ctx, user, org, input)
+	}))
+	router.Put("/restaurant/services", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
+		var input RestaurantServicesInput
+		if err := decode(request, &input); err != nil {
+			return nil, err
+		}
+		return service.SaveRestaurantServices(ctx, user, org, input)
+	}))
+	router.Put("/restaurant/payments", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
+		var input RestaurantPaymentsInput
+		if err := decode(request, &input); err != nil {
+			return nil, err
+		}
+		return service.SaveRestaurantPayments(ctx, user, org, input)
 	}))
 	router.Get("/restaurant/settings", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 		return service.Settings(ctx, user, org, request.URL.Query().Get("branch_id"))

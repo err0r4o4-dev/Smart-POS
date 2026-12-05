@@ -127,6 +127,8 @@ export interface PaymentAccountStatus {
 export interface SetupState {
   current_step: string;
   complete: boolean;
+  revision?: number;
+  has_storefront?: boolean;
   steps: SetupStepState[];
   readiness: { ready: boolean; incomplete: SetupReadinessItem[] };
   capabilities: { cardPayments: boolean; promptPay: boolean };
@@ -164,6 +166,8 @@ interface BackendSetupState {
   current_step: string;
   ready: boolean;
   completed: boolean;
+  revision?: number;
+  has_storefront?: boolean;
   readiness: { ready: boolean; incomplete: SetupReadinessItem[] };
   steps: BackendSetupStep[];
   profile?: SetupProfileState;
@@ -234,6 +238,8 @@ function normalizeState(raw: BackendSetupState): SetupState {
   return {
     current_step: raw.current_step,
     complete: raw.completed,
+    revision: typeof raw.revision === 'number' ? raw.revision : undefined,
+    has_storefront: raw.has_storefront === true,
     steps: raw.steps.map((step) => ({
       key: setupStepKeys.includes(step.key as SetupStepKey)
         ? (step.key as SetupStepKey)
@@ -419,6 +425,68 @@ export function saveSetupStep(
   }));
 }
 
+export interface RestaurantProfileInput {
+  revision: number;
+  name: string;
+  contact_email: string;
+  contact_phone: string;
+  address: string;
+  location?: SetupLocation;
+}
+
+export interface RestaurantServicesInput {
+  revision: number;
+  dine_in?: boolean;
+  takeaway?: boolean;
+  delivery?: boolean;
+  pickup?: boolean;
+}
+
+export interface RestaurantPaymentsInput {
+  revision: number;
+  cash?: boolean;
+  bank_transfer?: boolean;
+  promptpay?: boolean;
+}
+
+function restaurantPath(organizationID: string, suffix: string) {
+  return `/organizations/${encodeURIComponent(organizationID)}/restaurant${suffix}`;
+}
+
+/** Post-launch writes: MFA required, exact revision, add-only for modes and methods. */
+export function saveRestaurantProfile(
+  organizationID: string,
+  body: RestaurantProfileInput,
+  csrf: string,
+) {
+  return organizationRequest<BackendSetupState>(
+    restaurantPath(organizationID, '/profile'),
+    { method: 'PUT', body, csrf },
+  ).then(normalizeState);
+}
+
+export function addRestaurantServices(
+  organizationID: string,
+  body: RestaurantServicesInput,
+  csrf: string,
+) {
+  return organizationRequest<BackendSetupState>(
+    restaurantPath(organizationID, '/services'),
+    { method: 'PUT', body, csrf },
+  ).then(normalizeState);
+}
+
+export function addRestaurantPayments(
+  organizationID: string,
+  body: RestaurantPaymentsInput,
+  csrf: string,
+) {
+  return organizationRequest<BackendSetupState>(
+    restaurantPath(organizationID, '/payments'),
+    { method: 'PUT', body, csrf },
+  ).then(normalizeState);
+}
+
 /** Returns the single-use Stripe-hosted onboarding URL for the owner. */
 export function startStripeOnboarding(context: SetupContext, csrf: string) {
   return organizationRequest<{ url: string }>(
@@ -447,16 +515,25 @@ export function refreshStripeAccount(context: SetupContext, csrf: string) {
   );
 }
 
+export interface SetupStorefrontDraft {
+  name: string;
+  contact_phone: string;
+  description: string;
+  pickup_instructions: string;
+  shipping_fee: string;
+}
+
 export function completeSetup(
   context: SetupContext,
   csrf: string,
   key: string,
+  storefront?: SetupStorefrontDraft,
 ) {
   return organizationRequest<BackendSetupState>(
     setupPath(context, '/complete'),
     {
       method: 'POST',
-      body: setupScope(context.branchID),
+      body: { ...setupScope(context.branchID), ...(storefront ? { storefront } : {}) },
       csrf,
       key,
     },

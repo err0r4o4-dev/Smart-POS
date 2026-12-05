@@ -138,6 +138,7 @@ export interface OnlineOrder {
   review?: CustomerReview;
   readonly stock_policy: StockPolicy;
   table_code?: string;
+  fulfillment?: 'PICKUP' | 'DELIVERY';
   id: string;
   number: string;
   status: OrderStatus;

@@ -70,7 +70,7 @@ func RouterWithOptions(checker Readiness, logger *slog.Logger, options Options, 
 			customerHandler := customers.Handler{Service: &customers.Service{Organization: organizations}}
 			loyaltyHandler := loyalty.Handler{Service: &loyalty.Service{Organization: organizations}}
 			storefrontHandler := storefront.Handler{Service: &storefront.Service{Organization: organizations, CustomerPayments: options.CustomerPayments, CheckoutLogger: logger}, Authentication: authentication[0], Sandbox: options.PaymentSandbox, Assistant: options.StoreAssistant}
-			restaurantService := &restaurant.Service{Organization: organizations}
+			restaurantService := &restaurant.Service{Organization: organizations, SaveSetupStorefront: storefront.SaveSetupDraft}
 			if options.Platform != nil && options.Platform.Enabled() {
 				restaurantService.Payments = options.Platform
 				storefrontHandler.Service.Connect = options.Platform

@@ -2,6 +2,18 @@
   margin-block-start: 1rem;
 }
 
+fieldset.menu-modifier-editor {
+  min-inline-size: 0;
+  margin-inline: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-panel);
+  padding: var(--space-3);
+}
+
+fieldset.menu-modifier-editor > legend {
+  font-weight: 700;
+}
+
 .menu-modifier-editor fieldset {
   min-inline-size: 0;
   border: 0;

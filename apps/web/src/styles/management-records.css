@@ -70,18 +70,7 @@
   box-shadow: none;
 }
 
-.management-record-page .management-record-table th:first-child {
-  width: 13%;
-}
-
-.management-record-page .management-record-table th:nth-child(3) {
-  width: 27%;
-}
-
-.management-record-page .management-record-table th:last-child {
-  width: 27%;
-}
-
+.management-record-page .management-record-table td:nth-child(4),
 .management-record-page .management-record-table td:last-child {
   font-variant-numeric: tabular-nums;
 }
@@ -93,6 +82,10 @@
 .management-record-page .management-record-table td small {
   display: block;
   color: var(--text-secondary);
+}
+
+.management-record-table .order-cell-label {
+  display: none;
 }
 
 @media (max-width: 767px) {
@@ -121,12 +114,43 @@
     padding-inline: var(--space-2);
   }
 
-  .management-record-page .management-record-table .record-table {
-    table-layout: fixed;
+  .management-record-table .record-table,
+  .management-record-table tbody {
+    display: block;
   }
 
-  .catalog-page.management-record-page .management-record-table :is(th, td) {
-    padding-inline: var(--space-1);
+  .management-record-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .management-record-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-2);
+    border-block-end: 1px solid var(--border);
+  }
+
+  .catalog-page.management-record-page .management-record-table tbody td {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .management-record-table .order-cell-label {
+    display: block;
+    color: var(--text-secondary);
+    font-size: var(--font-label);
+  }
+
+  .management-record-table td a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ui-touch-target);
   }
 
   .management-record-page .management-record-table td .tag {

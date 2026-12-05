@@ -33,6 +33,16 @@ Policy defaults chosen (safe, reversible): I3 escalate once with a STUCK review 
 - [x] Independent re-review of fixes: all closed; N1 clock drift (important), N2, N3 fixed with tests; N4/N5 recorded as known minor
 - [x] Ledger, docs
 
+## Stage B: post-open profile edits (owner approved, 2026-12-06)
+
+- [x] Tests first: Go unit/HTTP + isolated integration for completed-store profile/address/map edits (MFA, owner scope, revision, audit, service modes unchanged); owner added: services + payment methods add-only after launch
+- [x] Go API + OpenAPI: PUT /restaurant/profile, /restaurant/services, /restaurant/payments (MFA, exact revision, audit, add-only); setup draft endpoints still locked after launch. Isolated run: new subtests PASS; only pre-existing QR menu :353 failure
+- [x] Web: /settings "บริการและการชำระเงิน" card (on = locked, off = enable after confirm) + map location save; Thai/English; 131 focused tests pass
+- [x] Independent review: 0 critical; fixed I1 (omitted contact fields now 400, never erase), I3 (stale-revision + no-op + MFA-on-payments tests), M4 (no-op add = 409, no audit), M5 (trim + reject CR/LF/NUL, normalize email). Re-run: new subtests PASS; only pre-existing QR menu :353
+- [ ] Owner decision: old PATCH /organizations/{id} can still change code/business_type after launch (review I2, pre-existing)
+- [ ] /setup final step: online storefront details saved with launch; tests first
+- [ ] Checks + independent review + rendered check; cleanup this section
+
 ## Known failing isolated integration tests (pre-existing on 1b4bafb, found 2026-12-05)
 
 - [ ] `npm run verify:single-store` fails the same 6 subtests before and after Stage A: QR menu image fields (branchless_setup_integration_test.go:353), POS cart create HTTP 405 (pos_cart_mutation_mfa_integration_test.go:531), private payment review "no rows" (single_store_integration_test.go:656), 3 menu-only refund/logout deadline tests (menu_only_returns_integration_test.go:416/556/931)

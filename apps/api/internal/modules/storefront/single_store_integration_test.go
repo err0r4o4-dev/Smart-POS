@@ -167,6 +167,10 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 			primary := testsupport.Authenticate(t, ctx, auth, token)
 			verifyModifierOwnerRead(t, ctx, primary, guestSession.Context, multi, restaurantOwner.ID, guest.ID, branchless.Organization.ID)
 		})
+		t.Run("completed profile requires MFA", func(t *testing.T) {
+			primary := testsupport.Authenticate(t, ctx, auth, token)
+			verifyCompletedProfileMFA(t, ctx, primary, multi, restaurantOwner.ID, branchless.Organization.ID)
+		})
 		unverified, problem := accounts.Register(ctx, "branchless-unverified@example.test", "Synthetic-unverified-password-2026", "Unverified restaurant owner")
 		if problem != nil {
 			t.Fatal(problem)

@@ -55,6 +55,7 @@ import {
 import { SettingsPage } from './SettingsPage';
 import {
   completeSetup,
+  type SetupStorefrontDraft,
   createOrganization,
   getSetup,
   refreshStripeAccount,
@@ -702,6 +703,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<SetupFormState>(createSetupForm);
+  const [storefrontDraft, setStorefrontDraft] = useState<SetupStorefrontDraft>();
   const [step, setStep] = useState<SetupStepIndex>(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -1078,6 +1080,13 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         setError(t('organization.setupNoContext'));
         return;
       }
+      const draft = !setupContext.branchID && !serverState?.has_storefront
+        ? storefrontDraft
+        : undefined;
+      if (draft && (!draft.name.trim() || !/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(draft.shipping_fee))) {
+        setError(t('organization.setupStorefrontInvalid'));
+        return;
+      }
       setPending(true);
       setRecovery(null);
       try {
@@ -1090,6 +1099,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           setupContext,
           state.session.csrf_token,
           completionKey,
+          draft,
         );
         if (!activeRef.current) return;
         if (!result.ready) {
@@ -1561,6 +1571,31 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                     </div>
                   ) : (
                     <>
+                      {setupContext && !setupContext.branchID && !serverState?.has_storefront && (
+                        <section className="setup-form-section" aria-labelledby="setup-storefront-title">
+                          <h3 id="setup-storefront-title">{t('storefront.onlineStorefrontSettings')}</h3>
+                          <p className="setup-hint">{t('organization.setupStorefrontDraftHelp')}</p>
+                          <label>
+                            <input type="checkbox" checked={Boolean(storefrontDraft)} onChange={(event) => setStorefrontDraft(event.target.checked ? {
+                              name: form.profile.organization.name,
+                              contact_phone: form.profile.organization.contact_phone,
+                              description: form.profile.organization.description ?? '',
+                              pickup_instructions: '',
+                              shipping_fee: '0.00',
+                            } : undefined)} />{' '}
+                            {t('organization.setupAddStorefrontDraft')}
+                          </label>
+                          {storefrontDraft && (
+                            <div className="setup-form-grid">
+                              <SetupInput label={t('storefront.storeDisplayName')} value={storefrontDraft.name} onChange={(name) => setStorefrontDraft({ ...storefrontDraft, name })} required />
+                              <SetupInput label={t('storefront.storePhone')} value={storefrontDraft.contact_phone} onChange={(contact_phone) => setStorefrontDraft({ ...storefrontDraft, contact_phone })} type="tel" />
+                              <SetupInput label={t('storefront.aboutTheStore')} value={storefrontDraft.description} onChange={(description) => setStorefrontDraft({ ...storefrontDraft, description })} />
+                              <SetupInput label={t('storefront.pickupLocationHoursAndInstructions')} value={storefrontDraft.pickup_instructions} onChange={(pickup_instructions) => setStorefrontDraft({ ...storefrontDraft, pickup_instructions })} />
+                              <SetupInput label={t('storefront.deliveryFee')} value={storefrontDraft.shipping_fee} onChange={(shipping_fee) => setStorefrontDraft({ ...storefrontDraft, shipping_fee })} required />
+                            </div>
+                          )}
+                        </section>
+                      )}
                       <ReadinessReview
                         items={readinessItems}
                         form={form}

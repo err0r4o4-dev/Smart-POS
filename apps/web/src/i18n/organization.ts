@@ -113,6 +113,9 @@ export const organization = defineMessages({
     setupStoreAddress: 'บ้านเลขที่ / เลขที่ตั้งร้าน',
     setupAddressExample: 'เช่น 99/9 หมู่ 3 ถนน...',
     setupStoreDescription: 'คำอธิบายร้าน',
+    setupAddStorefrontDraft: 'เตรียมข้อมูลหน้าร้านออนไลน์',
+    setupStorefrontDraftHelp: 'ไม่บังคับ ระบบจะบันทึกฉบับร่างเมื่อเปิดร้าน โดยยังไม่เผยแพร่หรือเปิดรับออเดอร์',
+    setupStorefrontInvalid: 'กรุณากรอกชื่อหน้าร้านและค่าจัดส่งเป็นจำนวนเงินที่ถูกต้อง',
     setupDescriptionExample:
       'เช่น ร้านอาหารและคาเฟ่ อาหารไทย เครื่องดื่ม และเบเกอรี่',
     setupServiceModes: 'รูปแบบบริการ',
@@ -291,6 +294,24 @@ export const organization = defineMessages({
     settingsClosingRange: 'เวลาปิดร้าน {time} น.',
     settingsCycleExplanation:
       'เปลี่ยนรอบตามเวลาปิดร้านที่ตั้งไว้ ไม่ล้างสต็อก ไม่ลบประวัติ และไม่ต้องรีเซ็ตตอน 00:00',
+    settingsOfferings: 'บริการและการชำระเงิน',
+    settingsOfferingsHelp:
+      'เปิดใช้เพิ่มได้ แต่ที่เปิดไว้แล้วปิดหรือแก้ไม่ได้ หากต้องการหยุดชั่วคราว ให้ใช้การพักรับออเดอร์',
+    settingsServiceModes: 'รูปแบบบริการ',
+    settingsPaymentMethods: 'ช่องทางชำระเงิน',
+    settingsOfferingOn: 'เปิดแล้ว',
+    settingsOfferingEnable: 'เปิดใช้ {name}',
+    settingsOfferingAdded: 'เปิดใช้ {name} แล้ว',
+    settingsOfferingConfirm:
+      'เปิดใช้ {name} ใช่ไหม? เมื่อเปิดแล้วจะปิดหรือแก้ไขภายหลังไม่ได้',
+    settingsPromptPayNeedsAccount:
+      'ต้องเชื่อมบัญชีรับเงินให้พร้อมก่อนจึงจะเปิดพร้อมเพย์ได้',
+    settingsNeedsLaunch: 'แก้ไขได้หลังเปิดร้านแล้ว',
+    settingsLocationTitle: 'ที่อยู่และตำแหน่งบนแผนที่',
+    settingsLocationHelp:
+      'ใช้แสดงที่ตั้งร้านและจุดรับสินค้า ยืนยันตำแหน่งก่อนบันทึก',
+    settingsSaveLocation: 'บันทึกที่อยู่และตำแหน่ง',
+    settingsLocationSaved: 'บันทึกที่อยู่และตำแหน่งแล้ว',
     checkingOrganizationPermissions: 'กำลังตรวจสอบสิทธิ์องค์กร…',
     organization: 'องค์กร',
     activeOrganization: 'องค์กรที่ใช้งาน',
@@ -500,6 +521,9 @@ export const organization = defineMessages({
     setupStoreAddress: 'House number / store address',
     setupAddressExample: 'For example, 99/9 Moo 3, ...',
     setupStoreDescription: 'Store description',
+    setupAddStorefrontDraft: 'Prepare online storefront details',
+    setupStorefrontDraftHelp: 'Optional. Launch saves a draft without publishing the storefront or accepting orders.',
+    setupStorefrontInvalid: 'Enter a storefront name and a valid delivery fee.',
     setupDescriptionExample:
       'For example, a restaurant and cafe serving food and drinks',
     setupServiceModes: 'Service modes',
@@ -681,6 +705,24 @@ export const organization = defineMessages({
     settingsClosingRange: 'Closing time: {time}',
     settingsCycleExplanation:
       'The business day changes at the configured closing time. Stock and history are retained, with no midnight reset.',
+    settingsOfferings: 'Services and payments',
+    settingsOfferingsHelp:
+      'You can turn more on, but anything already on cannot be turned off or changed. To stop temporarily, pause ordering instead.',
+    settingsServiceModes: 'Service modes',
+    settingsPaymentMethods: 'Payment methods',
+    settingsOfferingOn: 'On',
+    settingsOfferingEnable: 'Turn on {name}',
+    settingsOfferingAdded: '{name} turned on',
+    settingsOfferingConfirm:
+      'Turn on {name}? Once on, it cannot be turned off or changed later.',
+    settingsPromptPayNeedsAccount:
+      'Connect a ready payout account before turning on PromptPay.',
+    settingsNeedsLaunch: 'Available after the restaurant opens',
+    settingsLocationTitle: 'Address and map location',
+    settingsLocationHelp:
+      'Shown as the store and pickup location. Confirm the location before saving.',
+    settingsSaveLocation: 'Save address and location',
+    settingsLocationSaved: 'Address and location saved',
     checkingOrganizationPermissions: 'Checking organization permissions…',
     organization: 'Organization',
     activeOrganization: 'Active organization',

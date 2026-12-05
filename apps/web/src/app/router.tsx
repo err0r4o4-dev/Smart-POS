@@ -28,7 +28,6 @@ import {
   SaleDetailsPage,
   SetupPage,
   SettingsPage,
-  StorefrontSettingsPage,
   ForgotPasswordPage,
   LoginPage,
   RegisterPage,
@@ -250,6 +249,10 @@ const routes: RouteObject[] = [
                     path: paths.menuUnits,
                     element: <Navigate to={paths.menu} replace />,
                   },
+                  {
+                    path: '/menu/published',
+                    element: <Navigate to={paths.menu} replace />,
+                  },
                 ],
               },
               {
@@ -274,7 +277,7 @@ const routes: RouteObject[] = [
                   { path: paths.diningTables, element: <DiningTablesPage /> },
                   {
                     path: paths.storefrontSettings,
-                    element: <StorefrontSettingsPage />,
+                    element: <Navigate to={paths.settings} replace />,
                   },
                 ],
               },

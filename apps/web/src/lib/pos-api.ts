@@ -96,6 +96,7 @@ export interface POSShift {
 }
 export type PaymentMethod = 'CASH' | 'QR_MANUAL' | 'BANK_TRANSFER_MANUAL';
 export type RecordedPaymentMethod = PaymentMethod | 'EXCHANGE_CREDIT' | 'NONE';
+export type SalePaymentMethod = RecordedPaymentMethod | 'ONLINE_STRIPE';
 export interface POSCheckout {
   customer_id?: string | null;
   customer_code_snapshot?: string;
@@ -123,7 +124,7 @@ export interface SaleSummary {
   terminal_name: string;
   cashier_name: string;
   grand_total: string;
-  method: RecordedPaymentMethod;
+  method: SalePaymentMethod;
   payment_status: string;
   status: string;
   completed_at: string;
@@ -159,7 +160,7 @@ export interface POSSale extends SaleSummary {
     selected_options?: { option_label: string }[];
   })[];
   payment: {
-    method: RecordedPaymentMethod;
+    method: SalePaymentMethod;
     amount: string;
     credit_amount?: string;
     received: string;
@@ -222,4 +223,8 @@ export const paymentLabels: Record<RecordedPaymentMethod, string> = {
   BANK_TRANSFER_MANUAL: 'โอนธนาคาร — ยืนยันด้วยตนเอง',
   EXCHANGE_CREDIT: 'เครดิตเปลี่ยนสินค้า — ไม่ใช่เงินรับใหม่',
   NONE: 'ยอดสุทธิศูนย์ — ไม่มีการรับเงิน',
+};
+export const salePaymentLabels: Record<SalePaymentMethod, string> = {
+  ...paymentLabels,
+  ONLINE_STRIPE: 'ชำระออนไลน์ผ่าน Stripe',
 };

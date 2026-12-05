@@ -21,6 +21,10 @@ import { ApiError } from '../../lib/api';
 import { moneyText, posRequest } from '../../lib/pos-api';
 import { MFARequiredState } from '../organization/MFARequiredState';
 import {
+  getRestaurantAvailability,
+  restaurantAvailabilityKey,
+} from '../organization/availability-api';
+import {
   centsText,
   orderStatusLabels,
   type OnlineOrder,
@@ -32,6 +36,7 @@ import {
   dashboardDay,
   dashboardHour,
   readDashboardSales,
+  type SalesPeriod,
 } from './dashboard-sales';
 import './management-dashboard.css';
 
@@ -52,8 +57,25 @@ export function ManagementDashboard({
   const { t } = useLanguage();
   const { user, org, branch, csrf, can } = useRestaurantScope();
   const today = dashboardDay(new Date());
+  const [currentYear, currentMonth] = today.split('-');
+  const [periodKind, setPeriodKind] = useState<SalesPeriod['kind']>('all');
   const [selectedDay, setSelectedDay] = useState('');
-  const day = selectedDay || today;
+  const [selectedYear, setSelectedYear] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState('');
+  const year = selectedYear || currentYear;
+  const month = selectedMonth || currentMonth;
+  const period: SalesPeriod =
+    periodKind === 'all'
+      ? { kind: 'all' }
+      : {
+          kind: periodKind,
+          value:
+            periodKind === 'day'
+              ? selectedDay || today
+              : periodKind === 'month'
+                ? `${year}-${month}`
+                : year,
+        };
   const canReadSales = can('sales.read');
   const canReadOrders = can('online_orders.read');
   const canReadStore = can('storefront.manage');
@@ -61,8 +83,8 @@ export function ManagementDashboard({
     organization.business_type === 'RESTAURANT' && can('organization.update');
   const scope = ['tenant', user, org, branch, 'management-dashboard'];
   const sales = useQuery({
-    queryKey: [...scope, 'sales', day, canReadSales],
-    queryFn: ({ signal }) => readDashboardSales(org, branch, day, signal),
+    queryKey: [...scope, 'sales', period, canReadSales],
+    queryFn: ({ signal }) => readDashboardSales(org, branch, period, signal),
     enabled: !!(user && org && branch && canReadSales),
     retry: false,
   });
@@ -97,19 +119,74 @@ export function ManagementDashboard({
         actions={
           branch &&
           canReadSales && (
-            <label className="dashboard-date">
-              <input
-                aria-label={t('dashboard.reportDate')}
-                type="date"
-                value={day}
-                max={today}
+            <div className="dashboard-report-filters">
+              <select
+                className="dashboard-date"
+                aria-label={t('dashboard.reportPeriod')}
+                value={periodKind}
                 onChange={(event) =>
-                  setSelectedDay(
-                    event.target.value <= today ? event.target.value : '',
-                  )
+                  setPeriodKind(event.target.value as SalesPeriod['kind'])
                 }
-              />
-            </label>
+              >
+                <option value="all">{t('dashboard.periodAll')}</option>
+                <option value="day">{t('dashboard.periodDay')}</option>
+                <option value="month">{t('dashboard.periodMonth')}</option>
+                <option value="year">{t('dashboard.periodYear')}</option>
+              </select>
+              {periodKind === 'day' && (
+                <label className="dashboard-date">
+                  <input
+                    aria-label={t('dashboard.reportDate')}
+                    type="date"
+                    value={selectedDay || today}
+                    min="1900-01-01"
+                    max={today}
+                    onChange={(event) =>
+                      setSelectedDay(
+                        event.target.validity.valid ? event.target.value : '',
+                      )
+                    }
+                  />
+                </label>
+              )}
+              {periodKind === 'month' && (
+                <select
+                  className="dashboard-date"
+                  aria-label={t('dashboard.reportMonth')}
+                  value={month}
+                  onChange={(event) => setSelectedMonth(event.target.value)}
+                >
+                  {Array.from({ length: 12 }, (_, index) => {
+                    const value = String(index + 1).padStart(2, '0');
+                    return (
+                      <option key={value} value={value}>
+                        {value}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+              {(periodKind === 'month' || periodKind === 'year') && (
+                <select
+                  className="dashboard-date"
+                  aria-label={t('dashboard.reportYear')}
+                  value={year}
+                  onChange={(event) => setSelectedYear(event.target.value)}
+                >
+                  {Array.from(
+                    { length: Number(currentYear) - 1899 },
+                    (_, index) => {
+                      const value = Number(currentYear) - index;
+                      return (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      );
+                    },
+                  )}
+                </select>
+              )}
+            </div>
           )
         }
       />
@@ -183,6 +260,7 @@ export function ManagementDashboard({
                 key={JSON.stringify(scope)}
                 storefront={storefront}
                 today={today}
+                showRestaurantHours={canManageTables}
                 storefrontKey={storefrontKey}
                 user={user}
                 org={org}
@@ -449,6 +527,7 @@ function RecentOrders({
 function StoreStatus({
   storefront,
   today,
+  showRestaurantHours,
   storefrontKey,
   user,
   org,
@@ -456,6 +535,7 @@ function StoreStatus({
 }: {
   storefront: ReturnType<typeof useQuery<ShopSettings | null>>;
   today: string;
+  showRestaurantHours: boolean;
   storefrontKey: readonly unknown[];
   user: string;
   org: string;
@@ -603,6 +683,7 @@ function StoreStatus({
           </p>
         )
       )}
+      {showRestaurantHours && <RestaurantHours user={user} org={org} />}
       {storefront.isPending ? (
         <Loading>{t('storefront.loadingSettings')}</Loading>
       ) : storefront.isError ? (
@@ -616,19 +697,21 @@ function StoreStatus({
         </p>
       ) : (
         <div className="dashboard-store-body">
-          <div>
-            <h3>
-              <Clock3 size={16} aria-hidden="true" />
-              {t('dashboard.storeHours')}
-            </h3>
-            <p>
-              {isClosedToday
-                ? t('dashboard.closedToday')
-                : hours
-                  ? `${hours.opens}–${hours.closes}`
-                  : t('dashboard.hoursUnset')}
-            </p>
-          </div>
+          {!showRestaurantHours && (
+            <div>
+              <h3>
+                <Clock3 size={16} aria-hidden="true" />
+                {t('dashboard.storeHours')}
+              </h3>
+              <p>
+                {isClosedToday
+                  ? t('dashboard.closedToday')
+                  : hours
+                    ? `${hours.opens}–${hours.closes}`
+                    : t('dashboard.hoursUnset')}
+              </p>
+            </div>
+          )}
           <div>
             <h3>
               <ShoppingBag size={16} aria-hidden="true" />
@@ -642,5 +725,60 @@ function StoreStatus({
         </div>
       )}
     </Card>
+  );
+}
+
+function RestaurantHours({ user, org }: { user: string; org: string }) {
+  const { t } = useLanguage();
+  const schedule = useQuery({
+    queryKey: restaurantAvailabilityKey(user, org),
+    queryFn: ({ signal }) => getRestaurantAvailability(org, signal),
+    enabled: !!(user && org),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const data = schedule.data;
+  const weekday =
+    data &&
+    new Intl.DateTimeFormat('en-GB', {
+      weekday: 'short',
+      timeZone: data.timezone,
+    }).format(new Date());
+  const isoDay =
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(weekday ?? '') +
+    1;
+  const hours = data?.weekly_windows
+    .filter((window) => window.weekday === isoDay)
+    .sort((a, b) => a.start.localeCompare(b.start));
+
+  return (
+    <div className="dashboard-store-body">
+      <div>
+        <h3>
+          <Clock3 size={16} aria-hidden="true" />
+          {t('dashboard.storeHours')}
+        </h3>
+        {schedule.isPending ? (
+          <Loading>{t('restaurant.availabilityLoading')}</Loading>
+        ) : schedule.error instanceof ApiError &&
+          schedule.error.code === 'MFA_REQUIRED' ? (
+          <MFARequiredState newTab />
+        ) : schedule.isError ? (
+          <ErrorState
+            message={t('restaurant.loadFailed')}
+            retry={() => void schedule.refetch()}
+          />
+        ) : (
+          <p>
+            {hours?.length
+              ? hours.map(({ start, end }) => `${start}–${end}`).join(', ')
+              : data?.weekly_windows.length
+                ? t('dashboard.closedToday')
+                : t('dashboard.hoursUnset')}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

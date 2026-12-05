@@ -114,7 +114,7 @@ export const organization = defineMessages({
     setupAddressExample: 'เช่น 99/9 หมู่ 3 ถนน...',
     setupStoreDescription: 'คำอธิบายร้าน',
     setupAddStorefrontDraft: 'เตรียมข้อมูลหน้าร้านออนไลน์',
-    setupStorefrontDraftHelp: 'ไม่บังคับ ระบบจะบันทึกฉบับร่างเมื่อเปิดร้าน โดยยังไม่เผยแพร่หรือเปิดรับออเดอร์',
+    setupStorefrontDraftHelp: 'ไม่บังคับ ระบบจะบันทึกฉบับร่างเมื่อเปิดร้าน โดยยังไม่เผยแพร่หรือเปิดร้าน',
     setupStorefrontInvalid: 'กรุณากรอกชื่อหน้าร้านและค่าจัดส่งเป็นจำนวนเงินที่ถูกต้อง',
     setupDescriptionExample:
       'เช่น ร้านอาหารและคาเฟ่ อาหารไทย เครื่องดื่ม และเบเกอรี่',
@@ -124,7 +124,7 @@ export const organization = defineMessages({
     setupDineInHint: 'รับลูกค้าที่โต๊ะ พร้อมเพิ่มชื่อโต๊ะด้านล่าง',
     setupTakeawayHint: 'ลูกค้ารับอาหารกลับ ไม่ต้องตั้งค่าโต๊ะ',
     setupPickupHint:
-      'ตั้งค่าให้ลูกค้าสั่งล่วงหน้าแล้วมารับเมื่ออาหารพร้อม การบันทึกยังไม่เปิดรับออเดอร์',
+      'ตั้งค่าให้ลูกค้าสั่งล่วงหน้าแล้วมารับเมื่ออาหารพร้อม การบันทึกยังไม่เปิดร้าน',
     setupDeliveryHint: 'จัดส่งอาหารให้ลูกค้า ไม่ต้องตั้งค่าโต๊ะ',
     setupDefaultZone: 'พื้นที่หลัก',
     setupDefaultZoneNumber: 'โซน {number}',
@@ -298,7 +298,7 @@ export const organization = defineMessages({
       'เปลี่ยนรอบตามเวลาปิดร้านที่ตั้งไว้ ไม่ล้างสต็อก ไม่ลบประวัติ และไม่ต้องรีเซ็ตตอน 00:00',
     settingsOfferings: 'บริการและการชำระเงิน',
     settingsOfferingsHelp:
-      'เปิดใช้เพิ่มได้ แต่ที่เปิดไว้แล้วปิดหรือแก้ไม่ได้ หากต้องการหยุดชั่วคราว ให้ใช้การพักรับออเดอร์',
+      'เปิดใช้เพิ่มได้ แต่ที่เปิดไว้แล้วปิดหรือแก้ไม่ได้ หากต้องการหยุดชั่วคราว ให้ใช้การปิดร้านชั่วคราว',
     settingsServiceModes: 'รูปแบบบริการ',
     settingsPaymentMethods: 'ช่องทางชำระเงิน',
     settingsOfferingOn: 'เปิดแล้ว',

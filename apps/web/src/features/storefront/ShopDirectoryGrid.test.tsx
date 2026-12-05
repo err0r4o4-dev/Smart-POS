@@ -74,7 +74,7 @@ it('starts from the query and food category given in the link', () => {
 it('filters to open stores and to saved favorites with honest empty states', () => {
   grid();
   const filters = within(screen.getByRole('group', { name: 'ตัวกรองร้าน' }));
-  fireEvent.click(filters.getByRole('button', { name: 'เปิดรับออเดอร์' }));
+  fireEvent.click(filters.getByRole('button', { name: 'เปิดร้าน' }));
   expect(headings()).toEqual(['Yam House', 'Apple Bakery']);
 
   fireEvent.click(filters.getByRole('button', { name: 'ร้านโปรด' }));
@@ -146,7 +146,7 @@ it('filters published seafood storefronts even while orders are paused', () => {
     ),
   );
   expect(headings()).toEqual(['Seafood pilot']);
-  expect(screen.getByText('ปิดรับออเดอร์ชั่วคราว')).toBeInTheDocument();
+  expect(screen.getByText('ปิดร้าน')).toBeInTheDocument();
 });
 
 it('shows each store with a cover, a text status and a favorite toggle', () => {
@@ -158,7 +158,7 @@ it('shows each store with a cover, a text status and a favorite toggle', () => {
     'src',
     '/images/customer/cover-cafe.webp',
   );
-  expect(card$.getByText('ปิดรับออเดอร์ชั่วคราว')).toBeVisible();
+  expect(card$.getByText('ปิดร้าน')).toBeVisible();
   expect(card$.getByRole('link', { name: 'ร้านพัก' })).toHaveAttribute(
     'href',
     '/shop/closed',
@@ -218,11 +218,11 @@ it('combines directory filters and resets pagination when filters change', () =>
   fireEvent.click(screen.getByRole('button', { name: '2' }));
   expect(headings()).toHaveLength(2);
   const filters = within(screen.getByRole('group', { name: 'ตัวกรองร้าน' }));
-  fireEvent.click(filters.getByRole('button', { name: 'เปิดรับออเดอร์' }));
+  fireEvent.click(filters.getByRole('button', { name: 'เปิดร้าน' }));
   fireEvent.click(filters.getByRole('button', { name: 'มีจัดส่ง' }));
   expect(headings()).toEqual(['Shop 0']);
   expect(
-    filters.getByRole('button', { name: 'เปิดรับออเดอร์' }),
+    filters.getByRole('button', { name: 'เปิดร้าน' }),
   ).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -245,7 +245,7 @@ it('switches the directory layout without changing the filters or page', () => {
     screen.getByRole('button', { name: '2', current: 'page' }),
   ).toBeVisible();
   expect(
-    screen.getByRole('button', { name: 'เปิดรับออเดอร์', pressed: true }),
+    screen.getByRole('button', { name: 'เปิดร้าน', pressed: true }),
   ).toBeVisible();
   const results = screen.getByRole('list', { name: 'ร้านที่เผยแพร่' });
   expect(results).toHaveAttribute('data-layout', 'list');
@@ -301,7 +301,7 @@ it('enriches known pilot store cards with categories and keeps the unrated state
     ],
   });
   const card = within(screen.getByRole('article', { name: 'เส้นซอยห้า' }));
-  expect(card.getByText(/รับออเดอร์/)).toBeVisible();
+  expect(card.getByText('ปิดร้าน')).toBeVisible();
   expect(card.getByText('ยังไม่มีรีวิว')).toBeVisible();
   expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
 });

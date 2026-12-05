@@ -40,6 +40,7 @@ type Table = { code: string; name: string; seats: number; revision: string };
 type Draft = { code?: string; name: string; revision?: string };
 type SavedTable = { table: Table; issued_qr?: IssuedTableQRToken };
 const empty: Draft = { name: '' };
+const generatedTableCode = /^TABLE_(\d+)$/i;
 
 export function DiningTablesPage() {
   const { state } = useAuth();
@@ -105,10 +106,12 @@ function DiningTables({
       mounted.current = false;
     };
   }, []);
-  function formatTableCode(code: string) {
-    const match = /^TABLE_(\d+)$/i.exec(code.trim());
+  function formatTableCode(code: string, order?: number) {
+    const match = generatedTableCode.exec(code.trim());
     if (match) {
-      return t('restaurant.diningTableOrderLabel', { number: match[1] });
+      return t('restaurant.diningTableOrderLabel', {
+        number: order ?? match[1],
+      });
     }
     return code;
   }
@@ -149,9 +152,14 @@ function DiningTables({
         [
           ...(tables ?? []).filter((table) => table.code !== result.table.code),
           result.table,
-        ].sort((a, b) =>
-          a.code.localeCompare(b.code, undefined, { numeric: true }),
-        ),
+        ].sort((a, b) => {
+          const group =
+            Number(generatedTableCode.test(b.code)) -
+            Number(generatedTableCode.test(a.code));
+          return (
+            group || a.code.localeCompare(b.code, undefined, { numeric: true })
+          );
+        }),
       );
       const returnedQR = result.issued_qr;
       if (rotateQR && returnedQR) {
@@ -313,11 +321,11 @@ function DiningTables({
               <p className="dining-table-empty">{t('restaurant.noTables')}</p>
             )}
             <ul className="dining-table-list">
-              {query.data.map((table) => {
+              {query.data.map((table, index) => {
                 const isEditing =
                   draft.revision === table.revision &&
                   draft.code === table.code;
-                const displayCode = formatTableCode(table.code);
+                const displayCode = formatTableCode(table.code, index + 1);
                 const issuedToken = issued.find(
                   (item) => item.code === table.code,
                 );
@@ -326,7 +334,7 @@ function DiningTables({
                       origin,
                       organization,
                       issuedToken,
-                      displayCode,
+                      formatTableCode(table.code),
                     )
                   : null;
                 return (
@@ -477,7 +485,7 @@ function DiningTables({
                 <p className="settings-help dining-table-editing-code">
                   {t('restaurant.tableCode')}:{' '}
                   <span className="dining-table-code-badge">
-                    {formatTableCode(draft.code)}
+                    {draft.code}
                   </span>
                 </p>
               )}

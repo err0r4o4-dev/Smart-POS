@@ -24,23 +24,43 @@ export function dashboardHour(hour: number) {
   return `${String(hour % 24).padStart(2, '0')}:00`;
 }
 
+export type SalesPeriod =
+  { kind: 'all' } | { kind: 'day' | 'month' | 'year'; value: string };
+
+function reportBounds(period: SalesPeriod) {
+  if (period.kind === 'all') return null;
+  const [year, month = 1, day = 1] = period.value.split('-').map(Number);
+  const start = Date.UTC(year, month - 1, day, -7);
+  const next = Date.UTC(
+    year + Number(period.kind === 'year'),
+    month - 1 + Number(period.kind === 'month'),
+    day + Number(period.kind === 'day'),
+    -7,
+  );
+  return { start, next };
+}
+
 export async function readDashboardSales(
   org: string,
   branch: string,
-  day: string,
+  period: SalesPeriod,
   signal: AbortSignal,
 ) {
-  const start = new Date(`${day}T00:00:00+07:00`);
-  const next = new Date(start.getTime() + 86_400_000).toISOString();
-  const endSecond = new Date(Date.parse(next) - 1000).toISOString();
+  const bounds = reportBounds(period);
   const filters = new URLSearchParams({
     branch_id: branch,
     status: 'COMPLETED',
-    from: start.toISOString(),
-    // The API uses an inclusive upper bound with PostgreSQL microsecond precision.
-    to: endSecond.replace('.000Z', '.999999Z'),
-    page_size: '100',
   });
+  if (bounds) {
+    filters.set('from', new Date(bounds.start).toISOString());
+    // The API uses an inclusive upper bound with PostgreSQL microsecond precision.
+    filters.set(
+      'to',
+      new Date(bounds.next - 1000).toISOString().replace('.000Z', '.999999Z'),
+    );
+  }
+  const pageSize = 100;
+  filters.set('page_size', String(pageSize));
   const hourly = Array.from({ length: 24 }, () => ({ cents: 0n, count: 0 }));
   const seen = new Set<string>();
   let cents = 0n;
@@ -53,19 +73,24 @@ export async function readDashboardSales(
       { signal },
     );
     if (page === 1) expected = result.total;
-    // Avoid a partial total on unusually busy days or when the list changes during paging.
-    if (expected > 2000 || result.total !== expected)
+    // Reject incomplete totals; the API accepts at most 100,000 pages.
+    if (
+      !Number.isSafeInteger(expected) ||
+      expected < 0 ||
+      expected > 100_000 * pageSize ||
+      result.total !== expected
+    )
       throw new Error('Incomplete sales report');
-    if (result.items.length !== Math.min(100, expected - seen.size))
+    if (result.items.length !== Math.min(pageSize, expected - seen.size))
       throw new Error('Incomplete sales page');
     for (const sale of result.items) {
       const amount = exactDecimal(sale.grand_total);
-      const completed = new Date(sale.completed_at);
+      const completed = Date.parse(sale.completed_at);
       if (
         seen.has(sale.id) ||
         amount === null ||
-        !Number.isFinite(completed.getTime()) ||
-        dashboardDay(completed) !== day
+        !Number.isFinite(completed) ||
+        (bounds && (completed < bounds.start || completed >= bounds.next))
       )
         throw new Error('Invalid sales report data');
       seen.add(sale.id);

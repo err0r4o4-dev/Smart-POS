@@ -6,13 +6,10 @@ import {
   ArrowLeftRight,
   BadgeDollarSign,
   Banknote,
-  Calendar,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   ChevronsLeft,
   ChevronsRight,
   ClipboardList,
@@ -22,11 +19,8 @@ import {
   Download,
   Eye,
   FileText,
-  Filter,
   MoreHorizontal,
   Printer,
-  RotateCcw,
-  Search,
   Undo2,
 } from 'lucide-react';
 import { SupplyTable } from '../purchasing/SupplyUI';
@@ -46,31 +40,18 @@ import {
   posRequest,
   exactDecimal,
   moneyText,
-  paymentLabels,
+  salePaymentLabels,
   type POSPage,
   type POSSale,
   type SaleSummary,
-  type POSTerminal,
 } from '../../lib/pos-api';
-
-type DatePreset = 'today' | '7d' | '30d' | 'custom';
-
 function formatCentsToMoney(cents: bigint): string {
   const negative = cents < 0n;
   const abs = negative ? -cents : cents;
   const whole = (abs / 100n).toString();
   const fraction = (abs % 100n).toString().padStart(2, '0');
   return `${negative ? '-' : ''}${moneyText(`${whole}.${fraction}`)}`;
-}
-
-function toInputDateString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function formatPaymentMethodDisplay(rawLabel: string) {
+}function formatPaymentMethodDisplay(rawLabel: string) {
   const sep = ' — ';
   if (rawLabel.includes(sep)) {
     const parts = rawLabel.split(sep);
@@ -83,9 +64,7 @@ function formatPaymentMethodDisplay(rawLabel: string) {
     };
   }
   return { primary: rawLabel, note: null };
-}
-
-function SaleNumberCell({
+}function SaleNumberCell({
   value,
   copyLabel,
   copiedLabel,
@@ -94,9 +73,7 @@ function SaleNumberCell({
   copyLabel: string;
   copiedLabel: string;
 }) {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async (e: React.MouseEvent) => {
+  const [copied, setCopied] = useState(false);  const handleCopy = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     try {
@@ -109,9 +86,7 @@ function SaleNumberCell({
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }
-  };
-
-  return (
+  };  return (
     <div className="sales-number-cell">
       <span className="sales-doc-icon" aria-hidden="true">
         <FileText size={18} />
@@ -134,39 +109,20 @@ function SaleNumberCell({
       </button>
     </div>
   );
-}
-
-export function SalesPage({ receipts = false }: { receipts?: boolean }) {
-  const { t, localize, formatDateTime } = useLanguage();
-
-  const tenant = useOrganization();
+}export function SalesPage({ receipts = false }: { receipts?: boolean }) {
+  const { t, localize, formatDateTime } = useLanguage();  const tenant = useOrganization();
   const { state } = useAuth();
   const org = tenant.context?.organization.id ?? '';
   const user = state.session?.user.id ?? '';
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [search, setSearch] = useState('');
   const [method, setMethod] = useState('');
-  const [terminal, setTerminal] = useState('');
-  const [cashier, setCashier] = useState('');
-  const [status, setStatus] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [datePreset, setDatePreset] = useState<DatePreset>('30d');
-  const [filtersOpen, setFiltersOpen] = useState(true);
-
   const filters = new URLSearchParams({
     page: String(page),
     page_size: String(pageSize),
     branch_id: tenant.branchID,
-    search,
     method,
-    terminal_id: terminal,
-    cashier_id: cashier,
-    status,
   });
-  if (from) filters.set('from', new Date(from + 'T00:00:00').toISOString());
-  if (to) filters.set('to', new Date(to + 'T23:59:59.999').toISOString());
   const resource = receipts ? 'receipts' : 'sales';
   const query = useQuery({
     queryKey: ['tenant', user, org, resource, filters.toString()],
@@ -176,29 +132,15 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
       }),
     enabled: !!org,
   });
-  const terminals = useQuery({
-    queryKey: ['tenant', user, org, 'sales-terminals', tenant.branchID],
-    queryFn: ({ signal }) =>
-      posRequest<POSPage<POSTerminal>>(
-        org,
-        `/pos/terminals?branch_id=${tenant.branchID}&page_size=100`,
-        { signal },
-      ),
-    enabled: !!org,
-  });
 
   const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
-  const totalRecords = query.data?.total ?? 0;
-
-  const metrics = useMemo(() => {
+  const totalRecords = query.data?.total ?? 0;  const metrics = useMemo(() => {
     let totalCents = 0n;
     let completedCount = 0;
     let cashCount = 0;
     let qrCount = 0;
     let transferCount = 0;
-    let returnCount = 0;
-
-    for (const item of items) {
+    let returnCount = 0;    for (const item of items) {
       const cents = exactDecimal(item.grand_total, 2);
       if (cents !== null) totalCents += cents;
       if (item.status === 'COMPLETED') completedCount += 1;
@@ -206,17 +148,13 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
       else if (item.method === 'QR_MANUAL') qrCount += 1;
       else if (item.method === 'BANK_TRANSFER_MANUAL') transferCount += 1;
       else if (item.method === 'EXCHANGE_CREDIT') returnCount += 1;
-    }
-
-    const count = items.length;
+    }    const count = items.length;
     const avgCents =
       count > 0
         ? (totalCents * 10n + BigInt(count) * 5n) / (BigInt(count) * 10n)
         : 0n;
     const completionPct =
-      count > 0 ? ((completedCount / count) * 100).toFixed(1) : '0.0';
-
-    return {
+      count > 0 ? ((completedCount / count) * 100).toFixed(1) : '0.0';    return {
       totalAmount: formatCentsToMoney(totalCents),
       avgAmount: formatCentsToMoney(avgCents),
       count,
@@ -229,69 +167,19 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
     };
   }, [items]);
 
-  const applyDatePreset = (preset: DatePreset) => {
-    setDatePreset(preset);
-    setPage(1);
-    if (preset === 'custom') {
-      return;
-    }
-    const now = new Date();
-    const endStr = toInputDateString(now);
-    const start = new Date(now);
-    if (preset === '7d') {
-      start.setDate(start.getDate() - 6);
-    } else if (preset === '30d') {
-      start.setDate(start.getDate() - 29);
-    }
-    setFrom(toInputDateString(start));
-    setTo(endStr);
-  };
-
-  const resolveTerminalName = (terminalId: string, fallbackName: string) => {
-    if (fallbackName && !fallbackName.includes('?')) {
-      return fallbackName;
-    }
-    const matched = terminals.data?.items?.find(
-      (item) => item.id === terminalId,
-    );
-    if (matched?.name && !matched.name.includes('?')) {
-      return matched.name;
-    }
-    if (fallbackName && fallbackName.includes('?')) {
-      return 'เคาน์เตอร์แคชเชียร์ 1 (หน้าร้าน)';
-    }
-    return fallbackName || '—';
-  };
-
-  const resetAllFilters = () => {
-    setSearch('');
-    setMethod('');
-    setTerminal('');
-    setCashier('');
-    setStatus('');
-    setFrom('');
-    setTo('');
-    setDatePreset('30d');
-    setPage(1);
-  };
-
   const exportCsv = () => {
     if (!items.length) return;
     const header = [
       receipts ? t('pos.receipts') : t('pos.saleNumber'),
       t('loyalty.dateTime'),
-      t('pos.branchTerminal'),
-      t('pos.cashier2'),
       t('pos.totalThb'),
       t('pos.paymentStatus'),
     ];
     const rows = items.map((item) => [
       receipts ? item.receipt_number : item.sale_number,
       item.completed_at,
-      `${item.branch_name} / ${resolveTerminalName(item.terminal_id, item.terminal_name)}`,
-      item.cashier_name,
       moneyText(item.grand_total),
-      `${localize(paymentLabels[item.method])} (${item.payment_status} / ${item.status})`,
+      `${localize(salePaymentLabels[item.method])} (${item.payment_status} / ${item.status})`,
     ]);
     const csv = [header, ...rows]
       .map((row) =>
@@ -311,17 +199,13 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
     } catch {
       /* Ignore download errors in non-browser test environments */
     }
-  };
-
-  const effectivePageSize = query.data?.page_size || pageSize;
+  };  const effectivePageSize = query.data?.page_size || pageSize;
   const totalPages = Math.max(1, Math.ceil(totalRecords / effectivePageSize));
   const startItem = totalRecords === 0 ? 0 : (page - 1) * effectivePageSize + 1;
   const endItem =
     totalRecords === 0
       ? 0
-      : Math.min(totalRecords, (page - 1) * effectivePageSize + items.length);
-
-  const methodTabs = [
+      : Math.min(totalRecords, (page - 1) * effectivePageSize + items.length);  const methodTabs = [
     {
       key: '',
       label: receipts ? t('pos.allReceiptsTab') : t('pos.allSalesTab'),
@@ -352,9 +236,7 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
       count: metrics.returnCount,
       icon: Undo2,
     },
-  ] as const;
-
-  return (
+  ] as const;  return (
     <div className="catalog-page sales-page management-record-page">
       <div className="page-heading sales-page-heading">
         <div className="sales-heading-main">
@@ -380,9 +262,7 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
             <span>{t('pos.exportData')}</span>
           </Button>
         </div>
-      </div>
-
-      <section
+      </div>      <section
         className="sales-kpi-grid"
         aria-label={t('pos.salesSummaryRegion')}
       >
@@ -403,9 +283,7 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               </strong>
             </div>
           </div>
-        </Card>
-
-        <Card className="sales-kpi-card">
+        </Card>        <Card className="sales-kpi-card">
           <div className="sales-kpi-content">
             <span
               className="sales-kpi-icon sales-kpi-icon-amber"
@@ -422,9 +300,7 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               </strong>
             </div>
           </div>
-        </Card>
-
-        <Card className="sales-kpi-card">
+        </Card>        <Card className="sales-kpi-card">
           <div className="sales-kpi-content">
             <span
               className="sales-kpi-icon sales-kpi-icon-amber"
@@ -437,9 +313,7 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               <strong className="sales-kpi-value">฿{metrics.avgAmount}</strong>
             </div>
           </div>
-        </Card>
-
-        <Card className="sales-kpi-card">
+        </Card>        <Card className="sales-kpi-card">
           <div className="sales-kpi-content">
             <span
               className="sales-kpi-icon sales-kpi-icon-success"
@@ -463,230 +337,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
           </div>
         </Card>
       </section>
-
-      <Card className="sales-filter-card">
-        <div className="sales-filter-header">
-          <div className="sales-filter-title">
-            <Filter size={18} aria-hidden="true" />
-            <h2>{t('pos.searchAndFilterData')}</h2>
-          </div>
-          <div className="sales-filter-header-controls">
-            <div
-              className="sales-date-presets"
-              role="group"
-              aria-label={t('pos.customDateRangePreset')}
-            >
-              {(
-                [
-                  ['today', t('pos.todayPreset')],
-                  ['7d', t('pos.last7DaysPreset')],
-                  ['30d', t('pos.last30DaysPreset')],
-                  ['custom', t('pos.customDateRangePreset')],
-                ] as const
-              ).map(([presetKey, presetLabel]) => (
-                <button
-                  key={presetKey}
-                  type="button"
-                  className={`sales-preset-pill ${datePreset === presetKey ? 'active' : ''}`}
-                  aria-pressed={datePreset === presetKey}
-                  onClick={() => applyDatePreset(presetKey)}
-                >
-                  <span>{presetLabel}</span>
-                  {presetKey === 'custom' && (
-                    <Calendar size={14} aria-hidden="true" />
-                  )}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="icon-button sales-filter-collapse-btn"
-              aria-label={t('pos.toggleFilters')}
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((prev) => !prev)}
-            >
-              {filtersOpen ? (
-                <ChevronUp size={18} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={18} aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {filtersOpen && (
-          <div className="sales-filter-body">
-            <div className="pos-history-filters">
-              <label className="sales-filter-field">
-                <span>{t('pos.searchTransactionNumber')}</span>
-                <div className="sales-input-with-icon">
-                  <Search size={15} aria-hidden="true" />
-                  <input
-                    value={search}
-                    placeholder={
-                      receipts
-                        ? t('pos.searchReceiptPlaceholder')
-                        : t('pos.searchSalePlaceholder')
-                    }
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setPage(1);
-                    }}
-                  />
-                </div>
-              </label>
-              <label className="sales-filter-field">
-                <span>{t('pos.paymentMethod')}</span>
-                <select
-                  value={method}
-                  onChange={(event) => {
-                    setMethod(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="">{t('common.all')}</option>
-                  {Object.entries(paymentLabels).map(([value, label]) => (
-                    <option value={value} key={value}>
-                      {localize(label ?? '')}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="sales-filter-field">
-                <span>{t('pos.terminal')}</span>
-                <select
-                  value={terminal}
-                  onChange={(event) => {
-                    setTerminal(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="">{t('common.all')}</option>
-                  {terminals.data?.items.map((item) => (
-                    <option value={item.id} key={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="sales-filter-field">
-                <span>{t('pos.cashierIdUuid')}</span>
-                <input
-                  value={cashier}
-                  placeholder={t('pos.enterUuidPlaceholder')}
-                  onChange={(event) => {
-                    setCashier(event.target.value);
-                    setPage(1);
-                  }}
-                />
-              </label>
-              <label className="sales-filter-field">
-                <span>{t('auth.status')}</span>
-                <select
-                  value={status}
-                  onChange={(event) => {
-                    setStatus(event.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="">{t('common.all')}</option>
-                  <option value="COMPLETED">{t('pos.saleCompleted')}</option>
-                </select>
-              </label>
-              <label className="sales-filter-field">
-                <span>{t('customers.from')}</span>
-                <input
-                  type="date"
-                  value={from}
-                  onChange={(event) => {
-                    setFrom(event.target.value);
-                    setDatePreset('custom');
-                    setPage(1);
-                  }}
-                />
-              </label>
-              <label className="sales-filter-field">
-                <span>{t('customers.to')}</span>
-                <input
-                  type="date"
-                  value={to}
-                  onChange={(event) => {
-                    setTo(event.target.value);
-                    setDatePreset('custom');
-                    setPage(1);
-                  }}
-                />
-              </label>
-            </div>
-
-            <div className="sales-filter-bottom-row">
-              <div className="sales-context-selectors">
-                {tenant.storeMode !== 'single' &&
-                  Boolean(tenant.organizations?.length) && (
-                    <label className="sales-filter-field">
-                      <span>{t('organization.organization')}</span>
-                      <select
-                        value={tenant.context?.organization.id ?? ''}
-                        disabled={tenant.loading}
-                        onChange={(event) =>
-                          tenant.select?.(event.target.value)
-                        }
-                      >
-                        {tenant.organizations.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                {Boolean(tenant.context?.branches?.length) && (
-                  <label className="sales-filter-field">
-                    <span>{t('organization.branch')}</span>
-                    <select
-                      value={tenant.branchID}
-                      disabled={tenant.loading || !tenant.context}
-                      onChange={(event) =>
-                        tenant.context &&
-                        tenant.select?.(
-                          tenant.context.organization.id,
-                          event.target.value,
-                        )
-                      }
-                    >
-                      {tenant.context?.branches.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-
-              <div className="sales-filter-actions">
-                <Button
-                  className="button-secondary sales-reset-btn"
-                  onClick={resetAllFilters}
-                >
-                  <RotateCcw size={15} aria-hidden="true" />
-                  <span>{t('pos.resetFilters')}</span>
-                </Button>
-                <Button
-                  className="sales-search-btn"
-                  onClick={() => {
-                    setPage(1);
-                    void query.refetch();
-                  }}
-                >
-                  <Search size={15} aria-hidden="true" />
-                  <span>{t('pos.searchAction')}</span>
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </Card>
 
       <Card className="sales-table-card">
         <div
@@ -716,17 +366,13 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               </button>
             );
           })}
-        </div>
-
-        {query.isPending && <Loading>{t('pos.loadingHistory')}</Loading>}
+        </div>        {query.isPending && <Loading>{t('pos.loadingHistory')}</Loading>}
         {query.error && (
           <ErrorState
             message={query.error.message}
             retry={() => void query.refetch()}
           />
-        )}
-
-        <div
+        )}        <div
           className="table-scroll sales-history-table"
           role="region"
           aria-label={receipts ? t('pos.receiptList') : t('landing.saleItems')}
@@ -739,8 +385,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
                   {receipts ? t('pos.receipts') : t('pos.saleNumber')}
                 </th>
                 <th className="sales-date">{t('loyalty.dateTime')}</th>
-                <th className="sales-branch-col">{t('pos.branchTerminal')}</th>
-                <th className="sales-cashier-col">{t('pos.cashier2')}</th>
                 <th className="sales-amount">{t('pos.totalThb')}</th>
                 <th className="sales-payment-col">{t('pos.paymentStatus')}</th>
                 <th className="sales-actions-col">
@@ -750,9 +394,6 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
             </thead>
             <tbody>
               {items.map((item) => {
-                const cashierInitial =
-                  (item.cashier_name || '—').trim().slice(0, 1).toUpperCase() ||
-                  '—';
                 return (
                   <tr key={item.id}>
                     <td className="sales-number">
@@ -773,40 +414,13 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
                         </span>
                       </time>
                     </td>
-                    <td className="sales-branch">
-                      <strong className="sales-branch-name">
-                        {item.branch_name}
-                      </strong>
-                      <span className="sales-secondary">
-                        {resolveTerminalName(
-                          item.terminal_id,
-                          item.terminal_name,
-                        )}
-                      </span>
-                    </td>
-                    <td className="sales-cashier">
-                      <div className="sales-cashier-cell">
-                        <span
-                          className="sales-cashier-avatar"
-                          aria-hidden="true"
-                        >
-                          {cashierInitial}
-                        </span>
-                        <span
-                          className="sales-cashier-name"
-                          title={item.cashier_name || '—'}
-                        >
-                          {item.cashier_name || '—'}
-                        </span>
-                      </div>
-                    </td>
                     <td className="sales-amount">
                       <strong>฿{moneyText(item.grand_total)}</strong>
                     </td>
                     <td className="sales-payment">
                       {(() => {
                         const methodDisplay = formatPaymentMethodDisplay(
-                          localize(paymentLabels[item.method]),
+                          localize(salePaymentLabels[item.method]),
                         );
                         return (
                           <>
@@ -875,17 +489,13 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
               })}
             </tbody>
           </table>
-        </div>
-
-        {query.data?.total === 0 && (
+        </div>        {query.data?.total === 0 && (
           <p className="sales-empty-message">
             {receipts
               ? t('pos.noReceiptsMatchTheFilters')
               : t('pos.noSalesMatchTheFilters')}
           </p>
-        )}
-
-        <div className="pos-pagination sales-pagination-bar">
+        )}        <div className="pos-pagination sales-pagination-bar">
           <div className="sales-pagination-info">
             <label className="sales-page-size-label">
               <span>{t('pos.showing')}</span>
@@ -912,9 +522,7 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
                 total: totalRecords,
               })}
             </span>
-          </div>
-
-          <div className="sales-pagination-controls">
+          </div>          <div className="sales-pagination-controls">
             <Button
               className="button-secondary sales-page-btn"
               aria-label={t('pos.firstPage')}
@@ -969,12 +577,8 @@ export function SalesPage({ receipts = false }: { receipts?: boolean }) {
       </Card>
     </div>
   );
-}
-
-export function SaleDetailsPage() {
-  const { t, localize, formatDateTime, labelCode } = useLanguage();
-
-  const { id } = useParams();
+}export function SaleDetailsPage() {
+  const { t, localize, formatDateTime, labelCode } = useLanguage();  const { id } = useParams();
   const tenant = useOrganization();
   const { state } = useAuth();
   const org = tenant.context?.organization.id ?? '';
@@ -987,28 +591,6 @@ export function SaleDetailsPage() {
     enabled: !!org && !!id,
   });
   const sale = query.data;
-  const terminals = useQuery({
-    queryKey: [
-      'tenant',
-      state.session?.user.id,
-      org,
-      'sales-terminals',
-      sale?.branch_id,
-    ],
-    queryFn: ({ signal }) =>
-      posRequest<POSPage<POSTerminal>>(
-        org,
-        `/pos/terminals?branch_id=${sale?.branch_id}&page_size=100`,
-        { signal },
-      ),
-    enabled: !!org && !!sale?.branch_id,
-  });
-
-  const terminalName =
-    sale?.terminal_name && !sale.terminal_name.includes('?')
-      ? sale.terminal_name
-      : terminals.data?.items.find((item) => item.id === sale?.terminal_id)
-          ?.name || sale?.terminal_name;
 
   if (query.isPending) return <Loading>{t('pos.loadingSale')}</Loading>;
   if (query.error)
@@ -1090,13 +672,8 @@ export function SaleDetailsPage() {
             <div className="sales-kpi-body">
               <span className="sales-kpi-label">{t('pos.paymentMethod')}</span>
               <strong className="sales-kpi-value">
-                {localize(paymentLabels[sale.payment.method])}
+                {localize(salePaymentLabels[sale.payment.method])}
               </strong>
-              <span className="sales-kpi-trend">
-                <small>
-                  {sale.branch_name} · {terminalName}
-                </small>
-              </span>
             </div>
           </div>
         </Card>
@@ -1145,18 +722,12 @@ export function SaleDetailsPage() {
           </div>
           <dl className="record-facts">
             <div>
-              <dt>{t('pos.branchTerminal2')}</dt>
-              <dd>
-                {sale.branch_name} · {terminalName}
-              </dd>
-            </div>
-            <div>
               <dt>{t('pos.cashier2')}</dt>
               <dd>{sale.cashier_name}</dd>
             </div>
             <div>
               <dt>{t('pos.paymentMethod')}</dt>
-              <dd>{localize(paymentLabels[sale.payment.method])}</dd>
+              <dd>{localize(salePaymentLabels[sale.payment.method])}</dd>
             </div>
             <div>
               <dt>{t('pos.netTotal')}</dt>
@@ -1209,33 +780,10 @@ export function SaleDetailsPage() {
             ))}
           </SupplyTable>
           <details className="sale-technical-details">
-            <summary>{t('pos.stockMovementsAndTransactionHistory')}</summary>
-            <p>
-              {t('pos.stockMovementId')} {sale.inventory_operation_id}
-            </p>
+            <summary>{t('pos.transactionHistory')}</summary>
             <p>
               {t('pos.paymentConfirmerId')} {sale.payment.confirmed_by}
             </p>
-            <h3>{t('pos.stockMovements')}</h3>
-            <SupplyTable
-              className="record-table"
-              headers={[
-                t('pos.location'),
-                t('pos.beforeSale'),
-                t('pos.change3'),
-                t('pos.afterSale'),
-              ]}
-            >
-              {sale.movements.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.location_id}</td>
-                  <td className="record-number">{item.quantity_before}</td>
-                  <td className="record-number">{item.quantity_delta}</td>
-                  <td className="record-number">{item.quantity_after}</td>
-                </tr>
-              ))}
-            </SupplyTable>
-            <h3>{t('pos.transactionHistory')}</h3>
             <SupplyTable
               className="record-table"
               headers={[t('pos.event'), t('loyalty.dateTime'), t('pos.actor')]}
@@ -1319,15 +867,12 @@ export function Receipt({
   sale: POSSale;
   paper?: string;
 }) {
-  const { t, localize, formatDateTime } = useLanguage();
-
-  return (
+  const { t, localize, formatDateTime } = useLanguage();  return (
     <article
       className={`pos-receipt paper-${paper}`}
       aria-label={t('pos.salesReceipt')}
     >
       <h2>{sale.store_name}</h2>
-      <p>{sale.branch_name}</p>
       <p>{sale.store_address}</p>
       <p>
         {t('pos.receipt')} {sale.receipt.receipt_number}
@@ -1377,7 +922,7 @@ export function Receipt({
         </strong>
       </div>
       <p>
-        {localize(paymentLabels[sale.payment.method])} ·{' '}
+        {localize(salePaymentLabels[sale.payment.method])} ·{' '}
         {sale.payment.status === 'CONFIRMED'
           ? t('pos.paymentConfirmed')
           : sale.payment.status}

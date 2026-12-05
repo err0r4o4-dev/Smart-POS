@@ -104,7 +104,48 @@ it('edits a table without rotating its QR and downloads a separately issued repl
   ).not.toContain('a'.repeat(64));
 });
 
-it('adds a table without a manual code input and displays the server-generated code', async () => {
+it('closes the gap in displayed table numbers after deleting a table', async () => {
+  const revision = '2026-11-29T05:00:00Z';
+  mocks.request
+    .mockResolvedValueOnce([
+      { code: 'TABLE_1', name: 'Window', seats: 2, revision },
+      { code: 'TABLE_2', name: 'Patio', seats: 2, revision },
+      { code: 'TABLE_3', name: 'Garden', seats: 4, revision },
+    ])
+    .mockResolvedValueOnce(undefined);
+  renderInEnglish(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <DiningTablesPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('Table #3')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete table Table #2' }));
+  fireEvent.click(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Delete table',
+    }),
+  );
+
+  const remaining = within(screen.getByText('Garden').closest('li')!);
+  expect(await remaining.findByText('Table #2')).toBeVisible();
+  expect(screen.queryByText('Patio')).not.toBeInTheDocument();
+  expect(
+    await remaining.findByRole('button', { name: 'Edit TABLE_3' }, { timeout: 3500 }),
+  ).toBeEnabled();
+  expect(mocks.request).toHaveBeenNthCalledWith(
+    2,
+    '/organizations/' + mocks.organization + '/restaurant/dining-tables',
+    expect.objectContaining({
+      method: 'DELETE',
+      body: { code: 'TABLE_2', revision },
+    }),
+  );
+});
+
+it('adds a table without a manual code input and shows its place in the list', async () => {
   const created = {
     code: 'TABLE_3',
     name: 'Garden',
@@ -152,7 +193,7 @@ it('adds a table without a manual code input and displays the server-generated c
   );
   const createdRow = screen.getByText('Garden').closest('li');
   expect(createdRow).not.toBeNull();
-  expect(within(createdRow!).getByText('Table #3')).toBeVisible();
+  expect(within(createdRow!).getByText('Table #1')).toBeVisible();
   expect(
     within(createdRow!).queryByRole('img', {
       name: 'QR code for table TABLE_3',

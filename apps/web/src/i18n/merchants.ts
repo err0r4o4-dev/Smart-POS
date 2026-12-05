@@ -180,7 +180,7 @@ export const merchants = defineMessages({
     planProF3:
       'หน้าจอคิวครัว Real-time คัดกรองเฉพาะออเดอร์ที่ชำระเงินแล้ว (PAID)',
     planProF4:
-      'หน้าร้านออนไลน์ครบชุด: เวลาเปิด-ปิด หยุดรับออเดอร์ชั่วคราว รีวิวร้าน และผู้ช่วย AI ค้นหาเมนู',
+      'หน้าร้านออนไลน์ครบชุด: เวลาเปิด-ปิด ปิดร้านชั่วคราว รีวิวร้าน และผู้ช่วย AI ค้นหาเมนู',
     planProF5:
       'ตั้งค่า VAT / Service Charge และเตรียมพร้อมเชื่อมชำระเงินออนไลน์ (Stripe Sandbox)',
     planProF6:
@@ -228,7 +228,7 @@ export const merchants = defineMessages({
     compKitchenBusiness: 'ครบชุด Real-time',
     compStorefrontLabel: 'หน้าร้านออนไลน์ /shop และปรับแต่งแบรนด์',
     compStorefrontStarter: 'หน้าร้านมาตรฐาน',
-    compStorefrontPro: 'เวลาเปิด-ปิด หยุดรับชั่วคราว รีวิว & AI ค้นหาเมนู',
+    compStorefrontPro: 'เวลาเปิด-ปิด ปิดร้านชั่วคราว รีวิว & AI ค้นหาเมนู',
     compStorefrontBusiness: 'ครบชุด + ปรับแต่งแบรนด์ (กำลังเชื่อม API)',
     compPaymentLabel: 'ช่องทางรับชำระเงิน & VAT / Service Charge',
     compPaymentStarter: 'เงินสดและโอนเงิน',

@@ -44,7 +44,7 @@ func respond(writer http.ResponseWriter, request *http.Request, result any, err 
 	case errors.Is(err, organization.ErrDenied):
 		code, message, status = "FORBIDDEN", "ไม่มีสิทธิ์ดำเนินการกับร้านหรือสาขานี้", 403
 	case errors.Is(err, ErrClosed):
-		code, message, status = "STORE_CLOSED", "ร้านปิดรับออเดอร์หรือจุดรับสินค้าไม่พร้อม", 409
+		code, message, status = "STORE_CLOSED", "ร้านปิดอยู่หรือจุดรับสินค้าไม่พร้อม", 409
 	case errors.Is(err, ErrQuote):
 		code, message, status = "PRICE_CHANGED", "ข้อมูลหรือราคาเปลี่ยน กรุณาตรวจยอดใหม่ก่อนส่งออเดอร์", 409
 	case errors.Is(err, ErrStock):

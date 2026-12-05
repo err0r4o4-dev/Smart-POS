@@ -15,6 +15,10 @@ function availabilityPath(organizationID: string) {
   return `/organizations/${encodeURIComponent(organizationID)}/restaurant/availability`;
 }
 
+export function restaurantAvailabilityKey(user: string, organization: string) {
+  return ['tenant', user, organization, 'restaurant-availability'] as const;
+}
+
 export function getRestaurantAvailability(
   organizationID: string,
   signal?: AbortSignal,

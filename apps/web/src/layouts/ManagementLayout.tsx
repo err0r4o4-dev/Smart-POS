@@ -5,7 +5,6 @@ import { useLanguage } from '../app/language';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
-  BarChart3,
   Bell,
   ChevronRight,
   House,
@@ -164,19 +163,6 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
               homePath={homePath}
             />
           </nav>
-          <NavLink
-            to={paths.sales}
-            className="sidebar-note sidebar-report-card"
-          >
-            <span className="sidebar-report-icon" aria-hidden="true">
-              <BarChart3 size={18} />
-            </span>
-            <div className="sidebar-report-copy">
-              <strong>{t('shell.viewSalesReport')}</strong>
-              <p>{t('shell.analyzeYourStore')}</p>
-            </div>
-            <ChevronRight size={16} aria-hidden="true" />
-          </NavLink>
         </aside>
       )}
       <div className="workspace-main">

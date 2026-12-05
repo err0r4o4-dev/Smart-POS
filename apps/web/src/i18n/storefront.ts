@@ -61,9 +61,9 @@ export const storefront = defineMessages({
     deliveryFeeHelp:
       'ใช้ 0 หากไม่มีค่าจัดส่ง ระบบจะตรวจสอบรูปแบบและจำนวนเงินอีกครั้ง',
     publishStorefront: 'เผยแพร่หน้าร้าน',
-    acceptOrders: 'เปิดรับออเดอร์',
+    acceptOrders: 'เปิดร้าน',
     ifOrdersArePendingPauseNewOrders:
-      'หากมีออเดอร์ค้างอยู่ ให้ปิดรับออเดอร์ชั่วคราวแทนการซ่อนร้านหรือเปลี่ยน URL/เครื่องขาย/แหล่งสต็อก เพื่อให้ลูกค้าติดตามต่อได้',
+      'หากมีออเดอร์ค้างอยู่ ให้ปิดร้านแทนการซ่อนร้านหรือเปลี่ยน URL/เครื่องขาย/แหล่งสต็อก เพื่อให้ลูกค้าติดตามต่อได้',
     noActiveTerminalsInThisBranchConfigure:
       'ยังไม่มีเครื่องขายที่ใช้งานได้ในสาขานี้ กรุณาตั้งค่า POS ก่อน',
     saveSettings: 'บันทึกการตั้งค่า',
@@ -198,7 +198,7 @@ export const storefront = defineMessages({
     pickUpAndPayInStore: 'รับสินค้าและชำระที่ร้าน',
     estimatedCartTotal: 'ยอดจากตะกร้าโดยประมาณ',
     reviewItemsAndLatestTotal: 'ตรวจสอบรายการและยอดล่าสุด',
-    theStoreHasTemporarilyPausedOrders: 'ร้านปิดรับออเดอร์ชั่วคราว',
+    theStoreHasTemporarilyPausedOrders: 'ร้านปิดอยู่',
     enterValidQuantitiesPiecePackProductsRequire:
       'กรอกจำนวนให้ถูกต้อง สินค้าประเภทชิ้น/แพ็กต้องเป็นจำนวนเต็ม',
     latestTotal: 'ยอดล่าสุด ฿',
@@ -278,8 +278,8 @@ export const storefront = defineMessages({
     noPublishedStoresYet: 'ยังไม่มีร้านที่เปิดเผยแพร่',
     searchStores: 'ค้นหาร้าน',
     searchStoresPlaceholder: 'พิมพ์ชื่อร้านอาหารหรือคาเฟ่',
-    acceptingOrders: 'กำลังรับออเดอร์',
-    notAcceptingOrders: 'ปิดรับออเดอร์ชั่วคราว',
+    acceptingOrders: 'เปิดร้าน',
+    notAcceptingOrders: 'ปิดร้าน',
     viewStore: 'ดูหน้าร้าน',
     noMatchingStores: 'ไม่พบร้านที่ตรงกับคำค้น',
     onceStoresSetUpTheirStorefrontsAnd:

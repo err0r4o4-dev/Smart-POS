@@ -13,6 +13,7 @@ import { WorkspaceAreaGate } from './WorkspaceRouting';
 import { RoleWorkspaceLayout } from '../../layouts/RoleWorkspaceLayout';
 import { ManagementHomePage, WorkspaceEntryPage } from './WorkspacePages';
 import { posRequest } from '../../lib/pos-api';
+import { getRestaurantAvailability } from '../organization/availability-api';
 
 const mocks = vi.hoisted(() => ({
   context: null as OrganizationContext | null,
@@ -25,6 +26,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../lib/pos-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/pos-api')>()),
   posRequest: vi.fn(),
+}));
+vi.mock('../organization/availability-api', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../organization/availability-api')
+  >()),
+  getRestaurantAvailability: vi.fn(),
 }));
 vi.mock('../../app/AuthProvider', () => ({
   useAuth: () => ({
@@ -60,13 +67,17 @@ vi.mock('../../app/OrganizationProvider', () => ({
   }),
 }));
 
-function selectRole(role: string, permissions: string[]) {
+function selectRole(
+  role: string,
+  permissions: string[],
+  businessType = 'retail',
+) {
   mocks.context = {
     organization: {
       id: 'shop',
       name: 'Test shop',
       code: 'TEST',
-      business_type: 'retail',
+      business_type: businessType,
       contact_email: '',
       contact_phone: '',
       address: '',
@@ -379,6 +390,81 @@ it('does not show order or sales data to an owner without the corresponding perm
   expect(posRequest).not.toHaveBeenCalled();
 });
 
+it('defaults to all dates and sends Bangkok bounds for a chosen month or year', async () => {
+  selectRole('OWNER', ['sales.read']);
+  const requested = vi.mocked(posRequest);
+  requested.mockImplementation(async (_org, path) => {
+    const params = new URL(path, 'http://localhost').searchParams;
+    const items = ['2025-12-25', '2026-01-02', '2026-01-26', '2026-02-01']
+      .map((date, index) => ({
+        id: String(index),
+        grand_total: '51.50',
+        completed_at: `${date}T02:00:00Z`,
+      }))
+      .filter(
+        ({ completed_at }) =>
+          (!params.has('from') ||
+            Date.parse(completed_at) >= Date.parse(params.get('from')!)) &&
+          (!params.has('to') ||
+            Date.parse(completed_at) <= Date.parse(params.get('to')!)),
+      );
+    return { items, total: items.length, page: 1, page_size: 100 } as never;
+  });
+  renderWorkspace('/dashboard');
+  expect(
+    await screen.findByText('฿206.00', { selector: 'strong' }),
+  ).toBeVisible();
+  expect(requested).toHaveBeenCalledWith(
+    'shop',
+    expect.stringMatching(
+      /^\/sales\?branch_id=branch&status=COMPLETED&page_size=100&page=1$/,
+    ),
+    expect.anything(),
+  );
+
+  const period = screen.getByLabelText('ช่วงเวลารายงานยอดขาย');
+  fireEvent.change(period, { target: { value: 'month' } });
+  fireEvent.change(screen.getByLabelText('ปีของรายงานยอดขาย'), {
+    target: { value: '2026' },
+  });
+  fireEvent.change(screen.getByLabelText('เดือนของรายงานยอดขาย'), {
+    target: { value: '01' },
+  });
+  expect(
+    await screen.findByText('฿103.00', { selector: 'strong' }),
+  ).toBeVisible();
+
+  fireEvent.change(period, { target: { value: 'year' } });
+  expect(
+    await screen.findByText('฿154.50', { selector: 'strong' }),
+  ).toBeVisible();
+});
+
+it('includes all pages in the all-time sales total', async () => {
+  selectRole('OWNER', ['sales.read']);
+  vi.mocked(posRequest).mockImplementation(async (_org, path) => {
+    const page = Number(
+      new URL(path, 'http://localhost').searchParams.get('page'),
+    );
+    return {
+      items: Array.from({ length: page === 1 ? 100 : 1 }, (_, index) => ({
+        id: `${page}-${index}`,
+        grand_total: page === 1 ? '1.00' : '2.00',
+        completed_at: '2026-01-01T02:00:00Z',
+      })),
+      total: 101,
+      page,
+      page_size: 100,
+    } as never;
+  });
+
+  renderWorkspace('/dashboard');
+
+  expect(
+    await screen.findByText('฿102.00', { selector: 'strong' }),
+  ).toBeVisible();
+});
+
 it('shows the chosen Bangkok day with exact completed-sale totals and hourly bill counts', async () => {
   selectRole('OWNER', ['sales.read']);
   const requested = vi.mocked(posRequest);
@@ -411,6 +497,9 @@ it('shows the chosen Bangkok day with exact completed-sale totals and hourly bil
     } as never;
   });
   renderWorkspace('/dashboard');
+  fireEvent.change(await screen.findByLabelText('ช่วงเวลารายงานยอดขาย'), {
+    target: { value: 'day' },
+  });
   fireEvent.change(await screen.findByLabelText('วันที่ของรายงานยอดขาย'), {
     target: { value: '2026-01-26' },
   });
@@ -445,6 +534,36 @@ const storefront = {
   revision: 4,
 };
 
+it('shows saved restaurant hours even when the storefront is not configured', async () => {
+  selectRole(
+    'OWNER',
+    ['storefront.manage', 'organization.update'],
+    'RESTAURANT',
+  );
+  vi.mocked(posRequest).mockResolvedValue(null as never);
+  vi.mocked(getRestaurantAvailability).mockResolvedValue({
+    timezone: 'Asia/Bangkok',
+    weekly_windows: Array.from({ length: 7 }, (_, index) => [
+      { weekday: index + 1, start: '17:00', end: '22:00' },
+      { weekday: index + 1, start: '09:00', end: '12:00' },
+    ]).flat(),
+    global_pause: false,
+    dine_in_paused: false,
+    takeaway_paused: false,
+    pickup_paused: false,
+    delivery_paused: false,
+    revision: 1,
+  });
+
+  renderWorkspace('/dashboard');
+
+  expect(await screen.findByText('09:00–12:00, 17:00–22:00')).toBeVisible();
+  expect(getRestaurantAvailability).toHaveBeenCalledWith(
+    'shop',
+    expect.any(AbortSignal),
+  );
+});
+
 it('pauses and resumes a published storefront using the saved revision each time', async () => {
   selectRole('OWNER', ['storefront.manage']);
   let saved = storefront;
@@ -465,14 +584,14 @@ it('pauses and resumes a published storefront using the saved revision each time
   });
   renderWorkspace('/dashboard');
   const toggle = await screen.findByRole('switch', {
-    name: 'เปิดหรือหยุดรับออเดอร์ออนไลน์',
+    name: 'เปิดหรือปิดร้านออนไลน์',
   });
   expect(toggle).toBeChecked();
   fireEvent.click(toggle);
-  expect(await screen.findByText('หยุดรับออเดอร์')).toBeVisible();
+  expect(await screen.findByText('ปิดร้าน')).toBeVisible();
   expect(toggle).not.toBeChecked();
   fireEvent.click(toggle);
-  expect(await screen.findByText('เปิดรับออเดอร์')).toBeVisible();
+  expect(await screen.findByText('เปิดร้าน')).toBeVisible();
   expect(toggle).toBeChecked();
 });
 
@@ -488,11 +607,11 @@ it('keeps the saved status after a failed write and does not replay it', async (
   });
   renderWorkspace('/dashboard');
   const toggle = await screen.findByRole('switch', {
-    name: 'เปิดหรือหยุดรับออเดอร์ออนไลน์',
+    name: 'เปิดหรือปิดร้านออนไลน์',
   });
   fireEvent.click(toggle);
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'เปลี่ยนสถานะรับออเดอร์ไม่สำเร็จ',
+    'เปลี่ยนสถานะเปิดหรือปิดร้านไม่สำเร็จ',
   );
   expect(toggle).toBeChecked();
   expect(writes).toBe(1);
@@ -508,7 +627,7 @@ it('shows the switch disabled for an unpublished storefront draft', async () => 
   });
   renderWorkspace('/dashboard');
   const toggle = await screen.findByRole('switch', {
-    name: 'เปิดหรือหยุดรับออเดอร์ออนไลน์',
+    name: 'เปิดหรือปิดร้านออนไลน์',
   });
   expect(toggle).toBeDisabled();
   expect(toggle).not.toBeChecked();

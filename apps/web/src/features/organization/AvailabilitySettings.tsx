@@ -5,6 +5,7 @@ import { ApiError } from '../../lib/api';
 import { MFARequiredState } from './MFARequiredState';
 import {
   getRestaurantAvailability,
+  restaurantAvailabilityKey,
   saveRestaurantAvailability,
   type RestaurantAvailability,
 } from './availability-api';
@@ -28,7 +29,7 @@ export function AvailabilitySettings({
 }) {
   const { t, language } = useLanguage();
   const client = useQueryClient();
-  const queryKey = ['tenant', user, organization, 'restaurant-availability'];
+  const queryKey = restaurantAvailabilityKey(user, organization);
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => getRestaurantAvailability(organization, signal),

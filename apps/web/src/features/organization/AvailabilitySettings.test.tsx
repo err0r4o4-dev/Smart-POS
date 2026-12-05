@@ -8,7 +8,8 @@ import { AvailabilitySettings } from './AvailabilitySettings';
 import type { RestaurantAvailability } from './availability-api';
 
 const requests = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }));
-vi.mock('./availability-api', () => ({
+vi.mock('./availability-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./availability-api')>()),
   getRestaurantAvailability: requests.get,
   saveRestaurantAvailability: requests.save,
 }));

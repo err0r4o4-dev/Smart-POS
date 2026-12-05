@@ -190,4 +190,71 @@ func slugAliasAcceptance(
 	if err != nil || lookedUp.OrderID != order.ID {
 		t.Fatalf("CustomerPayment via alias failed: %v", err)
 	}
+
+	// An attempt frozen before rotation keeps the pre-rotation slug. Recreate
+	// that state the way migration 62 does: freeze the attempt under the shop's
+	// slug, then (as the migrator) move the shop to a new random slug and
+	// record the frozen one as an alias. Both dispatch checks must accept it.
+	inflightInput := orderInput
+	inflightInput.AccessToken = strings.Repeat("b", 64)
+	inflight, err := createLegacyHoldFixture(ctx, organizations, owner, org, shop, "a6200000-0000-4000-8000-000000000002", inflightInput, quote)
+	if err != nil {
+		t.Fatalf("seed in-flight order: %v", err)
+	}
+	inflightTracking := storefront.TrackingInput{OrderID: inflight.ID, AccessToken: inflightInput.AccessToken}
+	frozenAttempt, err := payService.BeginCustomerPayment(ctx, shop.Slug, inflightTracking)
+	if err != nil || frozenAttempt.Slug != shop.Slug {
+		t.Fatalf("freeze pre-rotation attempt: slug=%q err=%v", frozenAttempt.Slug, err)
+	}
+	const rotatedSlug = "s-0123456789abcdef"
+	rotation, err := admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		"SELECT set_config('app.organization_id',$1,true)",
+		"ALTER TABLE storefronts DISABLE TRIGGER storefront_slug_immutable",
+		"UPDATE storefronts SET slug='" + rotatedSlug + "' WHERE organization_id=$1",
+		"ALTER TABLE storefronts ENABLE TRIGGER storefront_slug_immutable",
+		"INSERT INTO storefront_slug_aliases(slug,organization_id) VALUES('" + shop.Slug + "',$1)",
+	} {
+		var args []any
+		if strings.Contains(statement, "$1") {
+			args = []any{org}
+		}
+		if _, err = rotation.Exec(ctx, statement, args...); err != nil {
+			rotation.Rollback(ctx)
+			t.Fatalf("simulate slug rotation (%s): %v", statement, err)
+		}
+	}
+	if err = rotation.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var dispatched string
+	checkout := &checkoutGatewayFixture{CustomerClient: payments}
+	checkout.create = func(_ context.Context, charge stripe.CustomerCharge) (stripe.CustomerSession, error) {
+		dispatched = charge.Slug
+		return stripe.CustomerSession{}, stripe.ErrUnavailable
+	}
+	checkout.retrieve = func(context.Context, stripe.CustomerCharge, string) (stripe.CustomerSession, error) {
+		return stripe.CustomerSession{}, stripe.ErrUnavailable
+	}
+	dispatchService := &storefront.Service{Organization: organizations, CustomerPayments: checkout}
+	if _, err = dispatchService.CreateCustomerCheckout(ctx, rotatedSlug, inflightTracking); !errors.Is(err, stripe.ErrUnavailable) {
+		t.Fatalf("in-flight pre-rotation attempt was not dispatched: %v", err)
+	}
+	if dispatched != shop.Slug {
+		t.Fatalf("dispatch must keep the frozen pre-rotation slug %q, got %q", shop.Slug, dispatched)
+	}
+	verify, _, err := organizations.Authorized(ctx, owner, org, "storefront.manage")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer verify.Rollback(ctx)
+	var frozen string
+	var dispatchRows int
+	if err = verify.QueryRow(ctx, `SELECT attempt.slug,(SELECT count(*) FROM online_payment_dispatches WHERE organization_id=$1 AND order_id=$2)
+	 FROM online_payment_attempts attempt WHERE attempt.organization_id=$1 AND attempt.order_id=$2`, org, inflight.ID).Scan(&frozen, &dispatchRows); err != nil || frozen != shop.Slug || dispatchRows != 1 {
+		t.Fatalf("pre-rotation attempt changed or was not durably dispatched: slug=%q dispatches=%d err=%v", frozen, dispatchRows, err)
+	}
 }

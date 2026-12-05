@@ -28,6 +28,24 @@ GRANT SELECT ON storefront_slug_aliases TO smartpos_runtime;
 -- previous slug as a migration-origin alias for old links, QR codes and open
 -- payment attempts.
 SET LOCAL row_security = off;
+-- The rotation UPDATE fires storefront_source_guard, which re-validates the
+-- separate online warehouse source. Refuse up front with an actionable
+-- message instead of failing midway on a drifted row.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.storefronts shop
+    WHERE shop.online_terminal_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.pos_terminals front
+      JOIN public.pos_terminals back ON back.organization_id = front.organization_id
+      JOIN public.stock_locations location ON location.organization_id = back.organization_id AND location.id = back.stock_location_id
+      WHERE front.organization_id = shop.organization_id AND front.id = shop.terminal_id AND back.id = shop.online_terminal_id
+        AND front.branch_id = back.branch_id AND front.stock_location_id <> back.stock_location_id
+        AND location.branch_id = back.branch_id AND location.type = 'WAREHOUSE')
+  ) THEN
+    RAISE EXCEPTION 'repair storefronts whose separate online stock source is no longer a same-branch warehouse before rotating slugs' USING ERRCODE = '23514';
+  END IF;
+END $$;
 DO $$
 DECLARE
   shop record;
@@ -105,42 +123,36 @@ $$;
 
 -- Public storefront and order tracking resolvers accept either the current
 -- slug or a recorded alias of the same organization.
+-- Each slug (active or alias) is unique and the two sets are disjoint, so a
+-- slug maps to at most one organization. Resolve it with two index lookups,
+-- then apply the original published/active filters.
+CREATE FUNCTION storefront_slug_organization(requested_slug text) RETURNS uuid
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public SET row_security = off AS $$
+  SELECT COALESCE(
+    (SELECT organization_id FROM public.storefronts WHERE slug = requested_slug),
+    (SELECT organization_id FROM public.storefront_slug_aliases WHERE slug = requested_slug)
+  );
+$$;
+
 CREATE OR REPLACE FUNCTION storefront_resolve(requested_slug text) RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public SET row_security = off AS $$
   SELECT shop.organization_id
   FROM public.storefronts shop
   JOIN public.organizations org ON org.id = shop.organization_id
-  WHERE shop.published
-    AND org.status = 'ACTIVE'
-    AND (
-      shop.slug = requested_slug
-      OR EXISTS (
-        SELECT 1
-        FROM public.storefront_slug_aliases alias
-        WHERE alias.organization_id = shop.organization_id
-          AND alias.slug = requested_slug
-      )
-    );
+  WHERE shop.organization_id = public.storefront_slug_organization(requested_slug)
+    AND shop.published
+    AND org.status = 'ACTIVE';
 $$;
 
 CREATE OR REPLACE FUNCTION storefront_tracking_resolve(requested_slug text, requested_order uuid, requested_hash text) RETURNS uuid
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public SET row_security = off AS $$
   SELECT doc.organization_id
   FROM public.online_orders doc
-  JOIN public.storefronts shop ON shop.organization_id = doc.organization_id
   JOIN public.organizations org ON org.id = doc.organization_id
   WHERE doc.id = requested_order
     AND doc.access_hash = requested_hash
     AND org.status = 'ACTIVE'
-    AND (
-      shop.slug = requested_slug
-      OR EXISTS (
-        SELECT 1
-        FROM public.storefront_slug_aliases alias
-        WHERE alias.organization_id = shop.organization_id
-          AND alias.slug = requested_slug
-      )
-    );
+    AND doc.organization_id = public.storefront_slug_organization(requested_slug);
 $$;
 
 -- Dispatch guard: latest effective body from 000060, also accepting an
@@ -169,7 +181,7 @@ BEGIN
  RETURN NEW;
 END $$;
 
-REVOKE ALL ON FUNCTION storefront_slug_guard(), storefront_slug_alias_guard(), storefront_slug_taken(text), storefront_resolve(text), storefront_tracking_resolve(text, uuid, text), online_payment_dispatch_guard() FROM PUBLIC;
+REVOKE ALL ON FUNCTION storefront_slug_guard(), storefront_slug_alias_guard(), storefront_slug_taken(text), storefront_slug_organization(text), storefront_resolve(text), storefront_tracking_resolve(text, uuid, text), online_payment_dispatch_guard() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION storefront_slug_taken(text), storefront_resolve(text), storefront_tracking_resolve(text, uuid, text) TO smartpos_runtime;
 
 COMMIT;

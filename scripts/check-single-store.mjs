@@ -646,6 +646,77 @@ COMMIT;`,
   console.log(
     'PASS: Connect refund migration 61 down/up preserves legacy history.',
   );
+  // Random storefront slugs (000062): the fixture slug rotates to s-<16 hex>,
+  // the old slug stays resolvable as an alias, and down restores it exactly.
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '61'));
+  const version = () =>
+    sql(upgradeDatabase, 'SELECT version,dirty FROM schema_migrations');
+  const slugState = () =>
+    sql(
+      upgradeDatabase,
+      `SELECT slug FROM storefronts WHERE organization_id='28000000-0000-4000-8000-000000000010'`,
+    );
+  if (version() !== '61|f' || slugState() !== 'upgrade-fixture')
+    throw new Error('Expected clean schema 61 with the original fixture slug.');
+  const beforeSlugs = connectSnapshot();
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '62'));
+  const rotated = slugState();
+  if (
+    version() !== '62|f' ||
+    !/^s-[0-9a-f]{16}$/.test(rotated) ||
+    sql(
+      upgradeDatabase,
+      `SELECT count(*) FROM storefront_slug_aliases WHERE slug='upgrade-fixture' AND is_migration_origin`,
+    ) !== '1' ||
+    sql(
+      upgradeDatabase,
+      `SELECT storefront_tracking_resolve('upgrade-fixture','28000000-0000-4000-8000-000000000021',repeat('c',64))::text`,
+    ) !== '28000000-0000-4000-8000-000000000010' ||
+    sql(
+      upgradeDatabase,
+      `SELECT storefront_tracking_resolve('${rotated}','28000000-0000-4000-8000-000000000021',repeat('c',64))::text`,
+    ) !== '28000000-0000-4000-8000-000000000010' ||
+    connectSnapshot() !== beforeSlugs
+  )
+    throw new Error(
+      'Migration 62 did not rotate the slug, keep the old alias resolvable, or preserve history.',
+    );
+  let slugUpdateRefusal = '';
+  try {
+    sql(
+      upgradeDatabase,
+      `BEGIN; SELECT set_config('app.organization_id','28000000-0000-4000-8000-000000000010',true);
+      UPDATE storefronts SET slug='renamed-fixture' WHERE organization_id='28000000-0000-4000-8000-000000000010'; COMMIT;`,
+    );
+  } catch (error) {
+    slugUpdateRefusal = error.message;
+  }
+  if (
+    !slugUpdateRefusal.includes('storefront slug is immutable') ||
+    slugState() !== rotated
+  )
+    throw new Error('Migration 62 did not make storefront slugs immutable.');
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '61'));
+  if (
+    version() !== '61|f' ||
+    slugState() !== 'upgrade-fixture' ||
+    sql(
+      upgradeDatabase,
+      "SELECT to_regclass('public.storefront_slug_aliases') IS NULL",
+    ) !== 't' ||
+    connectSnapshot() !== beforeSlugs
+  )
+    throw new Error('Migration 62 down did not restore the original slug.');
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '62'));
+  const reRotated = slugState();
+  if (version() !== '62|f' || !/^s-[0-9a-f]{16}$/.test(reRotated))
+    throw new Error('Migration 62 re-upgrade did not rotate the slug again.');
+  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  if (version() !== '63|f' || slugState() !== reRotated)
+    throw new Error('Upgrade past 62 changed the rotated slug.');
+  console.log(
+    'PASS: migration 62 rotates slugs, keeps old slugs as aliases, blocks slug edits, and down/up restores exactly.',
+  );
   sql(
     upgradeDatabase,
     `BEGIN;
@@ -661,16 +732,62 @@ COMMIT;`,
   }
   if (
     !connectRefusal.includes('Connected payment accounts exist') ||
-    sql(
-      upgradeDatabase,
-      'SELECT count(*) FROM restaurant_payment_accounts',
-    ) !== '1'
+    sql(upgradeDatabase, 'SELECT count(*) FROM restaurant_payment_accounts') !==
+      '1'
   )
     throw new Error(
       'Connect downgrade did not refuse while connected accounts exist.',
     );
   console.log(
     'PASS: Connect migrations 59-60 down/up preserve legacy history and refuse to discard connected accounts.',
+  );
+  // The refusal stops inside 59's down, after 60-63 already rolled back
+  // (restoring the original slug). Recover only this disposable clone to a
+  // clean latest schema, which rotates the slug again.
+  if (version() !== '58|t' || slugState() !== 'upgrade-fixture')
+    throw new Error('Unexpected state after the Connect downgrade refusal.');
+  run('docker', migrationArgs(upgradeDatabase, 'force', '59'));
+  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  const latestRotated = slugState();
+  if (version() !== '63|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
+    throw new Error(
+      'Disposable Connect refusal recovery did not rotate again.',
+    );
+  // An order placed after rotation carries the random slug in its links, so
+  // the downgrade must refuse instead of silently breaking them.
+  sql(
+    upgradeDatabase,
+    `BEGIN;
+SELECT set_config('app.organization_id','28000000-0000-4000-8000-000000000010',true);
+INSERT INTO online_orders(id,organization_id,branch_id,terminal_id,stock_location_id,status,customer_name,contact_phone,store_name,estimated_total,access_hash,request_fingerprint,created_at) VALUES
+ ('28000000-0000-4000-8000-000000000062','28000000-0000-4000-8000-000000000010','28000000-0000-4000-8000-000000000011','28000000-0000-4000-8000-000000000016','28000000-0000-4000-8000-000000000015','CANCELLED','Post-rotation fixture','000','Fixture',2,repeat('e',64),repeat('f',64),now()+interval '1 second');
+INSERT INTO online_order_items(organization_id,order_id,variant_id,product_name,variant_name,sku,unit,quantity,unit_price,line_total)
+ VALUES('28000000-0000-4000-8000-000000000010','28000000-0000-4000-8000-000000000062','28000000-0000-4000-8000-000000000014','Fixture','Fixture','UPGRADE','PCS',1,2,2);
+SET CONSTRAINTS ALL IMMEDIATE;
+COMMIT;`,
+  );
+  let slugDownRefusal = '';
+  try {
+    run('docker', migrationArgs(upgradeDatabase, 'goto', '61'));
+  } catch (error) {
+    slugDownRefusal = error.message;
+  }
+  if (
+    !slugDownRefusal.includes(
+      'Online orders were placed under rotated storefront slugs',
+    ) ||
+    version() !== '61|t' ||
+    slugState() !== latestRotated
+  )
+    throw new Error(
+      'Migration 62 down did not refuse to break links for post-rotation orders.',
+    );
+  // Only the disposable clone is forced back after verifying the refusal.
+  run('docker', migrationArgs(upgradeDatabase, 'force', '62'));
+  if (version() !== '62|f' || slugState() !== latestRotated)
+    throw new Error('Disposable migration 62 down-refusal recovery failed.');
+  console.log(
+    'PASS: migration 62 down refuses once orders were placed under rotated slugs; disposable clone recovered.',
   );
   run('docker', migrationArgs(database, 'up'));
   run('docker', migrationArgs(database, 'goto', '50'));

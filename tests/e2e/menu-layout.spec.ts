@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const fixtureFoodPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 
 for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
   test(`menu uses standard page sizing at ${width}px`, async ({
@@ -128,7 +127,8 @@ for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
           page_size: pageSize,
         };
       } else if (path.endsWith('/products/new-food/image')) {
-        return route.fulfill({ contentType: 'image/png', body: Buffer.from(fixtureFoodPhoto, 'base64') });
+        if (!createdFood?.menu_image) return route.fulfill({ status: 404 });
+        return route.fulfill({ contentType: 'image/jpeg', body: Buffer.from(createdFood.menu_image, 'base64') });
       } else if (path.endsWith('/products/new-food')) {
         data = {
           id: 'new-food', name: createdFood?.name, status: 'ACTIVE', has_menu_image: !!createdFood?.menu_image,
@@ -321,20 +321,48 @@ for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
     }
     if (width === 390) {
       await page.goto('/menu/new');
+      await page.evaluate(() => {
+        const policy = document.createElement('meta');
+        policy.httpEquiv = 'Content-Security-Policy';
+        policy.content = "img-src 'self' data:";
+        document.head.append(policy);
+      });
       await page.getByLabel('ชื่ออาหาร').fill('ข้าวไข่เจียว');
       await page.getByLabel('ราคาขาย (บาท)', { exact: true }).fill('35.50');
       const photo = page.getByLabel('เลือกรูปอาหาร');
       await photo.setInputFiles({ name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') });
-      await expect(page.getByRole('alert')).toContainText('เลือกรูป JPG หรือ PNG');
-      await photo.setInputFiles({ name: 'food.png', mimeType: 'image/png', buffer: Buffer.from(fixtureFoodPhoto, 'base64') });
-      await expect(page.getByRole('img', { name: 'ตัวอย่างรูปอาหาร' })).toBeVisible();
+      await expect(page.getByRole('alert')).toContainText('เลือกรูป JPG, PNG หรือ WebP');
+      const largePhoto = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 2400;
+        canvas.height = 1200;
+        const ctx = canvas.getContext('2d')!;
+        const pixels = ctx.createImageData(canvas.width, canvas.height);
+        let noise = 92823;
+        for (let i = 0; i < pixels.data.length; i += 4) {
+          noise = (Math.imul(noise, 1664525) + 1013904223) >>> 0;
+          pixels.data[i] = noise >>> 24;
+          pixels.data[i + 1] = (noise >>> 16) & 255;
+          pixels.data[i + 2] = (noise >>> 8) & 255;
+          pixels.data[i + 3] = 255;
+        }
+        ctx.putImageData(pixels, 0, 0);
+        return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+      });
+      const original = Buffer.from(largePhoto, 'base64');
+      expect(original.length).toBeGreaterThan(1024 * 1024);
+      await photo.setInputFiles({ name: 'food.jpg', mimeType: 'image/jpeg', buffer: original });
+      const preview = page.getByRole('img', { name: 'ตัวอย่างรูปอาหาร' });
+      await expect(preview).toHaveJSProperty('naturalWidth', 1600);
       await page.getByRole('button', { name: 'บันทึกและเพิ่มท็อปปิ้ง' }).click();
       await expect(page.getByRole('button', { name: 'เพิ่มพิเศษ', exact: true }))
         .toHaveAttribute('aria-expanded', 'true');
       expect(createdFood?.variants).toEqual([expect.objectContaining({
         sku: expect.stringMatching(/^MENU-[A-F0-9]{32}$/), selling_price: '35.50',
       })]);
-      expect(createdFood?.menu_image).toBe(fixtureFoodPhoto);
+      const submitted = Buffer.from(createdFood?.menu_image ?? '', 'base64');
+      expect(submitted.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
+      expect(submitted.length).toBeLessThanOrEqual(1024 * 1024);
       await expect(page.getByRole('img', { name: 'ข้าวไข่เจียว' })).toBeVisible();
       await page.getByRole('button', { name: 'เพิ่มรายการพิเศษ', exact: true }).click();
       await expect(page.getByLabel('ชื่อหัวข้อที่ลูกค้าเห็น')).toBeHidden();
@@ -354,6 +382,8 @@ for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
           options: [{ label: 'ไข่ดาว', extra_price: '10.50', saleable: true }],
         }],
       });
+      await page.reload();
+      await expect(page.getByRole('img', { name: 'ข้าวไข่เจียว' })).toHaveJSProperty('naturalWidth', 1600);
     }
     expect(unexpectedRequests).toEqual([]);
   });

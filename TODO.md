@@ -33,11 +33,7 @@ Policy defaults chosen (safe, reversible): I3 escalate once with a STUCK review 
 - [x] Independent re-review of fixes: all closed; N1 clock drift (important), N2, N3 fixed with tests; N4/N5 recorded as known minor
 - [x] Ledger, docs
 
-## Stage A: Random storefront slugs + alias migration (owner approved, 2026-12-05)
+## Known failing isolated integration tests (pre-existing on 1b4bafb, found 2026-12-05)
 
-- [ ] Tests first: Go domain tests (random slug format/entropy, client-supplied slug ignored/rejected, immutability) + SQL/integration tests (alias resolution, tracking + open payment dispatch after slug rotation, migration 62 up/down/rerun)
-- [ ] Migration `000062_storefront_random_slugs` (up + down): `storefront_slug_aliases` table + RLS/grants, rotate existing slugs to random `s-<10 base32>`, record old slugs as aliases, update `storefront_resolve`, `storefront_tracking_resolve`, `online_payment_attempt_guard`, `online_payment_dispatch_guard`, update `database.RequiredVersion = 62`
-- [ ] Go API: crypto/rand slug generator + collision check against storefronts & aliases, `SaveSettings` & `saveOrganizationSettings` never take client slug, `payment_checkout.go` accepts alias slug on open attempts; update OpenAPI (`slug` read-only)
-- [ ] Verify: gofmt, go vet, go test, isolated `npm run verify:single-store` (migrations up/down/rerun + integration tests), `contracts:check`
-- [ ] Independent review via read-only `independent-reviewer` subagent, address findings, re-verify
-- [ ] Cleanup this section
+- [ ] `npm run verify:single-store` fails the same 6 subtests before and after Stage A: QR menu image fields (branchless_setup_integration_test.go:353), POS cart create HTTP 405 (pos_cart_mutation_mfa_integration_test.go:531), private payment review "no rows" (single_store_integration_test.go:656), 3 menu-only refund/logout deadline tests (menu_only_returns_integration_test.go:416/556/931)
+- [ ] `contracts:check` route-count mismatch also fails on 1b4bafb (unchanged by Stage A)

@@ -1,5 +1,5 @@
 import { useLanguage } from '../../app/language';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
@@ -428,12 +428,9 @@ function ProductEditor({
     initial ? productInput(initial) : { ...blankProduct },
   );
   const [price, setPrice] = useState('');
-  const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState('');
   const [imageError, setImageError] = useState('');
-  useEffect(() => {
-    if (imagePreview) return () => URL.revokeObjectURL(imagePreview);
-  }, [imagePreview]);
+  const [preparingImage, setPreparingImage] = useState(false);
   const menuCode = useRef('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -441,9 +438,25 @@ function ProductEditor({
   const canSetToppings =
     catalog.tenant.context?.organization.business_type === 'RESTAURANT' &&
     catalog.tenant.context.membership.role === 'OWNER';
+  async function selectPhoto(file: File) {
+    setImagePreview('');
+    setImageError('');
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+      setImageError(t('catalog.invalidFoodPhoto'));
+      return;
+    }
+    setPreparingImage(true);
+    try {
+      setImagePreview(await prepareMenuPhoto(file));
+    } catch {
+      setImageError(t('catalog.unreadableFoodPhoto'));
+    } finally {
+      setPreparingImage(false);
+    }
+  }
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || imageError) return;
+    if (busy || preparingImage || imageError) return;
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const withToppings =
       canSetToppings && submitter?.getAttribute('name') === 'add-toppings';
@@ -475,7 +488,7 @@ function ProductEditor({
           : {
               ...value,
               variants: [{ ...variant, sku: menuCode.current, unit_id: undefined }],
-              ...(imageFile && { menu_image: await encodeMenuImage(imageFile) }),
+              ...(imagePreview && { menu_image: imagePreview.split(',')[1] }),
             },
       );
       await catalog.refresh();
@@ -539,31 +552,25 @@ function ProductEditor({
                   {t('catalog.foodPhoto')}
                   <input
                     type="file"
-                    accept="image/jpeg,image/png"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={busy || preparingImage}
                     aria-invalid={!!imageError}
                     onChange={(event) => {
                       const input = event.currentTarget;
                       const file = input.files?.[0];
                       input.value = '';
-                      if (!file) return;
-                      if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 1024 * 1024) {
-                        setImageError(t('catalog.invalidFoodPhoto'));
-                        return;
-                      }
-                      setImageError('');
-                      setImagePreview(URL.createObjectURL(file));
-                      setImageFile(file);
+                      if (file) void selectPhoto(file);
                     }}
                   />
                 </label>
                 <small>{t('catalog.foodPhotoHint')}</small>
+                {preparingImage && <p role="status">{t('catalog.preparingFoodPhoto')}</p>}
                 {imageError && <CatalogError error={imageError} />}
-                {imageFile && imagePreview && (
+                {imagePreview && (
                   <img className="menu-food-photo-preview" src={imagePreview} alt={t('catalog.foodPhotoPreview')} />
                 )}
-                {(imageFile || imageError) && (
-                  <Button className="button-secondary" onClick={() => {
-                    setImageFile(null);
+                {(imagePreview || imageError) && (
+                  <Button className="button-secondary" disabled={busy} onClick={() => {
                     setImagePreview('');
                     setImageError('');
                   }}>
@@ -576,7 +583,7 @@ function ProductEditor({
           <CatalogError error={error} />
           {saved && <p role="status">{t('catalog.productSaved')}</p>}
           <div className="catalog-actions">
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || preparingImage || !!imageError}>
               {t(
                 busy
                   ? 'catalog.saving'
@@ -586,7 +593,7 @@ function ProductEditor({
               )}
             </Button>
             {!initial && canSetToppings && (
-              <Button type="submit" name="add-toppings" className="button-secondary" disabled={busy}>
+              <Button type="submit" name="add-toppings" className="button-secondary" disabled={busy || preparingImage || !!imageError}>
                 {t('catalog.saveAndAddToppings')}
               </Button>
             )}
@@ -611,10 +618,28 @@ function ProductEditor({
   );
 }
 
-async function encodeMenuImage(file: File) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 8192)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(binary);
+async function prepareMenuPhoto(file: File) {
+  const photo = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('Canvas unavailable');
+    const longestSide = Math.max(photo.width, photo.height);
+    for (const limit of [1600, 1200, 900, 640]) {
+      const scale = Math.min(1, limit / longestSide);
+      canvas.width = Math.max(1, Math.round(photo.width * scale));
+      canvas.height = Math.max(1, Math.round(photo.height * scale));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+      const preview = canvas.toDataURL('image/jpeg', 0.82);
+      // Leave room for the server to re-encode the JPEG within its 1 MiB limit.
+      if (preview.startsWith('data:image/jpeg;base64,') && preview.length <= 1024 * 1024) {
+        return preview;
+      }
+    }
+    throw new Error('Unable to prepare menu photo');
+  } finally {
+    photo.close();
+  }
 }

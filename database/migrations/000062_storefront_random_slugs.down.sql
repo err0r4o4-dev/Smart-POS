@@ -16,6 +16,18 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Payment attempts reference rotated storefront slugs; preserve them before downgrading' USING ERRCODE = '23514';
   END IF;
+  -- Tracking links and QR codes issued after the upgrade carry the random slug,
+  -- which a downgrade would stop resolving.
+  IF EXISTS (
+    SELECT 1
+    FROM public.online_orders doc
+    JOIN public.storefront_slug_aliases alias
+      ON alias.organization_id = doc.organization_id
+     AND alias.is_migration_origin
+    WHERE doc.created_at > alias.created_at
+  ) THEN
+    RAISE EXCEPTION 'Online orders were placed under rotated storefront slugs; preserve their links before downgrading' USING ERRCODE = '23514';
+  END IF;
   IF EXISTS (
     SELECT 1 FROM public.storefront_slug_aliases WHERE NOT is_migration_origin
   ) THEN
@@ -87,6 +99,7 @@ END $$;
 REVOKE ALL ON FUNCTION storefront_resolve(text), storefront_tracking_resolve(text, uuid, text), online_payment_dispatch_guard() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION storefront_resolve(text), storefront_tracking_resolve(text, uuid, text) TO smartpos_runtime;
 
+DROP FUNCTION storefront_slug_organization(text);
 DROP TABLE storefront_slug_aliases;
 
 COMMIT;

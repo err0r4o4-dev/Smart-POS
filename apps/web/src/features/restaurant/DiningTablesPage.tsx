@@ -385,7 +385,7 @@ function DiningTables({
                           </span>
                         </Button>
                         <Button
-                          className="button-secondary dining-table-btn"
+                          className="button-danger dining-table-btn"
                           disabled={pending || !!error}
                           aria-label={t('restaurant.diningTableDeleteFor', {
                             code: displayCode,

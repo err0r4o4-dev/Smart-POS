@@ -94,6 +94,7 @@ for (const width of [320, 375, 768, 1440]) {
             service_modes: { dine_in: true, takeaway: true, delivery: false },
           },
         };
+      else if (url.pathname.endsWith('/storefront')) data = null;
       else if (url.pathname.endsWith('/restaurant/queue')) data = [];
       else if (url.pathname === '/api/v1/storefronts') data = [];
       else

@@ -1140,7 +1140,7 @@ paths:
     post:
       operationId: rateGuestOnlineOrder
       security: []
-      description: Allowed Origin, 30/IP/minute. The tracking proof must match the exact order and storefront; send it in the body only. Only completed orders can be rated. The first rating is immutable and retries return the stored rating without adding a review. Responses use Cache-Control no-store.
+      description: Allowed Origin, 30/IP/minute. The tracking proof must match the exact order and storefront; send it in the body only. Only completed orders can be reviewed. The first review is immutable and retries return the stored rating and optional comment. Written comments are publicly visible on the storefront. Responses use Cache-Control no-store.
       requestBody:
         required: true
         content:
@@ -1154,9 +1154,10 @@ paths:
                 access_token:
                   { type: string, pattern: '^[a-f0-9]{64}$', writeOnly: true }
                 rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, maxLength: 1000 }
       responses:
         '200':
-          description: The recorded rating for this order
+          description: The recorded review for this order
           content:
             application/json:
               schema:
@@ -1166,7 +1167,7 @@ paths:
                   data:
                     { $ref: '#/components/schemas/StorefrontCustomerReview' }
         '400':
-          description: Malformed request or rating outside 1 through 5
+          description: Malformed request, rating outside 1 through 5, or invalid comment
           content:
             {
               application/json:
@@ -20303,6 +20304,32 @@ components:
         customer_checkout_enabled:
           type: boolean
           description: Present in public storefront settings when customer Stripe test Checkout is enabled.
+        rating_summary:
+          type: object
+          description: Present on public storefront settings. An unrated store has a null average and a zero count.
+          additionalProperties: false
+          required: [average_rating, review_count]
+          properties:
+            average_rating:
+              type: [number, 'null']
+              minimum: 1
+              maximum: 5
+              description: Mean of stored ratings rounded to one decimal place.
+            review_count:
+              type: integer
+              minimum: 0
+        recent_reviews:
+          type: array
+          description: Up to 20 written reviews, newest first. Omitted from management responses and when there are no written reviews.
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [rating, comment, created_at]
+            properties:
+              rating: { type: integer, minimum: 1, maximum: 5 }
+              comment: { type: string, minLength: 1, maxLength: 1000 }
+              created_at: { type: string, format: date-time }
         assistant_enabled:
           type: boolean
           description: Present only when the local storefront assistant pilot is enabled.
@@ -20950,6 +20977,8 @@ components:
       required: [rating]
       properties:
         rating: { type: integer, minimum: 1, maximum: 5 }
+        comment: { type: string, minLength: 1, maxLength: 1000 }
+        created_at: { type: string, format: date-time }
     OnlineOrderEvent:
       type: object
       additionalProperties: false

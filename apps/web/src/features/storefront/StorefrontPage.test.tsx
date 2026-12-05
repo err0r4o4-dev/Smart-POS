@@ -693,20 +693,14 @@ describe('storefront reference layout', () => {
 
   it('shows a store hero with a cover chosen from the food category and a real rating', async () => {
     fetchMock.mockImplementation(async (url: string) => {
-      if (url === '/api/v1/storefronts')
-        return response([
-          {
-            slug: settings.slug,
-            name: settings.name,
-            accepting_orders: true,
-            category_codes: ['drinks'],
-            average_rating: 4.8,
-            review_count: 326,
-          },
-        ]);
+      if (url === '/api/v1/storefronts') return response([]);
       if (url.includes('/products?'))
         return response({ items: [product], total: 1, page: 1, page_size: 24 });
-      return response(settings);
+      return response({
+        ...settings,
+        category_codes: ['drinks'],
+        rating_summary: { average_rating: 4.8, review_count: 326 },
+      });
     });
     view('/shop/test-shop');
     const hero = await screen.findByRole('region', { name: settings.name });
@@ -721,7 +715,7 @@ describe('storefront reference layout', () => {
     expect(within(hero).getByText('กำลังรับออเดอร์')).toBeVisible();
   });
 
-  it('falls back to the restaurant cover and hides ratings without directory data', async () => {
+  it('falls back to the restaurant cover and hides ratings without a rating summary', async () => {
     view('/shop/test-shop');
     const hero = await screen.findByRole('region', { name: settings.name });
     expect(hero.querySelector('img')).toHaveAttribute(
@@ -758,12 +752,7 @@ describe('storefront reference layout', () => {
 
     fireEvent.click(tabs.getByRole('tab', { name: 'รีวิว' }));
     const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
-    // No directory rating data here, so only the honest source note shows.
-    expect(
-      within(reviews).getByText(
-        'คะแนนมาจากลูกค้าที่สั่งซื้อสำเร็จแล้วเท่านั้น',
-      ),
-    ).toBeVisible();
+    expect(within(reviews).getByRole('heading', { level: 2 })).toBeVisible();
 
     fireEvent.keyDown(tabs.getByRole('tab', { name: 'รีวิว' }), {
       key: 'ArrowRight',
@@ -858,8 +847,8 @@ describe('storefront reference layout', () => {
     },
   );
 
-  it('claims "no reviews" only when the directory reports zero reviews', async () => {
-    // Directory unknown for this store: the tab must not assert anything.
+  it('claims "no reviews" only when the settings report zero reviews', async () => {
+    // The settings omit the summary, so the count is unknown.
     view('/shop/test-shop');
     await screen.findByRole('heading', { name: 'กาแฟ' });
     fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
@@ -867,21 +856,42 @@ describe('storefront reference layout', () => {
     expect(within(unknown).queryByText('ยังไม่มีรีวิว')).toBeNull();
   });
 
-  it('says "no reviews" when the directory reports none', async () => {
+  it('shows verified written reviews from the storefront settings', async () => {
     fetchMock.mockImplementation(async (url: string) => {
-      if (url === '/api/v1/storefronts')
-        return response([
+      if (url === '/api/v1/storefronts') return response([]);
+      if (url.includes('/products?'))
+        return response({ items: [], total: 0, page: 1, page_size: 24 });
+      return response({
+        ...settings,
+        rating_summary: { average_rating: 5, review_count: 1 },
+        recent_reviews: [
           {
-            slug: settings.slug,
-            name: settings.name,
-            accepting_orders: true,
-            average_rating: null,
-            review_count: 0,
+            rating: 5,
+            comment: 'Quick pickup',
+            created_at: '2026-12-04T20:00:00Z',
           },
-        ]);
+        ],
+      });
+    });
+    view('/shop/test-shop', true);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Reviews' }));
+    const panel = within(screen.getByRole('tabpanel', { name: 'Reviews' }));
+    expect(panel.getByText('Verified customer')).toBeVisible();
+    expect(panel.getByText('5 out of 5')).toBeVisible();
+    expect(panel.getByText('Quick pickup')).toBeVisible();
+    expect(panel.getByText('5 Dec 2026')).toBeVisible();
+    expect(panel.queryByText('Sample customer reviews')).toBeNull();
+  });
+
+  it('says "no reviews" when the settings report none', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/storefronts') return response([]);
       if (url.includes('/products?'))
         return response({ items: [product], total: 1, page: 1, page_size: 24 });
-      return response(settings);
+      return response({
+        ...settings,
+        rating_summary: { average_rating: null, review_count: 0 },
+      });
     });
     view('/shop/test-shop');
     await screen.findByRole('heading', { name: 'กาแฟ' });
@@ -983,7 +993,7 @@ it('toggles favorite on a product in grid and list view', async () => {
   ).toHaveAttribute('aria-pressed', 'false');
 });
 
-it('enriches a known pilot store with rating, phone, hours and area-free pickup instructions', async () => {
+it('enriches a known pilot store with database rating, phone, hours and area-free pickup instructions', async () => {
   fetchMock.mockImplementation(async (url: string) => {
     if (url === '/api/v1/storefronts') return response([]);
     if (url.includes('/products?'))
@@ -1000,12 +1010,13 @@ it('enriches a known pilot store with rating, phone, hours and area-free pickup 
       published: true,
       accepting_orders: false,
       revision: 18,
+      rating_summary: { average_rating: 4.3, review_count: 3 },
     });
   });
   view('/shop/market-kaprao-pa-prik');
   const hero = await screen.findByRole('region', { name: 'ครัวป้าพริก' });
-  expect(within(hero).getByText('4.8')).toBeVisible();
-  expect(within(hero).getByText('142 รีวิว')).toBeVisible();
+  expect(within(hero).getByText('4.3')).toBeVisible();
+  expect(within(hero).getByText('3 รีวิว')).toBeVisible();
   expect(within(hero).getByText(/รับออเดอร์/)).toBeVisible();
 
   fireEvent.click(screen.getByRole('tab', { name: 'ข้อมูลร้าน' }));
@@ -1020,7 +1031,8 @@ it('enriches a known pilot store with rating, phone, hours and area-free pickup 
 
   fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
   const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
-  expect(within(reviews).getByText(/4.8 จาก 5 · 142 รีวิว/)).toBeVisible();
+  expect(within(reviews).getByText('4.3')).toBeVisible();
+  expect(within(reviews).getByText('3 รีวิว')).toBeVisible();
 });
 
 it('initializes menu search from ?q= and records dish interactions for recommendations', async () => {

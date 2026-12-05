@@ -612,6 +612,19 @@ COMMIT;`,
     );
   run('docker', migrationArgs(database, 'goto', '51'));
   run('docker', migrationArgs(database, 'up'));
+  run('docker', migrationArgs(database, 'goto', '58'));
+  if (
+    sql(database, 'SELECT version,dirty FROM schema_migrations') !== '58|f' ||
+    sql(
+      database,
+      "SELECT count(*) FROM information_schema.columns WHERE table_name='storefront_ratings' AND column_name IN ('comment','created_at')",
+    ) !== '0'
+  ) {
+    throw new Error(
+      'Empty review comment migration did not roll back cleanly.',
+    );
+  }
+  run('docker', migrationArgs(database, 'up'));
   sql(
     database,
     readFileSync(
@@ -667,6 +680,10 @@ COMMIT;`,
   );
   const ratingsCount = sql(database, 'SELECT count(*) FROM storefront_ratings');
   if (ratingsCount !== '0') {
+    const schemaBeforeRollback = sql(
+      database,
+      'SELECT version,dirty FROM schema_migrations',
+    );
     const rollback = readFileSync(
       new URL(
         '../database/migrations/000051_storefront_ratings.down.sql',
@@ -686,12 +703,45 @@ COMMIT;`,
       !rejected ||
       sql(database, 'SELECT count(*) FROM storefront_ratings') !==
         ratingsCount ||
-      sql(database, 'SELECT version,dirty FROM schema_migrations') !== '51|f'
+      sql(database, 'SELECT version,dirty FROM schema_migrations') !==
+        schemaBeforeRollback
     )
       throw new Error(
         'Ratings rollback did not preserve existing ratings and schema.',
       );
     console.log('PASS: ratings downgrade refuses to discard existing ratings.');
+  }
+  const writtenReviews =
+    "SELECT count(*) FROM storefront_ratings WHERE comment <> ''";
+  const writtenCount = sql(database, writtenReviews);
+  if (writtenCount !== '0') {
+    let refused = false;
+    try {
+      sql(
+        database,
+        readFileSync(
+          new URL(
+            '../database/migrations/000059_storefront_review_comments.down.sql',
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      );
+    } catch (error) {
+      if (
+        !error.message.includes(
+          'Storefront review comments exist; preserve them',
+        )
+      )
+        throw error;
+      refused = true;
+    }
+    if (!refused || sql(database, writtenReviews) !== writtenCount) {
+      throw new Error(
+        'Review comment rollback did not preserve written reviews.',
+      );
+    }
+    console.log('PASS: review downgrade refuses to discard written comments.');
   }
   verifyPickupRecovery((statement) => sql(database, statement));
   console.log(

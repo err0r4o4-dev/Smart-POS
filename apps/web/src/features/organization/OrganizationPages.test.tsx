@@ -131,7 +131,6 @@ it.each([
     {
       organization: {
         name: 'A',
-        business_type: 'RESTAURANT',
         contact_email: '',
         contact_phone: '',
         address: '',
@@ -188,6 +187,7 @@ it.each([
 const mocks = vi.hoisted(() => ({
   mfaStatus: vi.fn(),
   request: vi.fn(),
+  storefrontRequest: vi.fn(),
   refresh: vi.fn(),
   select: vi.fn(),
   storeMode: 'multi' as 'single' | 'multi',
@@ -241,7 +241,10 @@ vi.mock('../../app/OrganizationProvider', () => ({
 }));
 
 vi.mock('../../lib/organization-api', () => ({
-  organizationRequest: mocks.request,
+  organizationRequest: (path: string, options: unknown) =>
+    path.endsWith('/storefront')
+      ? mocks.storefrontRequest(path, options)
+      : mocks.request(path, options),
 }));
 vi.mock('../auth/mfa-api', () => ({ getMFAStatus: mocks.mfaStatus }));
 
@@ -257,6 +260,7 @@ beforeEach(() => {
   mocks.branchID = 'branch';
   mocks.refresh.mockResolvedValue(undefined);
   mocks.request.mockResolvedValue({ ...setupState });
+  mocks.storefrontRequest.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -429,6 +433,159 @@ function renderSetup(initialEntries = ['/setup'], english = false) {
   const result = (english ? renderInEnglish : render)(page());
   return { ...result, client, refreshView: () => result.rerender(page()) };
 }
+
+it('saves food categories when the setup profile has no business type field', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  const { name, contact_email, contact_phone, address } =
+    setupState.profile.organization;
+  mocks.request.mockResolvedValue({
+    ...setupState,
+    profile: {
+      ...setupState.profile,
+      organization: { name, contact_email, contact_phone, address },
+    },
+  });
+  const storefront = {
+    slug: 'existing-shop',
+    name: 'Existing public name',
+    description: 'Existing public description',
+    contact_phone: '0898765432',
+    pickup_instructions: 'Pickup counter',
+    delivery_enabled: true,
+    shipping_fee: '35.50',
+    category_codes: ['noodles', 'desserts'],
+    published: false,
+    accepting_orders: false,
+    revision: 4,
+  };
+  mocks.storefrontRequest.mockResolvedValue(storefront);
+  renderSetup(['/setup'], true);
+
+  const picker = screen.getByRole('button', { name: /^Food categories/i });
+  expect(picker).toHaveAttribute('aria-expanded', 'false');
+  expect(
+    screen.queryByRole('checkbox', { name: 'Noodles' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(picker);
+  const categories = within(
+    await screen.findByRole('group', { name: 'Food categories' }),
+  );
+  await waitFor(() =>
+    expect(categories.getByRole('checkbox', { name: 'Noodles' })).toBeChecked(),
+  );
+  fireEvent.click(categories.getByRole('checkbox', { name: 'Desserts' }));
+  const drinks = categories.getByRole('checkbox', { name: 'Drinks' });
+  fireEvent.click(drinks);
+  expect(picker).toHaveAccessibleName('Food categories 2 selected');
+  fireEvent.keyDown(drinks, { key: 'Escape' });
+  expect(picker).toHaveFocus();
+  expect(picker).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+
+  await screen.findByRole('heading', { name: 'Payments' });
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/profile',
+    expect.objectContaining({
+      method: 'PUT',
+      body: expect.objectContaining({
+        business_type: 'RESTAURANT',
+        organization: expect.objectContaining({ business_type: 'RESTAURANT' }),
+      }),
+    }),
+  );
+  expect(mocks.storefrontRequest).toHaveBeenCalledWith(
+    '/organizations/org-1/storefront',
+    expect.objectContaining({
+      method: 'PUT',
+      csrf: 'csrf',
+      body: expect.objectContaining({
+        ...storefront,
+        category_codes: ['noodles', 'drinks'],
+      }),
+    }),
+  );
+});
+
+it('keeps food categories selected when saving the first storefront fails', async () => {
+  mocks.role = null;
+  mocks.branchID = '';
+  mocks.request.mockImplementation(async (path: string) =>
+    path === '/organizations'
+      ? { organization: { id: 'new-org' }, branches: [] }
+      : setupState,
+  );
+  let attempts = 0;
+  mocks.storefrontRequest.mockImplementation(async (_path, options) => {
+    if (options?.method !== 'PUT') return null;
+    if (++attempts === 1) throw new Error('Could not save storefront');
+    return { ...options.body, revision: 1 };
+  });
+  renderSetup(['/setup'], true);
+  fireEvent.change(screen.getByLabelText('Store name'), {
+    target: { value: 'New store' },
+  });
+  fillRequiredContactAndAddress(true);
+  fireEvent.click(screen.getByRole('button', { name: /^Food categories/i }));
+  const noodles = screen.getByRole('checkbox', { name: 'Noodles' });
+  fireEvent.click(noodles);
+  const save = screen.getByRole('button', { name: 'Save and continue' });
+  fireEvent.click(save);
+
+  expect(await screen.findByText('Could not save storefront')).toBeVisible();
+  expect(noodles).toBeChecked();
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Save and continue' }),
+    ).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  await screen.findByRole('heading', { name: 'Payments' });
+  expect(
+    mocks.request.mock.calls.filter(([path]) => path === '/organizations'),
+  ).toHaveLength(1);
+  expect(mocks.storefrontRequest).toHaveBeenLastCalledWith(
+    '/organizations/new-org/storefront',
+    expect.objectContaining({
+      method: 'PUT',
+      body: expect.objectContaining({
+        name: 'New store',
+        category_codes: ['noodles'],
+        published: false,
+        revision: 0,
+      }),
+    }),
+  );
+});
+
+it('explains why a selected retail store cannot finish restaurant setup', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockResolvedValue({
+    ...setupState,
+    profile: {
+      ...setupState.profile,
+      organization: {
+        ...setupState.profile.organization,
+        business_type: 'RETAIL',
+      },
+    },
+  });
+  renderSetup(['/setup'], true);
+  const save = screen.getByRole('button', { name: 'Save and continue' });
+  await waitFor(() => expect(save).toBeEnabled());
+  fireEvent.click(save);
+  expect(
+    await screen.findByText(/choose a restaurant from your account/i),
+  ).toHaveAttribute('role', 'alert');
+  expect(
+    mocks.request.mock.calls.some(([, options]) => options?.method === 'PUT'),
+  ).toBe(false);
+});
 
 it.each([false, true])(
   'completes setup with no menu items (English=%s)',

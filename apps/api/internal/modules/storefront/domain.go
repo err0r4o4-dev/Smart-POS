@@ -60,25 +60,32 @@ func autoSlug(name string) string {
 var phonePattern = regexp.MustCompile(`^[0-9+() .-]{3,30}$`)
 var coverImagePattern = regexp.MustCompile(`^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif)$`)
 
+type RatingSummary struct {
+	AverageRating *float64 `json:"average_rating"`
+	ReviewCount   int64    `json:"review_count"`
+}
+
 type Settings struct {
-	OpeningHours            *OpeningHours `json:"opening_hours,omitempty"`
-	CoverImageURL           string        `json:"cover_image_url,omitempty"`
-	CategoryCodes           []string      `json:"category_codes"`
-	DeliveryEnabled         bool          `json:"delivery_enabled"`
-	ShippingFee             string        `json:"shipping_fee"`
-	Slug                    string        `json:"slug"`
-	Name                    string        `json:"name"`
-	Description             string        `json:"description"`
-	ContactPhone            string        `json:"contact_phone"`
-	PickupInstructions      string        `json:"pickup_instructions"`
-	TerminalID              string        `json:"terminal_id,omitempty"`
-	OnlineTerminalID        string        `json:"online_terminal_id,omitempty"`
-	Published               bool          `json:"published"`
-	AcceptingOrders         bool          `json:"accepting_orders"`
-	CustomerCheckoutEnabled bool          `json:"customer_checkout_enabled,omitempty"`
-	Revision                int64         `json:"revision"`
-	BranchID                string        `json:"branch_id,omitempty"`
-	LocationID              string        `json:"stock_location_id,omitempty"`
+	RecentReviews           []PublicStoreReview `json:"recent_reviews,omitempty"`
+	RatingSummary           *RatingSummary      `json:"rating_summary,omitempty"`
+	OpeningHours            *OpeningHours       `json:"opening_hours,omitempty"`
+	CoverImageURL           string              `json:"cover_image_url,omitempty"`
+	CategoryCodes           []string            `json:"category_codes"`
+	DeliveryEnabled         bool                `json:"delivery_enabled"`
+	ShippingFee             string              `json:"shipping_fee"`
+	Slug                    string              `json:"slug"`
+	Name                    string              `json:"name"`
+	Description             string              `json:"description"`
+	ContactPhone            string              `json:"contact_phone"`
+	PickupInstructions      string              `json:"pickup_instructions"`
+	TerminalID              string              `json:"terminal_id,omitempty"`
+	OnlineTerminalID        string              `json:"online_terminal_id,omitempty"`
+	Published               bool                `json:"published"`
+	AcceptingOrders         bool                `json:"accepting_orders"`
+	CustomerCheckoutEnabled bool                `json:"customer_checkout_enabled,omitempty"`
+	Revision                int64               `json:"revision"`
+	BranchID                string              `json:"branch_id,omitempty"`
+	LocationID              string              `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`

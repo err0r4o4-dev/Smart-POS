@@ -402,8 +402,12 @@ export function ShopCatalog({
         menuOnly={table !== undefined}
       />
       {tab === 'info' && store && <StoreInfoPanel store={store} />}
-      {tab === 'reviews' && slug !== undefined && (
-        <StoreReviewsPanel slug={slug} />
+      {tab === 'reviews' && store && (
+        <StoreReviewsPanel
+          summary={store.rating_summary}
+          recentReviews={store.recent_reviews}
+          showSampleReviews={searchParams.get('previewReviews') === '1'}
+        />
       )}
       <div
         className="catalog-layout customer-catalog-layout"

@@ -287,7 +287,7 @@ it('preserves directory URL state when opening a store', () => {
   ).toBeVisible();
 });
 
-it('enriches known pilot store cards with categories and baseline reviews when unrated', () => {
+it('enriches known pilot store cards with categories and keeps the unrated state', () => {
   grid({
     shops: [
       {
@@ -302,8 +302,7 @@ it('enriches known pilot store cards with categories and baseline reviews when u
   });
   const card = within(screen.getByRole('article', { name: 'เส้นซอยห้า' }));
   expect(card.getByText(/รับออเดอร์/)).toBeVisible();
-  expect(card.getByText('4.7')).toBeVisible();
-  expect(card.getByText('98 รีวิว')).toBeVisible();
+  expect(card.getByText('ยังไม่มีรีวิว')).toBeVisible();
   expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
 });
 

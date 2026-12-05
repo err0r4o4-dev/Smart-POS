@@ -13,7 +13,7 @@ import {
   Plus,
   QrCode,
   Save,
-  Users,
+
   X,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthProvider';
@@ -36,9 +36,9 @@ import '../organization/settings.css';
 import './dining-tables.css';
 
 type Table = { code: string; name: string; seats: number; revision: string };
-type Draft = { code?: string; name: string; seats: number; revision?: string };
+type Draft = { code?: string; name: string; revision?: string };
 type SavedTable = { table: Table; issued_qr?: IssuedTableQRToken };
-const empty: Draft = { name: '', seats: 2 };
+const empty: Draft = { name: '' };
 
 export function DiningTablesPage() {
   const { state } = useAuth();
@@ -234,7 +234,7 @@ function DiningTables({
       });
       return;
     }
-    void save({ name: trimmedName, seats: draft.seats });
+    void save({ name: trimmedName });
   }
 
   return (
@@ -345,12 +345,7 @@ function DiningTables({
                           <span className="dining-table-code-badge">
                             {displayCode}
                           </span>
-                          <span className="dining-table-seats">
-                            <Users size={13} aria-hidden="true" />
-                            <span>
-                              {t('restaurant.seats')}: {table.seats}
-                            </span>
-                          </span>
+
                         </p>
                       </div>
                       <div className="dining-table-actions">
@@ -499,20 +494,7 @@ function DiningTables({
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
               </label>
-              <label className="settings-field-group">
-                <span className="settings-label">{t('restaurant.seats')}</span>
-                <input
-                  className="settings-input"
-                  type="number"
-                  required
-                  min={1}
-                  max={100}
-                  value={draft.seats || ''}
-                  onChange={(e) =>
-                    setDraft({ ...draft, seats: Number(e.target.value) })
-                  }
-                />
-              </label>
+
               <div className="dining-table-actions dining-table-form-actions">
                 <Button
                   type="submit"

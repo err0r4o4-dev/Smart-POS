@@ -84,6 +84,9 @@ func (service *Service) DiningTables(ctx context.Context, user, org string) ([]D
 func validateDiningTableInput(input *DiningTableInput) error {
 	input.Code = strings.ToUpper(strings.TrimSpace(input.Code))
 	input.Name = strings.TrimSpace(input.Name)
+	if input.Seats == 0 {
+		input.Seats = 2
+	}
 	if (input.Code != "" && !codePattern.MatchString(input.Code)) || (input.Revision != nil && input.Code == "") ||
 		input.Name == "" || utf8.RuneCountInString(input.Name) > 100 ||
 		input.Seats < 1 || input.Seats > 100 || (input.RotateQR && input.Revision == nil) {

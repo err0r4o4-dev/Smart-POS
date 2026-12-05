@@ -1,46 +1,49 @@
-# Storefront ratings from PostgreSQL
+# TODO
 
-Goal: show persisted ratings for the exact published store, with zero and unavailable states kept distinct.
+## MFA flow fix A (owner chose A, 2026-12-05)
 
-Scope: existing storefront public settings API, React storefront and directory, OpenAPI and regression checks. Reuse existing rating writes, tenant scope, and schema.
+- [x] Go: failing test for MFA_REAUTH_REQUIRED mapping, then errMFAStale on freshness failures
+- [x] Web: failing tests (stale confirm, hidden sign-in link, post-login redirect), then implement
+- [x] OpenAPI note for MFA_REAUTH_REQUIRED
+- [x] Checks: go vet/test/build, web test/typecheck/lint/build, diff review (contracts:check fails on unchanged routes.json counts; 7 web failures in storefront/layouts/workspace unrelated to auth)
+- [x] Independent review done; fixed stale race in consumeProof, classification no longer turns DB errors into 503, verified+required state keeps workspace link, login navigation guarded after unmount; tests added
+- [x] Owner chose ข: redirect to /security only when MFA is on but this session is unverified; MFA-off logins keep their destination
+- [ ] Manual browser check with a real account (owner)
 
-- [x] Trace rating persistence, directory behavior, and UI fallbacks.
-- [x] Verify a store with zero ratings does not display sample values.
-- [x] Return per-store aggregate from the existing public settings API and consume it in the storefront.
-- [x] Refresh public rating reads after submission and preserve store isolation.
-- [x] Record frontend, backend, contract, and isolated database verification results.
+## Task 9: End-to-end test-mode acceptance and docs (owner chose: all but the walk)
 
-Verification: 121 focused web tests, web typecheck/build, changed-file lint, contract inventory, and storefront Go tests passed. The focused isolated PostgreSQL suite passed, including persisted rating readback, another storefront with zero ratings, and downgrade refusal with ratings present. Docker removed its temporary database and network. The earlier full isolated suite did not pass, with failures including QR menu public fields and permissions checks; those cases are outside this task.
+- [x] Step 1 prerequisite check: owner gates (Connect enabled, .env, stripe listen, secret rotation) not verifiable by agent; walk marked BLOCKED
+- [x] Step 5 full checks: gofmt/vet/go test, api-check race, root test/typecheck/lint/build
+- [x] Step 6 docs: payment-sandbox.md "Connected PromptPay" section, README env table, tasks.md T3.3 progress line (append only)
+- [x] Step 7 independent whole-branch review done: 0 critical, 5 important, 8 minor
+- [ ] Step 4 walk: BLOCKED on owner gates; owner checklist written in docs
 
-## Restaurant setup food categories
+## Review fixes (owner: "fix all", 2026-12-04)
 
-Goal: let an Owner optionally pick the existing storefront food categories in Setup → Store and services; selections must be saved to the same storefront and restored when onboarding resumes.
+Policy defaults chosen (safe, reversible): I3 escalate once with a STUCK review after the 24h late boundary, keep hold (no auto-release without evidence); I4 refuse a fresh create once the 30-min provider floor is gone (close as NOT_CREATED via worker, customer reorders); live mode needs explicit STRIPE_LIVE_PAYMENTS_APPROVED=true.
 
-Scope: React onboarding and existing storefront settings API. Keep categories independent of menu grouping and leave existing storefront configuration intact. No schema or route changes.
+- [x] I5 + M4: non-SmartPOS checkout / unbound account events acknowledged (tests first)
+- [x] I1: webhook PAID after release / late writes review (tests first)
+- [x] I2: no URL after pay_by on any connected path (tests first)
+- [x] I4: no fresh connected create without the 30-min provider floor; replay only (tests first)
+- [x] I3: one-time escalation review for long CHECKING / dedupe PROVIDER_UNREACHABLE (tests first)
+- [x] M1 legacy webhook rejects connected attempts; M2 reconcileReleased checks released; M5 line item name; M6 web live accepts only cs_live_; M7 live approval flag; M8 suspended orgs still reconciled
+- [x] M3 doc note on app.system_actor
+- [x] Full checks, migration down/up
+- [x] Independent re-review of fixes: all closed; N1 clock drift (important), N2, N3 fixed with tests; N4/N5 recorded as known minor
+- [x] Ledger, docs
 
-- [x] Trace setup, storefront settings, and the existing 8-category limit.
-- [x] Reproduce the missing picker in a focused test and implement selection and save.
-- [x] Verify existing selections, retry behavior, and regression checks.
-- [x] Inspect rendered behavior with synthetic API responses.
+## Stage B: post-open profile edits (owner approved, 2026-12-06)
 
-The reported alert is raised by the profile validation when the business type is not `RESTAURANT`. The new copy directs owners to choose a restaurant from their account. The actual selected organization was not inspected or changed.
+- [x] Tests first: Go unit/HTTP + isolated integration for completed-store profile/address/map edits (MFA, owner scope, revision, audit, service modes unchanged); owner added: services + payment methods add-only after launch
+- [x] Go API + OpenAPI: PUT /restaurant/profile, /restaurant/services, /restaurant/payments (MFA, exact revision, audit, add-only); setup draft endpoints still locked after launch. Isolated run: new subtests PASS; only pre-existing QR menu :353 failure
+- [x] Web: /settings "บริการและการชำระเงิน" card (on = locked, off = enable after confirm) + map location save; Thai/English; 131 focused tests pass
+- [x] Independent review: 0 critical; fixed I1 (omitted contact fields now 400, never erase), I3 (stale-revision + no-op + MFA-on-payments tests), M4 (no-op add = 409, no audit), M5 (trim + reject CR/LF/NUL, normalize email). Re-run: new subtests PASS; only pre-existing QR menu :353
+- [ ] Owner decision: old PATCH /organizations/{id} can still change code/business_type after launch (review I2, pre-existing)
+- [ ] /setup final step: online storefront details saved with launch; tests first
+- [ ] Checks + independent review + rendered check; cleanup this section
 
-Verification: 100 focused setup tests, TypeScript, formatting, and web build passed. Changed-file ESLint had no errors and one React Fast Refresh warning. Chrome 150 on Windows at 320, 768, and 1440 px verified the Thai picker, keyboard input, eight-category limit, and save/reload with synthetic responses. All six inline-help browser scenarios passed. The separate interface-copy test fails on Thai province option text in English mode; this also occurred on the local build before the setup changes were synced.
+## Known failing isolated integration tests (pre-existing on 1b4bafb, found 2026-12-05)
 
-The three runtime files were synced to the existing development web container at localhost:8088; the picker and help checks passed at that gateway with API requests intercepted. No real organization, storefront, or database writes were made during verification.
-
-## Written storefront reviews
-
-Goal: submit a star rating and optional written review from a completed order tracking link, then show the most recent 20 comments on its storefront.
-
-Scope: React tracking and reviews tab, Go API, OpenAPI and PostgreSQL. Preserve star-only ratings and one immutable review per order.
-
-- [x] Trace the existing customer form, endpoint and database policies.
-- [x] Implement submission, persistence, storefront display and the API contract.
-- [ ] Verify readback, retries, completion, tenant isolation and rendered customer flow.
-
-Acceptance: the review survives reload, belongs to the correct store, exposes no order fields, and stays separate from preview content. Use focused Go and React checks, contract inventory, disposable PostgreSQL and browser checks.
-
-Verification: 78 focused storefront and tracking web tests, storefront and database Go unit tests, contract inventory, web build (including TypeScript), changed-file ESLint, and git diff --check passed. Chrome 150 on Windows at 320, 768, and 1440 px passed the customer flow with synthetic API responses: rating required, draft preserved after failure, successful retry, readback after reload, and review displayed on the correct fixture storefront without horizontal overflow.
-
-Pending: run the focused disposable PostgreSQL suite with pattern ^TestSingleStoreIsolatedDatabase$/^atomic_online_reservation_foundation$. The sandbox denied Docker daemon access and both automatic escalation reviews timed out. PostgreSQL persistence, tenant isolation and migration rollback acceptance remain unverified. No live deployment or migration was performed.
+- [ ] `npm run verify:single-store` fails the same 6 subtests before and after Stage A: QR menu image fields (branchless_setup_integration_test.go:353), POS cart create HTTP 405 (pos_cart_mutation_mfa_integration_test.go:531), private payment review "no rows" (single_store_integration_test.go:656), 3 menu-only refund/logout deadline tests (menu_only_returns_integration_test.go:416/556/931)
+- [ ] `contracts:check` route-count mismatch also fails on 1b4bafb (unchanged by Stage A)

@@ -482,7 +482,7 @@ it.each([false, true])(
     await waitFor(() => expect(activate).toBeEnabled());
     fireEvent.click(activate);
     expect(
-      await screen.findByRole('heading', { name: 'แดชบอร์ด' }),
+      await screen.findByRole('heading', { name: 'Settings' }),
     ).toBeInTheDocument();
     expect(
       mocks.request.mock.calls.some(([path]) => path.endsWith('/menu')),
@@ -492,7 +492,7 @@ it.each([false, true])(
       expect.objectContaining({
         method: 'POST',
         key: expect.any(String),
-        body: { branch_id: 'branch' },
+        body: {},
       }),
     );
   },
@@ -547,7 +547,6 @@ it('hides ordering and charge inputs without changing hydrated settings on save'
     '/organizations/org-1/restaurant/setup/orders',
     expect.objectContaining({
       body: {
-        branch_id: 'branch',
         qr_ordering: false,
         kitchen_queue: true,
         auto_confirm: false,
@@ -597,10 +596,9 @@ it.each(['', 'branch'])(
     expect(mocks.request).toHaveBeenCalledWith(
       '/organizations/org-1/restaurant/setup/tables',
       expect.objectContaining({
+        // Setup is organization-only whichever branch is selected.
         body: expect.objectContaining({
-          ...(branchID
-            ? { branch_id: branchID, generate_qr: true }
-            : { qr_enabled: true }),
+          qr_enabled: true,
           zones: [{ name: 'โซนหลัก', code: 'ZONE_1' }],
           tables: [
             { name: 'โต๊ะ 1', code: 'TABLE_1', zone_code: 'ZONE_1', seats: 4 },
@@ -691,7 +689,7 @@ it('explains unavailable payment methods in English and keeps them disabled', as
   expect(
     screen.getByText(/payment provider connection required/),
   ).toBeInTheDocument();
-  expect(screen.getByText(/Merchant ID required/)).toBeInTheDocument();
+  expect(screen.getByText(/Stripe not connected/)).toBeInTheDocument();
 });
 
 function stripeSetupState(paymentAccount: Record<string, unknown>) {
@@ -728,7 +726,7 @@ function renderOrganizationSetup(
   return renderSetup(initialEntries);
 }
 
-it('offers to connect Stripe and sends the owner to the hosted onboarding link', async () => {
+it('ticking PromptPay asks to connect Stripe before leaving the page', async () => {
   const assign = vi.fn();
   vi.stubGlobal('location', { ...window.location, assign });
   renderOrganizationSetup({
@@ -737,19 +735,144 @@ it('offers to connect Stripe and sends the owner to the hosted onboarding link',
     details_submitted: false,
     disconnected: false,
   });
+  // No separate connect button: PromptPay itself is the entry point.
+  expect(
+    screen.queryByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+  ).not.toBeInTheDocument();
+  const promptPay = await screen.findByRole('checkbox', { name: /PromptPay/ });
+  expect(promptPay).toBeEnabled();
+  fireEvent.click(promptPay);
+  // Nothing leaves the page until the owner confirms.
+  const confirm = await screen.findByRole('button', {
+    name: 'ไปกรอกข้อมูลที่ Stripe',
+  });
+  expect(assign).not.toHaveBeenCalled();
+  expect(
+    screen.getByText(
+      'ต้องเชื่อมบัญชี Stripe เพื่อรับเงินพร้อมเพย์ เมื่อเปิดรับเงินจริง Stripe จะโอนยอดเข้าบัญชีธนาคารของร้านตามรอบโอน',
+    ),
+  ).toBeInTheDocument();
+  fireEvent.click(confirm);
+  await waitFor(() =>
+    expect(assign).toHaveBeenCalledWith(
+      'https://connect.stripe.com/setup/s/synthetic',
+    ),
+  );
+  // The other payment choices are saved first; PromptPay stays off until ready.
+  const calls = mocks.request.mock.calls.map(([path]) => String(path));
+  const saved = calls.indexOf('/organizations/org-1/restaurant/setup/payments');
+  const onboarding = calls.indexOf(
+    '/organizations/org-1/restaurant/setup/payments/stripe/onboarding',
+  );
+  expect(saved).toBeGreaterThanOrEqual(0);
+  expect(onboarding).toBeGreaterThan(saved);
+  expect(mocks.request.mock.calls[saved][1].body).toMatchObject({
+    promptpay: false,
+  });
+});
+
+it('does not open Stripe if saving the current payment choices fails', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  const account = {
+    connected: false,
+    ready: false,
+    details_submitted: false,
+    disconnected: false,
+  };
+  renderOrganizationSetup(account);
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path.endsWith('/setup/payments')) throw new Error('save failed');
+    return stripeSetupState(account);
+  });
+  fireEvent.click(await screen.findByRole('checkbox', { name: /PromptPay/ }));
   fireEvent.click(
-    await screen.findByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+    screen.getByRole('button', { name: 'ไปกรอกข้อมูลที่ Stripe' }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'เชื่อมบัญชี Stripe ไม่สำเร็จ',
+  );
+  expect(assign).not.toHaveBeenCalled();
+  expect(
+    mocks.request.mock.calls.some(([path]) =>
+      String(path).endsWith('/stripe/onboarding'),
+    ),
+  ).toBe(false);
+});
+
+it('cancelling the Stripe prompt leaves PromptPay unticked and stays on the page', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  renderOrganizationSetup({
+    connected: false,
+    ready: false,
+    details_submitted: false,
+    disconnected: false,
+  });
+  const promptPay = await screen.findByRole('checkbox', { name: /PromptPay/ });
+  fireEvent.click(promptPay);
+  fireEvent.click(await screen.findByRole('button', { name: 'ยกเลิก' }));
+  expect(promptPay).not.toBeChecked();
+  expect(
+    screen.queryByRole('button', { name: 'ไปกรอกข้อมูลที่ Stripe' }),
+  ).not.toBeInTheDocument();
+  expect(assign).not.toHaveBeenCalled();
+  expect(
+    mocks.request.mock.calls.some(([path]) =>
+      String(path).endsWith('/stripe/onboarding'),
+    ),
+  ).toBe(false);
+});
+
+it('offers Stripe through PromptPay even while a branch is selected', async () => {
+  const assign = vi.fn();
+  vi.stubGlobal('location', { ...window.location, assign });
+  const account = {
+    connected: false,
+    ready: false,
+    details_submitted: false,
+    disconnected: false,
+  };
+  mocks.branchID = 'branch';
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  // Mirrors the real API: the branch-level setup read has no payment_account;
+  // only the organization-level read carries it.
+  const { payment_account: _omitted, ...branchLevel } =
+    stripeSetupState(account);
+  void _omitted;
+  mocks.request.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.endsWith('/stripe/onboarding')
+        ? { url: 'https://connect.stripe.com/setup/s/synthetic' }
+        : path.includes('branch_id=')
+          ? { ...branchLevel, branch_id: 'branch' }
+          : stripeSetupState(account),
+    ),
+  );
+  renderSetup();
+  fireEvent.click(await screen.findByRole('checkbox', { name: /PromptPay/ }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'ไปกรอกข้อมูลที่ Stripe' }),
   );
   await waitFor(() =>
     expect(assign).toHaveBeenCalledWith(
       'https://connect.stripe.com/setup/s/synthetic',
     ),
   );
+  // The payout account belongs to the restaurant, never to a branch.
   expect(mocks.request).toHaveBeenCalledWith(
     '/organizations/org-1/restaurant/setup/payments/stripe/onboarding',
     expect.objectContaining({ method: 'POST', csrf: 'csrf' }),
   );
-  expect(screen.getByLabelText(/PromptPay/)).toBeDisabled();
+  // Setup is organization-only: no request carries a branch.
+  expect(
+    mocks.request.mock.calls.some(([path]) =>
+      String(path).includes('branch_id='),
+    ),
+  ).toBe(false);
 });
 
 it('asks for MFA when connecting Stripe from a session without MFA', async () => {
@@ -775,8 +898,9 @@ it('asks for MFA when connecting Stripe from a session without MFA', async () =>
           }),
         ),
   );
+  fireEvent.click(await screen.findByRole('checkbox', { name: /PromptPay/ }));
   fireEvent.click(
-    await screen.findByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+    await screen.findByRole('button', { name: 'ไปกรอกข้อมูลที่ Stripe' }),
   );
   expect(
     await screen.findByRole('link', {
@@ -797,6 +921,9 @@ it('enables PromptPay and shows the masked payout bank once Stripe is ready', as
   });
   expect(await screen.findByLabelText(/PromptPay/)).toBeEnabled();
   expect(screen.getByText(/KASIKORNBANK ••••1234/)).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'ไปกรอกข้อมูลที่ Stripe' }),
+  ).not.toBeInTheDocument();
   expect(
     screen.getByText('Stripe หักค่าธรรมเนียมต่อรายการจากยอดที่ร้านได้รับ'),
   ).toBeInTheDocument();
@@ -858,16 +985,44 @@ it('refreshes the Stripe account once after returning from onboarding', async ()
   );
 });
 
-it('keeps Stripe onboarding off for retained branch setup', async () => {
+it('returns to payments with PromptPay selected but not saved after a ready Stripe refresh', async () => {
+  const key = 'smartpos:promptpay:user:org-1';
+  sessionStorage.setItem(key, 'requested');
+  try {
+    renderOrganizationSetup(
+      {
+        connected: true,
+        ready: true,
+        details_submitted: true,
+        disconnected: false,
+      },
+      ['/setup?stripe=return'],
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: /PromptPay/ })).toBeChecked(),
+    );
+    expect(sessionStorage.getItem(key)).toBeNull();
+    expect(
+      mocks.request.mock.calls.some(([path]) =>
+        String(path).endsWith('/setup/payments'),
+      ),
+    ).toBe(false);
+  } finally {
+    sessionStorage.removeItem(key);
+  }
+});
+
+it('does not offer Stripe until the server reports the restaurant account', async () => {
   mocks.context = {
     organization: { id: 'org-1' },
     membership: { role: 'OWNER' },
   };
+  // A response without payment_account (payments not configured) shows no button.
   mocks.request.mockResolvedValue({ ...setupState, current_step: 'payments' });
   renderSetup();
   expect(await screen.findByLabelText(/PromptPay/)).toBeDisabled();
   expect(
-    screen.queryByRole('button', { name: 'เชื่อมบัญชี Stripe' }),
+    screen.queryByRole('button', { name: 'ไปกรอกข้อมูลที่ Stripe' }),
   ).not.toBeInTheDocument();
 });
 
@@ -932,7 +1087,6 @@ it('creates and saves a profile using only visible store fields', async () => {
       '/organizations/new-org/restaurant/setup/profile',
       expect.objectContaining({
         body: {
-          branch_id: 'branch',
           organization,
           ...organization,
           service_modes: { dine_in: true, takeaway: true, delivery: false },
@@ -988,7 +1142,6 @@ it('omits existing metadata when saving a hydrated profile', async () => {
       '/organizations/org-1/restaurant/setup/profile',
       expect.objectContaining({
         body: {
-          branch_id: 'branch',
           organization,
           ...organization,
           service_modes: profile.service_modes,
@@ -1012,7 +1165,7 @@ const issuedTokens = [
   { table_id: 'table-1', code: 'T1', qr_token: 'a'.repeat(64) },
 ];
 
-it('shows the issued QR until readiness review or a restaurant change', async () => {
+it('shows issued table QR codes without caching them and hides them at readiness review', async () => {
   mocks.context = {
     organization: { id: '11111111-1111-4111-8111-111111111111' },
     membership: { role: 'OWNER' },
@@ -1021,46 +1174,30 @@ it('shows the issued QR until readiness review or a restaurant change', async ()
     (path: string, options?: { method?: string }) =>
       Promise.resolve(
         options?.method === 'PUT' && path.endsWith('/tables')
-          ? {
-              ...tableSetup,
-              issued_table_qr_tokens: [
-                { table_id: 'table-1', code: 'T1', qr_token: 'a'.repeat(64) },
-              ],
-            }
+          ? { ...tableSetup, issued_table_qr_tokens: issuedTokens }
           : tableSetup,
       ),
   );
   const view = renderSetup(['/setup'], true);
   await screen.findByDisplayValue('โต๊ะ');
   fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
-  const image = await screen.findByRole('img', {
-    name: 'QR code for table T1',
-  });
-  expect(image.getAttribute('src')).toMatch(/^data:image\/svg\+xml;/);
+  await screen.findByRole('heading', { name: 'Payments' });
   expect(
-    screen.getByRole('button', {
-      name: 'Download QR code for table T1',
-    }),
-  ).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Download QR code for table T1' }),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
   await screen.findByRole('button', { name: 'Recheck readiness' });
   expect(
     screen.queryByRole('region', { name: 'Printable table QR codes' }),
   ).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(
-    await screen.findByRole('button', {
-      name: 'Download QR code for table T1',
-    }),
-  ).toBeInTheDocument();
-  mocks.context = {
-    organization: { id: '22222222-2222-4222-8222-222222222222' },
-    membership: { role: 'OWNER' },
-  };
-  view.refreshView();
-  expect(
-    screen.queryByRole('region', { name: 'Printable table QR codes' }),
-  ).not.toBeInTheDocument();
+    JSON.stringify(
+      view.client
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.state.data),
+    ),
+  ).not.toContain(issuedTokens[0].qr_token);
 });
 
 it('does not rotate existing completed tables when advancing without table edits', async () => {
@@ -1097,55 +1234,6 @@ it('does not rotate existing completed tables when advancing without table edits
     ),
   ).toHaveLength(1);
 });
-
-it.each(['user', 'organization', 'branch'])(
-  'shows issued secrets then clears them on %s change',
-  async (scope) => {
-    mocks.context = {
-      organization: { id: '11111111-1111-4111-8111-111111111111' },
-      membership: { role: 'OWNER' },
-    };
-    mocks.request.mockImplementation(
-      (path: string, options?: { method?: string }) =>
-        Promise.resolve(
-          options?.method === 'PUT' && path.endsWith('/tables')
-            ? { ...tableSetup, issued_table_qr_tokens: issuedTokens }
-            : tableSetup,
-        ),
-    );
-    const view = renderSetup();
-    await waitFor(() =>
-      expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ'),
-    );
-    expect(
-      screen.queryByLabelText('เปิดใช้ QR สำหรับโต๊ะ'),
-    ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-    expect(
-      await screen.findByRole('heading', { name: 'QR สำหรับติดโต๊ะ' }),
-    ).toBeInTheDocument();
-    expect(
-      JSON.stringify(
-        view.client
-          .getQueryCache()
-          .getAll()
-          .map((query) => query.state.data),
-      ),
-    ).not.toContain('a'.repeat(64));
-    expect(screen.getByRole('button', { name: /ดาวน์โหลด QR/ })).toBeVisible();
-    if (scope === 'user') mocks.userID = 'another-user';
-    if (scope === 'organization')
-      mocks.context = {
-        organization: { id: '22222222-2222-4222-8222-222222222222' },
-        membership: { role: 'OWNER' },
-      };
-    if (scope === 'branch') mocks.branchID = 'branch-2';
-    view.refreshView();
-    expect(
-      screen.queryByRole('heading', { name: 'QR สำหรับติดโต๊ะ' }),
-    ).not.toBeInTheDocument();
-  },
-);
 
 it('never displays or caches a deferred table token response after the user changes', async () => {
   mocks.context = {
@@ -1193,7 +1281,7 @@ it('never displays or caches a deferred table token response after the user chan
 });
 
 it.each(['บันทึกไม่สำเร็จ', ''])(
-  'discards possibly rotated secrets after table failure %j and allows retry',
+  'warns about uncertain rotation after table failure %j and allows retry',
   async (message) => {
     mocks.context = {
       organization: { id: '11111111-1111-4111-8111-111111111111' },
@@ -1219,7 +1307,7 @@ it.each(['บันทึกไม่สำเร็จ', ''])(
       expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ'),
     );
     fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
-    await screen.findByRole('heading', { name: 'QR สำหรับติดโต๊ะ' });
+    await screen.findByRole('heading', { name: 'การชำระเงิน' });
     fireEvent.click(screen.getByRole('button', { name: /ย้อนกลับ/ }));
     fireEvent.change(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1'), {
       target: { value: 'โต๊ะใหม่' },
@@ -1235,8 +1323,9 @@ it.each(['บันทึกไม่สำเร็จ', ''])(
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Save and continue/ }));
     expect(
-      await screen.findByRole('heading', { name: 'Printable table QR codes' }),
+      await screen.findByRole('heading', { name: 'Payments' }),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   },
 );
 
@@ -1301,9 +1390,8 @@ it('saves current service modes when returning to the profile', async () => {
       profile.organization.name,
     ),
   );
-  expect(
-    screen.queryByLabelText('สั่งล่วงหน้าแล้วมารับ'),
-  ).not.toBeInTheDocument();
+  // Organization-level setup offers Pickup as its own service mode.
+  expect(screen.getByLabelText('สั่งล่วงหน้าแล้วมารับ')).toBeInTheDocument();
   fireEvent.click(screen.getByLabelText('เดลิเวอรี'));
   fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
   await screen.findByRole('heading', { name: 'การชำระเงิน' });
@@ -1391,7 +1479,7 @@ it('prevents editing until the initial saved profile has loaded', async () => {
   expect(screen.queryByLabelText('อีเมลร้าน')).not.toBeInTheDocument();
 });
 
-it.each(['user', 'organization', 'branch'])(
+it.each(['user', 'organization'])(
   'clears dirty wizard data when %s changes',
   async (scope) => {
     mocks.context = {
@@ -1409,13 +1497,28 @@ it.each(['user', 'organization', 'branch'])(
         organization: { id: 'org-2' },
         membership: { role: 'OWNER' },
       };
-    if (scope === 'branch') mocks.branchID = 'branch-2';
     view.refreshView();
     await waitFor(() =>
       expect(screen.getByLabelText('ชื่อร้าน')).not.toHaveValue('ข้อมูลเดิม'),
     );
   },
 );
+
+it('keeps wizard data when only the selected branch changes', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  const view = renderSetup();
+  await waitFor(() => expect(mocks.request).toHaveBeenCalled());
+  fireEvent.change(screen.getByLabelText('ชื่อร้าน'), {
+    target: { value: 'ข้อมูลเดิม' },
+  });
+  // Setup is organization-only, so a branch switch must not reset it.
+  mocks.branchID = 'branch-2';
+  view.refreshView();
+  expect(screen.getByLabelText('ชื่อร้าน')).toHaveValue('ข้อมูลเดิม');
+});
 
 it('does not select or save a newly created store after the user changes', async () => {
   mocks.role = null;
@@ -1770,7 +1873,7 @@ it('shows card payments as unavailable instead of allowing false completion', as
   expect(screen.getByText(/รอเชื่อมต่อผู้ให้บริการ/)).toBeInTheDocument();
   const promptPay = screen.getByLabelText(/PromptPay/);
   expect(promptPay).toBeDisabled();
-  expect(screen.getByText(/ต้องตั้งค่า Merchant ID/)).toBeInTheDocument();
+  expect(screen.getByText(/ยังไม่ได้เชื่อม Stripe/)).toBeInTheDocument();
 });
 
 it('recovers from initial setup loading errors with retry before editing', async () => {
@@ -1818,7 +1921,6 @@ it('does not write menu data when revisiting payment settings', async () => {
   );
   expect(payments).toHaveLength(2);
   expect(payments[1][1].body).toMatchObject({
-    branch_id: 'branch',
     cash: false,
     bank_transfer: true,
   });
@@ -2110,7 +2212,7 @@ it('retains an uncertain completion key through remount and only clears confirme
   ).toBe(false);
 });
 
-it('completes readiness review once and routes to the existing dashboard', async () => {
+it('completes readiness review once and returns to settings', async () => {
   mocks.context = {
     organization: { id: 'org-1' },
     membership: { role: 'OWNER' },
@@ -2129,18 +2231,19 @@ it('completes readiness review once and routes to the existing dashboard', async
   expect(await screen.findByText('ร้านพร้อมเปิดใช้งาน')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /เปิดใช้งานร้าน/ }));
 
-  expect(await screen.findByText('แดชบอร์ด')).toBeInTheDocument();
+  expect(
+    await screen.findByRole('heading', { name: 'Settings' }),
+  ).toBeInTheDocument();
   expect(
     mocks.request.mock.calls.filter(
       ([path]) => path === '/organizations/org-1/restaurant/setup/complete',
     ),
   ).toHaveLength(1);
   expect(
-    mocks.request.mock.calls.some(
-      ([path]) =>
-        path === '/organizations/org-1/restaurant/setup?branch_id=branch',
+    mocks.request.mock.calls.some(([path]) =>
+      String(path).includes('branch_id='),
     ),
-  ).toBe(true);
+  ).toBe(false);
 });
 
 it('completes restaurant setup without a branch and returns to table management', async () => {

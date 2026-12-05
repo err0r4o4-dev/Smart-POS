@@ -859,7 +859,7 @@
 }
 .landing-footer-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2.15fr) repeat(5, minmax(0, 1.25fr));
+  grid-template-columns: minmax(0, 2.15fr) repeat(4, minmax(0, 1.25fr));
   column-gap: clamp(20px, 2.5vw, 48px);
   row-gap: 24px;
 }

@@ -112,13 +112,7 @@ export function StorefrontLayout() {
               language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'
             }
           >
-            <Link to={paths.help}>
-              {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link to={paths.help}>
-              {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
-            </Link>
+            <Link to={paths.faq}>{t('landing.footerFaqShort')}</Link>
           </nav>
         </footer>
       )}

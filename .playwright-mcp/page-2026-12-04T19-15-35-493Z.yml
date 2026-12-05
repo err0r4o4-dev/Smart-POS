@@ -1,0 +1,82 @@
+- generic [ref=f6e7]:
+  - banner [ref=f6e8]:
+    - generic [ref=f6e9]:
+      - link "VELO SmartPOS · บัญชีและสิทธิ์" [ref=f6e10] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f6e11]:
+          - img "VELO Icon" [ref=f6e13]
+          - generic [ref=f6e14]:
+            - text: VELOPOS
+            - generic [ref=f6e15]: SMART POS PLATFORM
+      - generic [ref=f6e17]:
+        - link "หน้าหลัก" [ref=f6e18] [cursor=pointer]:
+          - /url: /
+        - generic [ref=f6e22]: บัญชีและสิทธิ์
+        - strong [ref=f6e25]: เริ่มต้นใช้งานร้านอาหาร
+    - generic [ref=f6e26]:
+      - group "ภาษา" [ref=f6e27]:
+        - button "ไทย" [pressed] [ref=f6e28] [cursor=pointer]
+        - button "English" [ref=f6e29] [cursor=pointer]: EN
+      - button "คู่มือ" [ref=f6e31] [cursor=pointer]
+      - button "บัญชีของคุณ" [ref=f6e36] [cursor=pointer]:
+        - generic [ref=f6e37]: S
+  - main "เริ่มต้นใช้งานร้านอาหาร" [ref=f6e38]:
+    - heading "เริ่มต้นใช้งานร้านอาหาร" [level=1] [ref=f6e39]
+    - complementary "ความคืบหน้าการตั้งค่า" [ref=f6e40]:
+      - list [ref=f6e41]:
+        - listitem [ref=f6e42]:
+          - button "ร้านและบริการ ตั้งค่าข้อมูลพื้นฐาน" [ref=f6e43] [cursor=pointer]:
+            - generic [ref=f6e51]:
+              - strong [ref=f6e52]: ร้านและบริการ
+              - generic [ref=f6e53]: ตั้งค่าข้อมูลพื้นฐาน
+        - listitem [ref=f6e54]:
+          - button "การชำระเงิน การชำระเงิน" [ref=f6e55] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f6e57]: "2"
+            - generic [ref=f6e61]:
+              - strong [ref=f6e62]: การชำระเงิน
+              - generic [ref=f6e63]: การชำระเงิน
+        - listitem [ref=f6e64]:
+          - button "ตรวจสอบความพร้อม ตรวจทานและเริ่มใช้งาน" [disabled] [ref=f6e65]:
+            - generic [aria-hidden] [ref=f6e67]: "3"
+            - generic [ref=f6e72]:
+              - strong [ref=f6e73]: ตรวจสอบความพร้อม
+              - generic [ref=f6e74]: ตรวจทานและเริ่มใช้งาน
+    - generic [ref=f6e77]:
+      - generic [ref=f6e78]: ขั้นตอนที่ 2 จาก 3
+      - generic [ref=f6e86]:
+        - heading "การชำระเงิน" [active] [level=2] [ref=f6e170]
+        - paragraph [ref=f6e88]: เลือกช่องทางที่ร้านรับเงินจริงในวันเปิดร้าน
+      - group [ref=f6e90]:
+        - generic [ref=f6e172]:
+          - generic [ref=f6e173] [cursor=pointer]:
+            - checkbox "รับออเดอร์ผ่าน QR" [ref=f6e174]
+            - generic [ref=f6e175]: รับออเดอร์ผ่าน QR
+          - paragraph [ref=f6e176]: เลือกช่องทางที่ร้านรับเงินจริงในวันเปิดร้าน
+          - generic [ref=f6e177]:
+            - generic [ref=f6e178] [cursor=pointer]:
+              - checkbox "เงินสด พร้อมใช้งาน" [ref=f6e179]
+              - generic [ref=f6e183]:
+                - strong [ref=f6e184]: เงินสด
+                - generic [ref=f6e185]: พร้อมใช้งาน
+            - generic [ref=f6e186] [cursor=pointer]:
+              - checkbox "โอนเงิน พร้อมใช้งาน" [ref=f6e187]
+              - generic [ref=f6e191]:
+                - strong [ref=f6e192]: โอนเงิน
+                - generic [ref=f6e193]: พร้อมใช้งาน
+            - generic [ref=f6e194]:
+              - checkbox "PromptPay ยังไม่พร้อมใช้งาน · ยังไม่ได้เชื่อม Stripe ยังไม่พร้อม" [disabled] [ref=f6e195]
+              - generic [ref=f6e202]:
+                - strong [ref=f6e203]: PromptPay
+                - generic [ref=f6e204]: ยังไม่พร้อมใช้งาน · ยังไม่ได้เชื่อม Stripe
+              - generic [ref=f6e205]: ยังไม่พร้อม
+            - button "เชื่อมบัญชี Stripe" [ref=f6e207] [cursor=pointer]
+            - generic [ref=f6e208]:
+              - checkbox "บัตรเครดิต ยังไม่พร้อมใช้งาน · รอเชื่อมต่อผู้ให้บริการ ยังไม่พร้อม" [disabled] [ref=f6e209]
+              - generic [ref=f6e212]:
+                - strong [ref=f6e213]: บัตรเครดิต
+                - generic [ref=f6e214]: ยังไม่พร้อมใช้งาน · รอเชื่อมต่อผู้ให้บริการ
+              - generic [ref=f6e215]: ยังไม่พร้อม
+        - generic [ref=f6e158]:
+          - button "ย้อนกลับ" [ref=f6e159] [cursor=pointer]
+          - button "บันทึกและถัดไป" [ref=f6e162] [cursor=pointer]:
+            - generic [ref=f6e163]: ถัดไป

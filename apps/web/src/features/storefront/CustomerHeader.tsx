@@ -15,8 +15,6 @@ import { PublicAccountMenu } from '../auth/PublicAccountMenu';
 import { myOrdersPath } from './shop-saved-orders';
 import './customer-header.css';
 
-const cartDirectoryPath = `${paths.shop}?view=cart`;
-
 export function CustomerHeader({
   slug,
   tableQuery = '',
@@ -110,24 +108,23 @@ export function CustomerHeader({
           <div className="marketplace-header-language">
             <LanguageSwitcher />
           </div>
-          <Link
-            className="customer-cart-link"
-            to={slug ? `${storePath}/cart${tableQuery}` : cartDirectoryPath}
-            aria-label={cartLabel}
-            aria-current={
-              (shopIndex && view === 'cart') ||
-              location.pathname === `${storePath}/cart`
-                ? 'page'
-                : undefined
-            }
-          >
-            <ShoppingCart size={20} aria-hidden="true" />
-            {cartCount > 0 && (
-              <span className="customer-cart-count" aria-hidden="true">
-                {cartCount}
-              </span>
-            )}
-          </Link>
+          {slug && (
+            <Link
+              className="customer-cart-link"
+              to={`${storePath}/cart${tableQuery}`}
+              aria-label={cartLabel}
+              aria-current={
+                location.pathname === `${storePath}/cart` ? 'page' : undefined
+              }
+            >
+              <ShoppingCart size={20} aria-hidden="true" />
+              {cartCount > 0 && (
+                <span className="customer-cart-count" aria-hidden="true">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+          )}
           <OrderNotifications key={location.key} showTracking={!tableQuery} />
           <PublicAccountMenu />
         </div>

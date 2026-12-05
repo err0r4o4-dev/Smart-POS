@@ -42,7 +42,6 @@ import {
 } from '../../components/ui/primitives';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { AccountMenu } from '../../components/ui/AccountMenu';
-import { HelpDropdown } from '../../components/ui/HelpDropdown';
 import './setup.css';
 import '../../styles/settings-surfaces.css';
 import { SetupAddressFields } from './SetupAddressFields';
@@ -378,6 +377,17 @@ function SetupStepFields({
 }) {
   const profile = form.profile;
   const { t } = useLanguage();
+  const [connectPromptOpen, setConnectPromptOpen] = useState(false);
+  // PromptPay can be ticked once Stripe is ready, or to start connecting a
+  // restaurant that has not connected or submitted Stripe details yet.
+  const canConnect = Boolean(
+    stripe &&
+    !stripe.account.ready &&
+    !stripe.account.disconnected &&
+    !stripe.account.details_submitted,
+  );
+  const promptPayEnabled = promptPayAvailable || canConnect;
+  const showConnectPrompt = canConnect && connectPromptOpen;
   if (step === 0)
     return (
       <div className="setup-form-section">
@@ -576,22 +586,32 @@ function SetupStepFields({
           </label>
           <label
             className={
-              promptPayAvailable
+              promptPayEnabled
                 ? 'setup-payment-option'
                 : 'setup-payment-option setup-payment-option-disabled'
             }
-            aria-disabled={promptPayAvailable ? undefined : 'true'}
+            aria-disabled={promptPayEnabled ? undefined : 'true'}
           >
             <input
               type="checkbox"
-              checked={form.payments.promptpay}
-              disabled={!promptPayAvailable}
-              onChange={(event) =>
-                update('payments', {
-                  ...form.payments,
-                  promptpay: event.target.checked,
-                })
+              checked={
+                promptPayAvailable ? form.payments.promptpay : showConnectPrompt
               }
+              disabled={!promptPayEnabled}
+              aria-describedby={
+                showConnectPrompt ? 'setup-stripe-connect-prompt' : undefined
+              }
+              onChange={(event) => {
+                if (promptPayAvailable) {
+                  update('payments', {
+                    ...form.payments,
+                    promptpay: event.target.checked,
+                  });
+                  return;
+                }
+                // Not connected yet: ticking asks to connect Stripe first.
+                setConnectPromptOpen(event.target.checked);
+              }}
             />
             <QrCode size={22} aria-hidden="true" />
             <span>
@@ -602,35 +622,10 @@ function SetupStepFields({
                   : t('organization.setupPromptpayUnavailable')}
               </small>
             </span>
-            {!promptPayAvailable && (
+            {!promptPayAvailable && !canConnect && (
               <Tag>{t('organization.setupUnavailable')}</Tag>
             )}
           </label>
-          {stripe && (
-            <div className="setup-payment-provider">
-              {stripe.account.ready ? (
-                <small>{t('organization.setupStripeFee')}</small>
-              ) : (
-                !stripe.account.disconnected &&
-                !stripe.account.details_submitted && (
-                  <Button
-                    type="button"
-                    onClick={stripe.onConnect}
-                    disabled={stripe.pending}
-                  >
-                    {stripe.pending
-                      ? t('organization.setupStripeConnecting')
-                      : t('organization.setupStripeConnect')}
-                  </Button>
-                )
-              )}
-              {stripe.error && (
-                <p role="alert" className="setup-payment-provider-error">
-                  {stripe.error}
-                </p>
-              )}
-            </div>
-          )}
           <label
             className="setup-payment-option setup-payment-option-disabled"
             aria-disabled="true"
@@ -643,6 +638,47 @@ function SetupStepFields({
             </span>
             <Tag>{t('organization.setupUnavailable')}</Tag>
           </label>
+          {stripe &&
+            (showConnectPrompt || stripe.account.ready || stripe.error) && (
+              <div
+                className="setup-payment-provider"
+                id="setup-stripe-connect-prompt"
+              >
+                {stripe.account.ready ? (
+                  <small>{t('organization.setupStripeFee')}</small>
+                ) : (
+                  showConnectPrompt && (
+                    <>
+                      <p>{t('organization.setupStripeConnectPrompt')}</p>
+                      <div className="setup-payment-provider-actions">
+                        <Button
+                          type="button"
+                          onClick={stripe.onConnect}
+                          disabled={stripe.pending}
+                        >
+                          {stripe.pending
+                            ? t('organization.setupStripeConnecting')
+                            : t('organization.setupStripeConnectGo')}
+                        </Button>
+                        <Button
+                          type="button"
+                          className="button-secondary"
+                          disabled={stripe.pending}
+                          onClick={() => setConnectPromptOpen(false)}
+                        >
+                          {t('organization.setupStripeConnectCancel')}
+                        </Button>
+                      </div>
+                    </>
+                  )
+                )}
+                {stripe.error && (
+                  <p role="alert" className="setup-payment-provider-error">
+                    {stripe.error}
+                  </p>
+                )}
+              </div>
+            )}
         </div>
       </div>
     );
@@ -654,10 +690,11 @@ export function SetupPage() {
   const tenant = useOrganization();
   const [params] = useSearchParams();
   const fromDiningTables = params.get('returnTo') === paths.diningTables;
+  // Setup is organization-only (one restaurant per organization); the
+  // selected branch never changes what setup reads or saves.
   const scope = JSON.stringify([
     state.session?.user.id ?? null,
     tenant.context?.organization?.id ?? null,
-    fromDiningTables ? null : tenant.branchID || null,
     tenant.context?.membership.role ?? null,
     fromDiningTables,
   ]);
@@ -705,14 +742,12 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   const [isDirty, setIsDirty] = useState(false);
   const orgID =
     tenant.context?.organization?.id ?? createdContext?.organizationID ?? '';
-  const branchID = fromDiningTables
-    ? ''
-    : tenant.branchID || createdContext?.branchID || '';
-  const completedPath = fromDiningTables
-    ? paths.diningTables
-    : branchID
-      ? paths.dashboard
-      : paths.settings;
+  // Organization-only setup: no branch is ever sent (stage 1 of removing
+  // branches). The organization setup API also returns the Stripe account.
+  const branchID = '';
+  // After opening the store the owner returns to settings (or to dining
+  // tables when setup was opened from there), as organization setup did.
+  const completedPath = fromDiningTables ? paths.diningTables : paths.settings;
   const setupContext = orgID ? { organizationID: orgID, branchID } : null;
   const setupQuery = useQuery({
     queryKey: ['restaurant-setup', state.session?.user.id, orgID, branchID],
@@ -727,11 +762,20 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   const [stripeParams, setStripeParams] = useSearchParams();
   const stripeReturn = stripeParams.get('stripe');
   const csrf = state.session?.csrf_token ?? '';
-  // Stripe onboarding is organization level only (no retained branch setup).
-  const stripeScope = orgID && !branchID ? orgID : '';
+  // The payout account belongs to the restaurant (organization), so Stripe
+  // onboarding is always organization level, whichever branch is selected.
+  // Dining-table setup is a separate flow and does not show payments.
+  const stripeScope = orgID && !fromDiningTables ? orgID : '';
+  const stripeIntentKey = `smartpos:promptpay:${state.session?.user.id}:${stripeScope}`;
   const stripeRefreshed = useRef('');
   useEffect(() => {
-    if (!stripeScope || stripeReturn !== 'return' || !csrf) return;
+    if (
+      !stripeScope ||
+      stripeReturn !== 'return' ||
+      !csrf ||
+      hydratedScope !== `${stripeScope}:`
+    )
+      return;
     if (stripeRefreshed.current === stripeScope) return;
     stripeRefreshed.current = stripeScope;
     void refreshStripeAccount(
@@ -741,6 +785,23 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
       .then((account) => {
         if (!activeRef.current) return;
         setStripeAccount(account);
+        setStep(1);
+        if (account.ready) {
+          // The return is only a hint to recheck Stripe. Readiness comes from
+          // the server, and the selection is not active until the owner saves.
+          try {
+            if (sessionStorage.getItem(stripeIntentKey) === 'requested') {
+              sessionStorage.removeItem(stripeIntentKey);
+              setForm((current) => ({
+                ...current,
+                payments: { ...current.payments, promptpay: true },
+              }));
+              setIsDirty(true);
+            }
+          } catch {
+            // The owner can still select PromptPay manually.
+          }
+        }
         void queryClient.invalidateQueries({
           queryKey: ['restaurant-setup', state.session?.user.id, stripeScope],
         });
@@ -758,6 +819,8 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   }, [
     stripeScope,
     stripeReturn,
+    stripeIntentKey,
+    hydratedScope,
     csrf,
     queryClient,
     state.session?.user.id,
@@ -766,12 +829,50 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
     t,
   ]);
   const connectStripe = () => {
-    if (!stripeScope || stripePending) return;
+    if (!stripeScope || !csrf || stripePending || pending) return;
+    if (!form.payments.cash && !form.payments.bank_transfer) {
+      setStripeError(t('organization.setupPaymentRequired'));
+      return;
+    }
     setStripePending(true);
     setStripeError('');
     setRecovery(null);
-    startStripeOnboarding({ organizationID: stripeScope, branchID: '' }, csrf)
-      .then((url) => window.location.assign(url))
+    // Save the owner's other payment choices before leaving for Stripe.
+    // PromptPay stays off until Stripe confirms the account is ready.
+    const context = { organizationID: stripeScope, branchID: '' };
+    const sections = [
+      {
+        key: 'payments' as const,
+        payload: { ...form.payments, promptpay: false },
+      },
+      { key: 'orders' as const, payload: form.orders },
+    ];
+    void saveSetupSections(
+      sections,
+      saveCache.current,
+      setupKey,
+      (section, key) => {
+        if (!activeRef.current)
+          throw new Error(t('organization.setupNoContext'));
+        return saveSetupStep(section.key, section.payload, context, csrf, key);
+      },
+    )
+      .then(() => {
+        if (!activeRef.current) return;
+        return startStripeOnboarding(
+          { organizationID: stripeScope, branchID: '' },
+          csrf,
+        );
+      })
+      .then((url) => {
+        if (!url || !activeRef.current) return;
+        try {
+          sessionStorage.setItem(stripeIntentKey, 'requested');
+        } catch {
+          // Onboarding still works if browser storage is unavailable.
+        }
+        window.location.assign(url);
+      })
       .catch((failure: unknown) => {
         if (!activeRef.current) return;
         setStripePending(false);
@@ -975,6 +1076,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   };
   const saveStep = async (event: FormEvent) => {
     event.preventDefault();
+    if (stripePending) return;
     setError('');
     setRotationUncertain(false);
     if (step === 2) {
@@ -1017,7 +1119,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           ],
         });
         if (!activeRef.current) return;
-        navigate((branchID && result.dashboard) || completedPath, {
+        navigate(completedPath, {
           replace: true,
         });
       } catch (failure) {
@@ -1100,7 +1202,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           creating = false;
           nextContext = {
             organizationID: result.organization.id,
-            branchID: result.branches?.[0]?.id ?? tenant.branchID,
+            branchID: '',
           };
           setCreatedContext(nextContext);
         }
@@ -1188,7 +1290,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
       if (step === 0 && !tenant.context) {
         await tenant.refresh();
         if (!activeRef.current) return;
-        tenant.select(requestContext.organizationID, requestContext.branchID);
+        tenant.select(requestContext.organizationID);
       }
       setIsDirty(false);
       if (safeResult) setServerState(safeResult);
@@ -1271,12 +1373,14 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         </div>
         <div className="topbar-right setup-topbar-actions">
           <LanguageSwitcher />
-          <HelpDropdown />
           <AccountMenu />
         </div>
       </header>
 
-      <main className="setup-page standard-settings" aria-labelledby="setup-title">
+      <main
+        className="setup-page standard-settings"
+        aria-labelledby="setup-title"
+      >
         <h1 id="setup-title" className="visually-hidden">
           {t('organization.setupHeading')}
         </h1>
@@ -1334,7 +1438,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                     onClick={() =>
                       index <= step && moveToStep(index as SetupStepIndex)
                     }
-                    disabled={pending || index > step}
+                    disabled={pending || stripePending || index > step}
                     aria-current={isActive ? 'step' : undefined}
                     className="setup-top-step-button"
                   >
@@ -1417,7 +1521,9 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
               <form noValidate onSubmit={(event) => void saveStep(event)}>
                 <fieldset
                   disabled={
-                    pending || (Boolean(setupContext) && !hydratedScope)
+                    pending ||
+                    stripePending ||
+                    (Boolean(setupContext) && !hydratedScope)
                   }
                 >
                   {step < 2 ? (
@@ -1441,7 +1547,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                             update={update}
                             profileErrors={profileErrors}
                             onValidateProfile={validateProfile}
-                            pickupAvailable={Boolean(orgID) && !branchID}
+                            pickupAvailable={Boolean(orgID)}
                             promptPayAvailable={Boolean(
                               (stripeAccount ?? serverState?.payment_account)
                                 ?.ready ?? serverState?.capabilities.promptPay,

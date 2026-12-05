@@ -114,6 +114,8 @@ for (const width of [360, 390, 768, 1280]) {
       exact: true,
     });
     await expect(activate).toBeDisabled();
+    await expect(page.locator('.setup-topbar .topbar-help')).toHaveCount(0);
+    await expect(page.getByRole('contentinfo')).toHaveCount(0);
     await expect(page.getByText('Menu: Add a menu item')).toBeVisible();
     if (width === 360) await expectNoOverflowAt125PercentText(page);
     await page.screenshot({

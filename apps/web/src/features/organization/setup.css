@@ -781,6 +781,17 @@
   }
 }
 
+.setup-payment-provider {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.setup-payment-provider-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .setup-toggle,
 .setup-payment-option {
   display: flex;

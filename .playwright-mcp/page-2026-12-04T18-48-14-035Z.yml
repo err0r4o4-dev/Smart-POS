@@ -1,0 +1,31 @@
+- generic [ref=f3e3]:
+  - link "ข้ามไปเนื้อหาหลัก" [ref=f3e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=f3e5]:
+    - link "VELO POS หน้าแรก" [ref=f3e6] [cursor=pointer]:
+      - /url: /
+      - generic [ref=f3e7]:
+        - img "VELO Icon" [ref=f3e9]
+        - generic [ref=f3e10]:
+          - text: VELOPOS
+          - generic [ref=f3e11]: SMART POS PLATFORM
+    - group "ภาษา" [ref=f3e12]:
+      - button "ไทย" [pressed] [ref=f3e13] [cursor=pointer]
+      - button "English" [ref=f3e14] [cursor=pointer]: EN
+  - main [ref=f3e19]:
+    - generic [ref=f3e20]:
+      - generic [ref=f3e21]:
+        - paragraph [ref=f3e22]:
+          - text: จัดการร้าน
+          - emphasis [ref=f3e23]: ให้ง่ายขึ้น
+        - paragraph [ref=f3e24]: ระบบ POS สำหรับร้านอาหาร และแพลตฟอร์มรวมร้านในชุมชน สั่งง่าย จัดการง่าย เติบโตได้มากกว่า
+      - list [ref=f3e25]:
+        - listitem [ref=f3e26]: จัดการเมนู
+        - listitem [ref=f3e33]: จัดการคำสั่งซื้อ
+        - listitem [ref=f3e39]: จัดการคิวในครัว
+        - listitem [ref=f3e45]: รายงานยอดขาย
+      - img "เครื่องขายหน้าร้าน เครื่องพิมพ์ใบเสร็จ และต้นไม้บนเคาน์เตอร์ร้านค้า" [ref=f3e49]
+    - region "ยืนยันอีเมล" [ref=f3e50]:
+      - generic [ref=f3e52]:
+        - heading "ยืนยันอีเมล" [level=1] [ref=f3e54]
+        - status [ref=f3e55]: กำลังยืนยันอีเมล…

@@ -1,0 +1,188 @@
+- generic [ref=e3]:
+  - link "ข้ามไปเนื้อหาหลัก" [ref=e4] [cursor=pointer]:
+    - /url: "#landing-main"
+  - banner [ref=e5]:
+    - generic [ref=e6]:
+      - link "VELO POS หน้าแรก" [ref=e7] [cursor=pointer]:
+        - /url: /
+        - generic [ref=e8]:
+          - img "VELO Icon" [ref=e10]
+          - generic [ref=e11]:
+            - text: VELOPOS
+            - generic [ref=e12]: RESTAURANT MARKETPLACE
+      - navigation "เมนูหน้าแรก" [ref=e13]:
+        - link "หน้าแรก" [ref=e14] [cursor=pointer]:
+          - /url: /
+        - link "ค้นหาร้าน" [ref=e19] [cursor=pointer]:
+          - /url: /shop
+        - link "คำสั่งซื้อของฉัน" [ref=e23] [cursor=pointer]:
+          - /url: /shop?view=orders
+      - generic [ref=e28]:
+        - group "ภาษา" [ref=e30]:
+          - button "ไทย" [pressed] [ref=e31] [cursor=pointer]
+          - button "English" [ref=e32] [cursor=pointer]: EN
+        - link "ตะกร้า (0)" [ref=e33] [cursor=pointer]:
+          - /url: /shop?view=cart
+        - group [ref=e39]:
+          - button "การแจ้งเตือน" [ref=e40] [cursor=pointer]
+        - link "เข้าสู่ระบบ" [ref=e44] [cursor=pointer]:
+          - /url: /login
+  - main [ref=e49]:
+    - region "ค้นหาร้านอาหารในชุมชนของคุณ" [ref=e50]:
+      - generic [ref=e52]:
+        - heading "ค้นหาร้านอาหารในชุมชนของคุณ" [level=1] [ref=e53]
+        - paragraph [ref=e54]: ค้นหาร้าน เปิดดูเมนู แล้วเลือกวิธีรับอาหารที่ร้านรองรับ
+        - search [ref=e55]:
+          - searchbox "ค้นหาร้านอาหาร" [ref=e59]
+          - button "ค้นหา" [ref=e60] [cursor=pointer]
+        - generic [ref=e63]:
+          - generic [ref=e64]: "ลองค้นหา:"
+          - list [ref=e67]:
+            - listitem [ref=e68]:
+              - link "ข้าวกะเพรา" [ref=e69] [cursor=pointer]:
+                - /url: /shop?q=%E0%B8%82%E0%B9%89%E0%B8%B2%E0%B8%A7%E0%B8%81%E0%B8%B0%E0%B9%80%E0%B8%9E%E0%B8%A3%E0%B8%B2
+            - listitem [ref=e70]:
+              - link "ก๋วยเตี๋ยว" [ref=e71] [cursor=pointer]:
+                - /url: /shop?q=%E0%B8%81%E0%B9%8B%E0%B8%A7%E0%B8%A2%E0%B9%80%E0%B8%95%E0%B8%B5%E0%B9%8B%E0%B8%A2%E0%B8%A7
+            - listitem [ref=e72]:
+              - link "ชาไข่มุก" [ref=e73] [cursor=pointer]:
+                - /url: /shop?q=%E0%B8%8A%E0%B8%B2%E0%B9%84%E0%B8%82%E0%B9%88%E0%B8%A1%E0%B8%B8%E0%B8%81
+            - listitem [ref=e74]:
+              - link "ของทอด" [ref=e75] [cursor=pointer]:
+                - /url: /shop?q=%E0%B8%82%E0%B8%AD%E0%B8%87%E0%B8%97%E0%B8%AD%E0%B8%94
+            - listitem [ref=e76]:
+              - link "ส้มตำ" [ref=e77] [cursor=pointer]:
+                - /url: /shop?q=%E0%B8%AA%E0%B9%89%E0%B8%A1%E0%B8%95%E0%B8%B3
+    - region "ประเภทอาหาร" [ref=e78]:
+      - generic [ref=e79]:
+        - generic [ref=e80]:
+          - heading "ประเภทอาหาร" [level=2] [ref=e82]
+          - link "ดูร้านทั้งหมด" [ref=e84] [cursor=pointer]:
+            - /url: /shop
+        - list "ประเภทอาหาร" [ref=e87]:
+          - listitem [ref=e88]:
+            - link "อาหารตามสั่ง" [ref=e89] [cursor=pointer]:
+              - /url: /shop?category=made-to-order
+          - listitem [ref=e90]:
+            - link "ก๋วยเตี๋ยว" [ref=e91] [cursor=pointer]:
+              - /url: /shop?category=noodles
+          - listitem [ref=e92]:
+            - link "อาหารอีสาน" [ref=e93] [cursor=pointer]:
+              - /url: /shop?category=isan
+          - listitem [ref=e94]:
+            - link "ของทอด" [ref=e95] [cursor=pointer]:
+              - /url: /shop?category=fried
+          - listitem [ref=e96]:
+            - link "เครื่องดื่ม" [ref=e97] [cursor=pointer]:
+              - /url: /shop?category=drinks
+          - listitem [ref=e98]:
+            - link "ของหวาน" [ref=e99] [cursor=pointer]:
+              - /url: /shop?category=desserts
+    - region "ร้านแนะนำ" [ref=e100]:
+      - generic [ref=e101]:
+        - generic [ref=e102]:
+          - heading "ร้านแนะนำ" [level=2] [ref=e104]
+          - link "ดูร้านทั้งหมด" [ref=e109] [cursor=pointer]:
+            - /url: /shop
+        - status [ref=e112]: กำลังโหลดหน้าร้าน…
+    - region "สั่งอาหารง่าย ๆ ใน 3 ขั้นตอน" [ref=e115]:
+      - generic [ref=e117]:
+        - generic [ref=e118]:
+          - heading "สั่งอาหารง่าย ๆ ใน 3 ขั้นตอน" [level=2] [ref=e119]
+          - paragraph [ref=e120]: จากการค้นหาร้านถึงการรับอาหาร
+        - list "ขั้นตอนการสั่งอาหาร" [ref=e121]:
+          - listitem [ref=e122]:
+            - generic [ref=e127]:
+              - strong [ref=e128]:
+                - generic [ref=e129]: "1"
+                - text: ค้นหาร้าน
+              - generic [ref=e130]: เลือกร้านอาหารหรือหมวดหมู่ที่สนใจ
+          - listitem [ref=e133]:
+            - generic [ref=e138]:
+              - strong [ref=e139]:
+                - generic [ref=e140]: "2"
+                - text: สั่งอาหาร
+              - generic [ref=e141]: เลือกเมนูและยืนยันคำสั่งซื้อ
+          - listitem [ref=e144]:
+            - generic [ref=e151]:
+              - strong [ref=e152]:
+                - generic [ref=e153]: "3"
+                - text: รับอาหาร
+              - generic [ref=e154]: รับอาหารตามตัวเลือกของร้าน
+    - region "มีร้านอาหารเป็นของตัวเอง?" [ref=e155]:
+      - generic [ref=e157]:
+        - generic [ref=e158]:
+          - heading "มีร้านอาหารเป็นของตัวเอง?" [level=2] [ref=e159]
+          - paragraph [ref=e160]: เข้าร่วม VELOPOS เปิดหน้าร้านออนไลน์ รับออเดอร์ และจัดการร้านในระบบเดียว
+        - list "จุดเด่นสำหรับร้านค้า" [ref=e161]:
+          - listitem [ref=e162]: ระบบ POS ใช้งานง่าย
+          - listitem [ref=e165]: จัดการออเดอร์แบบเรียลไทม์
+          - listitem [ref=e169]: สร้าง QR โต๊ะได้ทันที
+          - listitem [ref=e176]: ดูยอดขายและรายงาน
+        - generic [ref=e180]:
+          - link "เริ่มร้านค้า" [ref=e181] [cursor=pointer]:
+            - /url: /login
+          - link "เข้าสู่ระบบ" [ref=e184] [cursor=pointer]:
+            - /url: /login
+  - contentinfo [ref=e185]:
+    - navigation "ลิงก์ท้ายหน้า" [ref=e186]:
+      - generic [ref=e187]:
+        - heading "เกี่ยวกับ VELOPOS" [level=2] [ref=e188]
+        - paragraph [ref=e189]: แพลตฟอร์มร้านอาหารในชุมชน เชื่อมต่อการสั่งอาหารและการจัดการร้านค้าในระบบเดียว
+        - generic [ref=e190]: © 2026 VELOPOS. All rights reserved.
+      - generic [ref=e191]:
+        - heading "เมนูหลัก" [level=2] [ref=e192]
+        - list [ref=e193]:
+          - listitem [ref=e194]:
+            - link "หน้าหลัก" [ref=e195] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=e196]:
+            - link "สำรวจร้าน" [ref=e197] [cursor=pointer]:
+              - /url: /shop
+          - listitem [ref=e198]:
+            - link "หมวดหมู่อาหาร" [ref=e199] [cursor=pointer]:
+              - /url: "#landing-categories"
+      - generic [ref=e200]:
+        - heading "สำหรับร้านค้า" [level=2] [ref=e201]
+        - list [ref=e202]:
+          - listitem [ref=e203]:
+            - link "สมัครร้านค้า" [ref=e204] [cursor=pointer]:
+              - /url: /#for-merchants
+          - listitem [ref=e205]:
+            - link "วิธีใช้งานร้านค้า" [ref=e206] [cursor=pointer]:
+              - /url: /help
+          - listitem [ref=e207]:
+            - link "แพ็กเกจและค่าบริการ" [ref=e208] [cursor=pointer]:
+              - /url: /help
+      - generic [ref=e209]:
+        - heading "ช่วยเหลือ" [level=2] [ref=e210]
+        - list [ref=e211]:
+          - listitem [ref=e212]:
+            - link "คำถามที่พบบ่อย (FAQ)" [ref=e213] [cursor=pointer]:
+              - /url: /faq
+          - listitem [ref=e214]:
+            - link "ติดต่อเรา" [ref=e215] [cursor=pointer]:
+              - /url: /help
+          - listitem [ref=e216]:
+            - link "แจ้งปัญหาการใช้งาน" [ref=e217] [cursor=pointer]:
+              - /url: /help
+      - generic [ref=e218]:
+        - heading "ข้อกำหนด" [level=2] [ref=e219]
+        - list [ref=e220]:
+          - listitem [ref=e221]:
+            - link "เงื่อนไขการใช้งาน" [ref=e222] [cursor=pointer]:
+              - /url: /help
+          - listitem [ref=e223]:
+            - link "นโยบายความเป็นส่วนตัว" [ref=e224] [cursor=pointer]:
+              - /url: /help
+          - listitem [ref=e225]:
+            - link "นโยบายคุกกี้" [ref=e226] [cursor=pointer]:
+              - /url: /help
+      - generic [ref=e227]:
+        - heading "ติดตามเรา" [level=2] [ref=e228]
+        - generic [ref=e229]:
+          - img "Facebook" [ref=e230]
+          - img "Instagram" [ref=e233]
+          - img "LINE" [ref=e237]
+  - complementary "VELO Assistant":
+    - button "เปิดผู้ช่วย VELO Assistant" [ref=e241] [cursor=pointer]

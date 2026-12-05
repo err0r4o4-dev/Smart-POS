@@ -64,15 +64,27 @@ it.each(['anonymous', 'authenticated', 'loading', 'none'])(
   },
 );
 
-it('opens the cart directory outside a store and keeps the dine-in table link', () => {
-  const { unmount } = header();
+it.each(['/', '/shop', '/shop?view=orders', '/shop?view=cart'])(
+  'hides the cart link outside a store at %s',
+  (entry) => {
+    header({ home: entry === '/' }, entry);
+    expect(screen.queryByRole('link', { name: /ตะกร้า/ })).toBeNull();
+  },
+);
+
+it('links to the current store cart even when it is empty', () => {
+  header({ slug: 'noodle' }, '/shop/noodle');
   expect(screen.getByRole('link', { name: 'ตะกร้า (0)' })).toHaveAttribute(
     'href',
-    '/shop?view=cart',
+    '/shop/noodle/cart',
   );
-  unmount();
+});
 
-  header({ slug: 'noodle', tableQuery: '?table=T1', cartCount: 2 });
+it('keeps the dine-in table on the store cart and brand links', () => {
+  header(
+    { slug: 'noodle', tableQuery: '?table=T1', cartCount: 2 },
+    '/shop/noodle?table=T1',
+  );
   expect(screen.getByRole('link', { name: 'ตะกร้า (2)' })).toHaveAttribute(
     'href',
     '/shop/noodle/cart?table=T1',

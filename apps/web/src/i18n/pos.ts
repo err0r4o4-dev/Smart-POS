@@ -39,6 +39,8 @@ export const pos = defineMessages({
     viewSaleAndPrintReceipt: 'ดูรายการขายและพิมพ์ใบเสร็จ',
     startNewSale: 'เริ่มรายการใหม่',
     heldCarts: 'ตะกร้าพัก',
+    existingCart: 'ตรวจตะกร้าค้าง',
+    noExistingCart: 'ไม่มีตะกร้าที่เปิดอยู่สำหรับเครื่องขายนี้',
     yourCartsOnThisDeviceOnlyStock:
       'เฉพาะตะกร้าของคุณในเครื่องนี้ ไม่สำรองสต็อก ราคาจะตรวจสอบใหม่เมื่อกลับมาขาย',
     cart: 'ตะกร้า',
@@ -295,6 +297,8 @@ export const pos = defineMessages({
     viewSaleAndPrintReceipt: 'View sale and print receipt',
     startNewSale: 'Start new sale',
     heldCarts: 'Held carts',
+    existingCart: 'Review existing cart',
+    noExistingCart: 'There is no open cart for this terminal.',
     yourCartsOnThisDeviceOnlyStock:
       'Your carts on this device only. Stock is not reserved. Prices are rechecked when resumed.',
     cart: 'Cart',

@@ -1,4 +1,4 @@
-﻿import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { LanguageProvider, useLanguage } from '../../app/language';
@@ -64,7 +64,7 @@ describe('store help', () => {
     fireEvent.change(searchInput, { target: { value: 'เปิดกะ' } });
     expect(
       screen.getByRole('heading', {
-        name: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+        name: 'จัดการกะและบิลค้าง',
       }),
     ).toBeInTheDocument();
     expect(
@@ -99,7 +99,7 @@ describe('store help', () => {
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('heading', {
-        name: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+        name: 'จัดการกะและบิลค้าง',
       }),
     ).not.toBeInTheDocument();
 
@@ -107,9 +107,25 @@ describe('store help', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'ทั้งหมด' }));
     expect(
       screen.getByRole('heading', {
-        name: 'การเปิดกะขายและการคิดเงินหน้าร้าน',
+        name: 'จัดการกะและบิลค้าง',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('selects categories with arrow keys and keeps one tab stop', () => {
+    localStorage.setItem('smartpos.language', 'th');
+    render(<LanguageProvider><HelpHarness /></LanguageProvider>);
+    const tabs = screen.getAllByRole('tab');
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' });
+    expect(tabs[1]).toHaveFocus();
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[0]).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', tabs[1].id);
+    fireEvent.keyDown(tabs[1], { key: 'End' });
+    expect(tabs.at(-1)).toHaveFocus();
+    fireEvent.keyDown(tabs.at(-1)!, { key: 'ArrowRight' });
+    expect(tabs[0]).toHaveFocus();
   });
 
   it('toggles FAQ accordion questions open and closed', () => {
@@ -146,8 +162,8 @@ describe('store help', () => {
     );
 
     expect(
-      screen.getByRole('link', { name: /แคชเชียร์ POS/i }),
-    ).toHaveAttribute('href', '/pos');
+      screen.getByRole('link', { name: /ออเดอร์และคิว/i }),
+    ).toHaveAttribute('href', '/orders');
     expect(screen.getByRole('link', { name: /คิวครัว/i })).toHaveAttribute(
       'href',
       '/kitchen',
@@ -180,7 +196,7 @@ describe('public guest help', () => {
       screen.queryByRole('heading', { name: 'คู่มือใช้งานร้าน' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('link', { name: /แคชเชียร์ POS/i }),
+      screen.queryByRole('link', { name: /ออเดอร์และคิว/i }),
     ).not.toBeInTheDocument();
 
     expect(
@@ -221,7 +237,7 @@ describe('public guest help', () => {
       screen.getByRole('heading', { name: 'คู่มือใช้งานร้าน' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /แคชเชียร์ POS/i }),
-    ).toHaveAttribute('href', '/pos');
+      screen.getByRole('link', { name: /ออเดอร์และคิว/i }),
+    ).toHaveAttribute('href', '/orders');
   });
 });

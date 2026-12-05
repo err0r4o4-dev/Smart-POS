@@ -163,9 +163,6 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 		tenant.Post("/shifts/{resourceId}/close", writeEndpoint(200, func(ctx context.Context, user, org string, request *http.Request, input ShiftInput) (any, error) {
 			return service.CloseShift(ctx, user, org, resourceID(request), request.Header.Get("Idempotency-Key"), input)
 		}))
-		tenant.Post("/carts", writeEndpoint(201, func(ctx context.Context, user, org string, request *http.Request, input CartInput) (any, error) {
-			return service.CreateCart(ctx, user, org, request.Header.Get("Idempotency-Key"), input)
-		}))
 		tenant.Get("/carts/{resourceId}", endpoint(200, func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 			return service.Cart(ctx, user, org, resourceID(request))
 		}))

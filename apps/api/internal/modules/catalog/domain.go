@@ -37,6 +37,7 @@ type Product struct {
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	Variants     []Variant `json:"variants"`
+	HasMenuImage bool      `json:"has_menu_image,omitempty"`
 }
 type TaxonomyInput struct {
 	Name             string  `json:"name"`
@@ -74,7 +75,8 @@ type Variant struct {
 }
 type CreateInput struct {
 	ProductInput
-	Variants []VariantInput `json:"variants"`
+	Variants  []VariantInput `json:"variants"`
+	MenuImage []byte         `json:"menu_image,omitempty"`
 }
 type BarcodeInput struct {
 	Code      string `json:"code"`
@@ -142,7 +144,7 @@ func (input *VariantInput) validate() error {
 	if input.Attributes == nil {
 		input.Attributes = map[string]string{}
 	}
-	if !skuPattern.MatchString(input.SKU) || !text(input.Name, 200, true) || strings.Contains(input.Name, "\n") || !uuidPattern.MatchString(input.UnitID) || !positiveDecimal(input.CostPrice, moneyPattern, true) || !positiveDecimal(input.SellingPrice, moneyPattern, false) || !status(input.Status) || len(input.Attributes) > 12 {
+	if !skuPattern.MatchString(input.SKU) || !text(input.Name, 200, true) || strings.Contains(input.Name, "\n") || (input.UnitID != "" && !uuidPattern.MatchString(input.UnitID)) || !positiveDecimal(input.CostPrice, moneyPattern, true) || !positiveDecimal(input.SellingPrice, moneyPattern, false) || !status(input.Status) || len(input.Attributes) > 12 {
 		return ErrInput
 	}
 	for key, value := range input.Attributes {

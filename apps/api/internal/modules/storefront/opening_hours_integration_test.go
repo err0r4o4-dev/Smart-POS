@@ -107,7 +107,7 @@ func TestPublicMetadataDisposable(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(saved.OpeningHours, hours) || !reflect.DeepEqual(saved.CategoryCodes, []string{"seafood"}) || !saved.Published || saved.AcceptingOrders {
 		t.Fatalf("legacy client must preserve metadata and state: %v", err)
 	}
-	public, err := shops.PublicSettings(ctx, input.Slug)
+	public, err := shops.PublicSettings(ctx, saved.Slug)
 	if err != nil || !reflect.DeepEqual(public.OpeningHours, hours) || public.TerminalID != "" || public.BranchID != "" || public.LocationID != "" || public.AcceptingOrders {
 		t.Fatalf("public hours or private field handling: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestPublicMetadataDisposable(t *testing.T) {
 		Slug          string
 		CategoryCodes []string `json:"category_codes"`
 	}
-	if err != nil || json.Unmarshal(directory, &entries) != nil || len(entries) != 1 || entries[0].Slug != input.Slug || !reflect.DeepEqual(entries[0].CategoryCodes, []string{"seafood"}) {
+	if err != nil || json.Unmarshal(directory, &entries) != nil || len(entries) != 1 || entries[0].Slug != saved.Slug || !reflect.DeepEqual(entries[0].CategoryCodes, []string{"seafood"}) {
 		t.Fatalf("public category: %v", err)
 	}
 	t.Log("Legacy storefront metadata saved and read publicly; owner scope, stale revision, legacy omission and closed ordering verified")

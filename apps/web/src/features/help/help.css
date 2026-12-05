@@ -1,9 +1,14 @@
 /* Help Center Styles - SmartPOS Apple-inspired Warm Gold UI */
 
-.help-center {
+.help-center,
+.help-category-content {
   display: flex;
   flex-direction: column;
   gap: 28px;
+  min-width: 0;
+}
+
+.help-center {
   max-width: 1200px;
   margin: 0 auto;
   padding-bottom: 40px;
@@ -88,6 +93,8 @@
 /* Category Filter Tabs */
 .help-category-bar {
   display: flex;
+  max-width: 100%;
+  box-sizing: border-box;
   flex-wrap: wrap;
   gap: 10px;
   justify-content: center;
@@ -95,6 +102,7 @@
 
 .help-category-tab {
   display: inline-flex;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
   padding: 8px 18px;
@@ -284,6 +292,21 @@
   padding-top: 32px;
 }
 
+.public-faq-page .sales-heading-icon {
+  display: none;
+}
+
+.public-faq-page .help-faq-item {
+  border-radius: var(--ui-radius-panel);
+  box-shadow: none;
+}
+
+.public-faq-page .help-faq-trigger {
+  min-height: var(--ui-touch-target);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
 .public-help-page {
   width: min(100% - 2 * var(--layout-gutter, 24px), 1200px);
   margin: 0 auto;
@@ -470,6 +493,7 @@
     gap: 16px;
   }
   .help-category-bar {
+    align-self: stretch;
     justify-content: flex-start;
     overflow-x: auto;
     padding-bottom: 4px;

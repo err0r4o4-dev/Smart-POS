@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Card, Loading } from '../../components/ui/primitives';
 import {
+  StorefrontError,
   storefrontRequest,
   type CustomerReview,
   type OnlineOrder,
@@ -12,6 +13,7 @@ import { ShopError } from './StorefrontPage';
 import { OrderDetails } from './OrderDetails';
 import { ShopOrderSteps } from './ShopOrderSteps';
 import { CustomerOrderCard } from './CustomerOrderCard';
+import { myOrdersPath, readSavedOrder } from './shop-saved-orders';
 import { moneyText } from '../../lib/pos-api';
 import { ReviewStars } from './ReviewStars';
 import { ReviewRatingInput } from './ReviewRatingInput';
@@ -19,12 +21,80 @@ import './shop-reviews.css';
 import { ArrowLeft, FlaskConical, PencilLine, Send } from 'lucide-react';
 
 import {
+  countdownText,
+  paymentSecondsLeft,
   readPaymentReturn,
   requestShopPayment,
   returnKey,
   savePaymentReturn,
+  shopPaymentMode,
+  type PaymentMode,
   type PaymentStatus,
 } from './shop-payment';
+import type { ShopSettings } from '../../lib/storefront-api';
+
+/**
+ * Public storefront payment mode. Tracking reuses settings the storefront
+ * already loaded; a payment action on a directly opened tracking link loads
+ * them first. Unknown means test: the badge stays and only test checkout URLs
+ * are accepted, so a live URL is never trusted without live settings.
+ */
+function useShopPaymentMode(slug: string) {
+  const client = useQueryClient();
+  const key = ['storefront', slug, 'settings'];
+  const known = (settings?: ShopSettings): PaymentMode => {
+    const mode = shopPaymentMode(settings);
+    return mode === 'off' ? 'test' : mode;
+  };
+  return {
+    mode: known(client.getQueryData<ShopSettings>(key)),
+    resolve: async (): Promise<PaymentMode> => {
+      const cached = client.getQueryData<ShopSettings>(key);
+      if (cached) return known(cached);
+      try {
+        return known(
+          await client.fetchQuery({
+            queryKey: key,
+            queryFn: ({ signal }) =>
+              storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
+            retry: false,
+          }),
+        );
+      } catch {
+        return 'test';
+      }
+    },
+  };
+}
+
+/** Live countdown to pay_by while the QR can still be paid. */
+function PaymentCountdown({ payBy }: { payBy?: string }) {
+  const { t } = useLanguage();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!payBy) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [payBy]);
+  const seconds = paymentSecondsLeft(payBy, now);
+  if (seconds === null || seconds <= 0) return null;
+  return (
+    <p className="customer-payment-countdown" aria-live="off">
+      {t('storefront.customer.paymentCountdown', {
+        time: countdownText(seconds),
+      })}
+    </p>
+  );
+}
+
+function PaymentCheckingHelp() {
+  const { t } = useLanguage();
+  return (
+    <p className="customer-payment-note">
+      {t('storefront.customer.paymentMoneyTakenHelp')}
+    </p>
+  );
+}
 
 const reviewCommentLimit = 1000;
 
@@ -157,12 +227,19 @@ export function ShopTrackingPage() {
   const navigate = useNavigate();
   const token = new URLSearchParams(hash.slice(1)).get('access') ?? '';
   const params = new URLSearchParams(search);
-  const saved =
+  const savedLink =
+    !hash && params.getAll('saved').length === 1 && params.get('saved') === '1';
+  const paymentReturn =
     !hash &&
     params.getAll('payment_return').length === 1 &&
-    params.get('payment_return') === '1'
-      ? readPaymentReturn(slug, orderId)
-      : null;
+    params.get('payment_return') === '1';
+  const saved =
+    !savedLink && paymentReturn ? readPaymentReturn(slug, orderId) : null;
+  const savedOrder =
+    savedLink || (paymentReturn && !saved)
+      ? readSavedOrder(slug, orderId)
+      : undefined;
+  const fromSavedOrders = savedLink || Boolean(savedOrder);
   const returnToken = saved?.token;
   const verify = saved?.verifyBeforeTracking ?? false;
   const payment = useQuery({
@@ -233,11 +310,158 @@ export function ShopTrackingPage() {
   }
   return (
     <TrackingContents
-      key={JSON.stringify([slug, orderId, token])}
+      key={JSON.stringify([
+        slug,
+        orderId,
+        token,
+        fromSavedOrders,
+        savedOrder?.token,
+      ])}
       slug={slug}
       orderId={orderId}
-      token={token}
+      token={savedOrder?.token ?? token}
+      fromSavedOrders={fromSavedOrders}
+      resumePayment={Boolean(savedOrder?.onlinePayment)}
     />
+  );
+}
+
+function SavedOrderPayment({
+  slug,
+  orderId,
+  token,
+  refreshOrder,
+}: {
+  slug: string;
+  orderId: string;
+  token: string;
+  refreshOrder: () => void;
+}) {
+  const { t, language } = useLanguage();
+  const payment = useQuery({
+    queryKey: ['storefront-saved-payment', slug, orderId, token],
+    queryFn: async ({ signal }) => {
+      try {
+        return await requestShopPayment(
+          slug,
+          orderId,
+          token,
+          'recover',
+          signal,
+        );
+      } catch (error) {
+        if (
+          !(error instanceof StorefrontError) ||
+          ![404, 409].includes(error.status)
+        )
+          throw error;
+        try {
+          return await requestShopPayment(
+            slug,
+            orderId,
+            token,
+            'status',
+            signal,
+          );
+        } catch (statusError) {
+          if (
+            !(statusError instanceof StorefrontError) ||
+            statusError.status !== 404
+          )
+            throw statusError;
+          // Tracking already verified the order. No payment attempt exists.
+          return null;
+        }
+      }
+    },
+    retry: false,
+    gcTime: 0,
+    staleTime: 0,
+  });
+  const start = useMutation({
+    mutationFn: () => requestShopPayment(slug, orderId, token, 'checkout'),
+    onSuccess: () => void payment.refetch(),
+  });
+  const latest =
+    start.data?.attempt.state === 'PAID' ? start.data : payment.data;
+  const paid = latest?.attempt.state === 'PAID';
+  const busy = payment.isPending || payment.isFetching || start.isPending;
+  const canStart =
+    !busy &&
+    !payment.isError &&
+    (payment.data === null || latest?.attempt.state === 'REQUESTED') &&
+    !latest?.attempt.stock_hold_released;
+  const canResume =
+    !busy && !payment.isError && latest?.attempt.state === 'OPEN' && latest.url;
+  const closed =
+    latest?.attempt.state === 'EXPIRED' || latest?.attempt.stock_hold_released;
+  const [returnError, setReturnError] = useState(false);
+
+  return (
+    <Card className="shop-payment-panel">
+      <h2>{t('storefront.customer.paymentTitle')}</h2>
+      {busy ? (
+        <Loading>{t('storefront.customer.checkingPayment')}</Loading>
+      ) : (
+        <>
+          {payment.error && <ShopError error={payment.error} />}
+          {start.error && <ShopError error={start.error} />}
+          {latest && (
+            <p role="status">
+              {t(`storefront.paymentStates.${latest.attempt.state}`)}
+            </p>
+          )}
+          {latest === null && (
+            <p role="status">{t('storefront.paymentStates.OPEN')}</p>
+          )}
+        </>
+      )}
+      <div className="shop-actions">
+        {canResume && (
+          <a
+            className="button"
+            href={latest.url}
+            rel="noreferrer"
+            onClick={(event) => {
+              try {
+                savePaymentReturn(slug, orderId, token, true);
+                setReturnError(false);
+              } catch {
+                event.preventDefault();
+                setReturnError(true);
+              }
+            }}
+          >
+            {language === 'th' ? 'ชำระต่อ' : 'Continue payment'}
+          </a>
+        )}
+        {canStart && (
+          <Button onClick={() => start.mutate()}>
+            {language === 'th' ? 'เปิดหน้าชำระเงิน' : 'Open payment'}
+          </Button>
+        )}
+        {closed && (
+          <Link className="shop-secondary-action" to={`/shop/${slug}`}>
+            {t('storefront.backToStorefront')}
+          </Link>
+        )}
+        {!closed && (
+          <Button
+            className="button-secondary"
+            disabled={busy}
+            onClick={() => {
+              if (paid) refreshOrder();
+              else void payment.refetch();
+            }}
+          >
+            {language === 'th' ? 'ตรวจสอบสถานะอีกครั้ง' : 'Check status again'}
+          </Button>
+        )}
+      </div>
+      {returnError && (
+        <p role="alert">{t('storefront.theBrowserCouldNotSaveTheTracking')}</p>
+      )}
+    </Card>
   );
 }
 
@@ -245,10 +469,14 @@ function TrackingContents({
   slug,
   orderId,
   token,
+  fromSavedOrders,
+  resumePayment,
 }: {
   slug: string;
   orderId: string;
   token: string;
+  fromSavedOrders: boolean;
+  resumePayment: boolean;
 }) {
   const { t, language } = useLanguage();
   const valid = /^[a-f0-9]{64}$/.test(token);
@@ -274,9 +502,18 @@ function TrackingContents({
         : false,
     gcTime: 0,
   });
+  const shopMode = useShopPaymentMode(slug);
+  const paymentMode = shopMode.mode;
   const paymentAction = useMutation({
-    mutationFn: (action: 'checkout' | 'recover' | 'status') =>
-      requestShopPayment(slug, orderId, token, action),
+    mutationFn: async (action: 'checkout' | 'recover' | 'status') =>
+      requestShopPayment(
+        slug,
+        orderId,
+        token,
+        action,
+        undefined,
+        action === 'status' ? paymentMode : await shopMode.resolve(),
+      ),
     onMutate: () => {
       setUrl('');
     },
@@ -291,21 +528,34 @@ function TrackingContents({
   return (
     <div className="shop-tracking-page customer-tracking-page">
       <div className="shop-page-heading">
-        <h1>{t('storefront.customer.trackingTitle')}</h1>
+        <h1>
+          {fromSavedOrders
+            ? language === 'th'
+              ? 'รายละเอียดคำสั่งซื้อ'
+              : 'Order details'
+            : t('storefront.customer.trackingTitle')}
+        </h1>
 
-        <Link className="shop-secondary-action" to={`/shop/${slug}`}>
+        <Link
+          className="shop-secondary-action"
+          to={fromSavedOrders ? myOrdersPath : `/shop/${slug}`}
+        >
           <ArrowLeft size={16} aria-hidden="true" />
-          {t('storefront.backToStorefront')}
+          {fromSavedOrders
+            ? t('storefront.customer.myOrders')
+            : t('storefront.backToStorefront')}
         </Link>
       </div>
 
       <ShopOrderSteps active={3} />
 
-      <p className="notice shop-tracking-privacy">
-        {language === 'th'
-          ? 'เก็บลิงก์นี้เป็นส่วนตัว ผู้ที่มีลิงก์สามารถดูออเดอร์ได้'
-          : 'Keep this link private. Anyone with it can view the order.'}
-      </p>
+      {!fromSavedOrders && (
+        <p className="notice shop-tracking-privacy">
+          {language === 'th'
+            ? 'เก็บลิงก์นี้เป็นส่วนตัว ผู้ที่มีลิงก์สามารถดูออเดอร์ได้'
+            : 'Keep this link private. Anyone with it can view the order.'}
+        </p>
+      )}
 
       {!valid ? (
         <ShopError
@@ -323,9 +573,17 @@ function TrackingContents({
             <ShopError error={order.error} retry={() => void order.refetch()} />
           )}
 
-          {order.data && (
+          {order.data && (!fromSavedOrders || !order.error) && (
             <>
-              {unpaidPending && (
+              {unpaidPending && resumePayment && !order.error && (
+                <SavedOrderPayment
+                  slug={slug}
+                  orderId={orderId}
+                  token={token}
+                  refreshOrder={() => void order.refetch()}
+                />
+              )}
+              {unpaidPending && !fromSavedOrders && (
                 <section
                   className="shop-payment-panel customer-payment-row"
                   aria-labelledby="customer-payment-title"
@@ -335,19 +593,24 @@ function TrackingContents({
                       <h2 id="customer-payment-title">
                         {t('storefront.customer.paymentTitle')}
                       </h2>
-                      <span className="customer-test-badge">
-                        <FlaskConical size={14} aria-hidden="true" />
-                        {t('storefront.customer.paymentTestMode')}
-                      </span>
+                      {paymentMode === 'test' && (
+                        <span className="customer-test-badge">
+                          <FlaskConical size={14} aria-hidden="true" />
+                          {t('storefront.customer.paymentTestMode')}
+                        </span>
+                      )}
                     </div>
-                    <p className="customer-payment-note">
-                      {t('storefront.customer.paymentTestModeNote')}
-                    </p>
+                    {paymentMode === 'test' && (
+                      <p className="customer-payment-note">
+                        {t('storefront.customer.paymentTestModeNote')}
+                      </p>
+                    )}
                     <div className="shop-actions">
                       <Button
                         disabled={
                           paymentAction.isPending ||
                           payment?.state === 'PAID' ||
+                          payment?.state === 'CHECKING' ||
                           payment?.stock_hold_released
                         }
                         onClick={() => paymentAction.mutate('checkout')}
@@ -359,6 +622,7 @@ function TrackingContents({
                         disabled={
                           paymentAction.isPending ||
                           payment?.state === 'PAID' ||
+                          payment?.state === 'CHECKING' ||
                           payment?.stock_hold_released
                         }
                         onClick={() => paymentAction.mutate('recover')}
@@ -395,6 +659,10 @@ function TrackingContents({
                             : ' · Stock hold released. Contact the store.')}
                       </p>
                     )}
+                    {payment?.state === 'OPEN' && url && (
+                      <PaymentCountdown payBy={payment.pay_by} />
+                    )}
+                    {payment?.state === 'CHECKING' && <PaymentCheckingHelp />}
                     {url && (
                       <a
                         className="button"
@@ -453,6 +721,14 @@ function TrackingContents({
                 </section>
               )}
               <CustomerOrderCard order={order.data} />
+              {fromSavedOrders &&
+                ['EXPIRED', 'CANCELLED', 'REJECTED'].includes(
+                  order.data.status,
+                ) && (
+                  <Link className="shop-secondary-action" to={`/shop/${slug}`}>
+                    {t('storefront.backToStorefront')}
+                  </Link>
+                )}
               <Card className="shop-tracking-card">
                 <OrderDetails order={order.data} variant="customer" />
                 {order.data.status === 'COMPLETED' &&
@@ -464,13 +740,6 @@ function TrackingContents({
                       saved={order.data.review}
                     />
                   )}
-                <Button
-                  className="button-secondary"
-                  disabled={order.isFetching}
-                  onClick={() => void order.refetch()}
-                >
-                  {t('storefront.refreshStatus')}
-                </Button>
               </Card>
             </>
           )}

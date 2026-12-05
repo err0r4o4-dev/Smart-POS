@@ -5,7 +5,6 @@ import {
   ChartLine,
   ClipboardList,
   Flame,
-  MapPin,
   Monitor,
   QrCode,
   Search,
@@ -33,13 +32,10 @@ import {
 import { foodCategories } from '../storefront/food-categories';
 import { ShopError } from '../storefront/shop-feedback';
 import { useShopFavorites } from '../storefront/shop-favorites';
-import {
-  useMyShopDirectory,
-  useShopDirectory,
-} from '../storefront/useShopDirectory';
+import { useShopDirectory } from '../storefront/useShopDirectory';
 import { VeloAssistantChat } from '../storefront/VeloAssistantChat';
 import { LandingFooter } from './LandingFooter';
-import { LandingHeader } from './LandingHeader';
+import { CustomerHeader } from '../storefront/CustomerHeader';
 import { authLink, clearGoogleReturn } from '../auth/auth-destination';
 import { LandingShopCard } from './LandingShopCard';
 import './landing.css';
@@ -100,7 +96,7 @@ export function LandingPage() {
       <a className="skip-link" href="#landing-main">
         {t('landing.skipToContent')}
       </a>
-      <LandingHeader />
+      <CustomerHeader home />
       <main id="landing-main" tabIndex={-1}>
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-hero-art" aria-hidden="true">
@@ -267,13 +263,13 @@ function MerchantActions() {
     state.status === 'loading' || (user?.email_verified && stores.isPending);
   const target =
     state.status === 'anonymous'
-      ? paths.setup
+      ? paths.login
       : user?.email_verified === false
-        ? authLink(paths.verifyEmail, paths.setup)
+        ? authLink(paths.verifyEmail, paths.login)
         : stores.data?.hasStore
           ? paths.workspace
           : stores.data?.canCreate
-            ? paths.setup
+            ? paths.login
             : null;
 
   return (
@@ -421,10 +417,9 @@ function RecommendedShops() {
   const directory = isAuthenticated ? myDirectory : publicDirectory;
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
-  const sorted = [...(directory.data ?? [])].sort(
-    (a, b) => Number(b.accepting_orders) - Number(a.accepting_orders),
-  );
-  const shops = isAuthenticated ? sorted : sorted.slice(0, 4);
+  const shops = [...(directory.data ?? [])]
+    .sort((a, b) => Number(b.accepting_orders) - Number(a.accepting_orders))
+    .slice(0, 4);
 
   return (
     <section
@@ -434,10 +429,10 @@ function RecommendedShops() {
       <div className="landing-container">
         <SectionHeading
           id="landing-shops"
-          icon={isAuthenticated ? Star : MapPin}
+          icon={Star}
           title={sectionTitle}
           action={{ to: paths.shop, label: t('landing.viewAllShops') }}
-        ></SectionHeading>
+        />
         {directory.isPending && (
           <Loading>{t('storefront.loadingStorefronts')}</Loading>
         )}
@@ -451,11 +446,7 @@ function RecommendedShops() {
           <div aria-live="polite">
             {shops.length === 0 ? (
               <p className="landing-shop-empty" role="status">
-                {t(
-                  isAuthenticated
-                    ? 'landing.noMyStoresYet'
-                    : 'storefront.noPublishedStoresYet',
-                )}
+                {t('storefront.noPublishedStoresYet')}
               </p>
             ) : (
               <ul className="landing-shops" aria-label={sectionTitle}>

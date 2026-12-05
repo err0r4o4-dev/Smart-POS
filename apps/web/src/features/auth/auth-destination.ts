@@ -22,10 +22,14 @@ const publicParameters = new Set([
   'billing',
 ]);
 
-export function safeReturnTo(value: string | null): string {
-  if (!value || value.length > 2048) return '/';
+export function safeReturnTo(
+  value: string | null,
+  fallback: '/' | typeof paths.setup = '/',
+): string {
+  if (!value || value.length > 2048) return fallback;
   if (accountRoutes.has(value)) return value;
   const [pathname, query] = value.split('#', 1)[0].split('?', 2);
+  if (!publicRoutes.test(pathname)) return fallback;
   if (pathname === paths.setup) {
     const source = new URLSearchParams(query);
     const destination = new URLSearchParams();

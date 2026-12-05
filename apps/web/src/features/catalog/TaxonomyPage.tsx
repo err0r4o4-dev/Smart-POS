@@ -1,24 +1,8 @@
 import { useLanguage } from '../../app/language';
-import { useMemo, useState, type FormEvent } from 'react';
-import {
-  Archive,
-  Award,
-  Check,
-  CheckCircle2,
-  ClipboardList,
-  Layers,
-  PauseCircle,
-  Pencil,
-  Ruler,
-} from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Pencil, Plus, Search } from 'lucide-react';
 import { Button, Card, Tag } from '../../components/ui/primitives';
-import {
-  StandardFilterCard,
-  StandardKpiCard,
-  StandardKpiGrid,
-  StandardSearchField,
-  StandardStatusTabs,
-} from '../../components/ui/StandardPage';
+import { QueryFeedback } from '../../components/feedback/QueryFeedback';
 import type {
   CatalogPage,
   Taxonomy,
@@ -28,8 +12,7 @@ import {
   CatalogError,
   CatalogField,
   CatalogHeader,
-  CatalogLoading,
-  CatalogNav,
+  CatalogStatusFilter,
   StatusSelect,
   TaxonomySelect,
   Pagination,
@@ -39,6 +22,7 @@ import {
   useCatalogQuery,
   useTaxonomyOptions,
 } from './catalog-hooks';
+import './menu-list.css';
 
 type Kind = 'categories' | 'brands' | 'units';
 const labels = {
@@ -100,256 +84,163 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
-  const [editing, setEditing] = useState<Taxonomy | null>(null);
-  const [value, setValue] = useState<TaxonomyInput>(blank(kind));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [editor, setEditor] = useState<{ item: Taxonomy | null } | null>(null);
   const [saved, setSaved] = useState(false);
+  const dialogTrigger = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const query = useCatalogQuery<CatalogPage<Taxonomy>>(
     `/${kind}?page=${page}&page_size=20&search=${encodeURIComponent(search)}&status=${status}`,
   );
   const options = useTaxonomyOptions(kind);
-  const items = useMemo(() => query.data?.items ?? [], [query.data?.items]);
-  const totalCount = query.data?.total ?? 0;
-  const activeCount = useMemo(
-    () => items.filter((item) => item.status === 'ACTIVE').length,
-    [items],
-  );
-  const inactiveCount = useMemo(
-    () => items.filter((item) => item.status === 'INACTIVE').length,
-    [items],
-  );
-  const archivedCount = useMemo(
-    () => items.filter((item) => item.status === 'ARCHIVED').length,
-    [items],
-  );
-  const kindIcon =
-    kind === 'categories' ? (
-      <Layers size={24} />
-    ) : kind === 'brands' ? (
-      <Award size={24} />
-    ) : (
-      <Ruler size={24} />
-    );
-  const rowIcon =
-    kind === 'categories' ? (
-      <Layers size={18} aria-hidden="true" />
-    ) : kind === 'brands' ? (
-      <Award size={18} aria-hidden="true" />
-    ) : (
-      <Ruler size={18} aria-hidden="true" />
-    );
+  const rowOffset = query.data
+    ? (query.data.page - 1) * query.data.page_size
+    : 0;
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError('');
+  function openEditor(trigger: HTMLButtonElement, item: Taxonomy | null) {
+    dialogTrigger.current = trigger;
     setSaved(false);
-    try {
-      await catalog.request(
-        `/${kind}${editing ? `/${editing.id}` : ''}`,
-        editing ? 'PATCH' : 'POST',
-        value,
-      );
-      setEditing(null);
-      setValue(blank(kind));
-      await catalog.refresh();
-      setSaved(true);
-    } catch (problem) {
-      setError(
-        problem instanceof Error ? problem.message : t('catalog.unableToSave'),
-      );
-    } finally {
-      setBusy(false);
-    }
+    setEditor({ item });
   }
+
+  function closeEditor() {
+    setEditor(null);
+    const trigger = dialogTrigger.current;
+    (trigger?.isConnected ? trigger : searchInput.current)?.focus();
+  }
+
+  async function save(item: Taxonomy | null, value: TaxonomyInput) {
+    await catalog.request(
+      `/${kind}${item ? `/${item.id}` : ''}`,
+      item ? 'PATCH' : 'POST',
+      value,
+    );
+    await catalog.refresh();
+    setSaved(true);
+  }
+
   return (
-    <div className="catalog-page">
-      <CatalogHeader title={t(labels[kind])} icon={kindIcon} />
-      <CatalogNav />
-
-      <StandardKpiGrid label={t(labels[kind])}>
-        <StandardKpiCard
-          icon={rowIcon}
-          tone="amber"
-          label={t(labels[kind])}
-          value={`${totalCount} ${t('pos.itemsUnit')}`}
-          sparkline
-        />
-        <StandardKpiCard
-          icon={<CheckCircle2 size={20} />}
-          tone="success"
-          label={labelCode('ACTIVE')}
-          value={`${activeCount} ${t('pos.itemsUnit')}`}
-          trendUp
-        />
-        <StandardKpiCard
-          icon={<PauseCircle size={20} />}
-          tone="amber"
-          label={labelCode('INACTIVE')}
-          value={`${inactiveCount} ${t('pos.itemsUnit')}`}
-        />
-        <StandardKpiCard
-          icon={<Archive size={20} />}
-          tone="info"
-          label={labelCode('ARCHIVED')}
-          value={`${archivedCount} ${t('pos.itemsUnit')}`}
-        />
-      </StandardKpiGrid>
-
-      <StandardFilterCard
-        onReset={() => {
-          setSearch('');
-          setStatus('');
-          setPage(1);
-        }}
-        onSearch={() => setPage(1)}
-      >
-        <StandardSearchField
-          label={t('catalog.searchValue0', { value0: t(labels[kind]) })}
-          value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
-            setPage(1);
-          }}
-        />
-        <label className="sales-filter-field">
-          <span>{t('catalog.filterStatus')}</span>
-          <select
+    <div className="catalog-page sales-page menu-list-page menu-taxonomy-page">
+      <CatalogHeader title={t(labels[kind])} showDescription={false}>
+        {allowed && (
+          <Button
+            aria-haspopup="dialog"
+            onClick={(event) => openEditor(event.currentTarget, null)}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {t('catalog.addValue0', { value0: t(labels[kind]) })}
+          </Button>
+        )}
+      </CatalogHeader>
+      <Card className="sales-table-card">
+        <div className="menu-filter-bar">
+          <div className="menu-search">
+            <Search className="menu-search-icon" aria-hidden="true" />
+            <input
+              ref={searchInput}
+              type="search"
+              aria-label={t('catalog.searchValue0', {
+                value0: t(labels[kind]),
+              })}
+              placeholder={t('catalog.searchValue0', {
+                value0: t(labels[kind]),
+              })}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <CatalogStatusFilter
             value={status}
-            onChange={(event) => {
-              setStatus(event.target.value);
+            onChange={(next) => {
+              setStatus(next);
               setPage(1);
             }}
-          >
-            <option value="">{t('catalog.activeInactive2')}</option>
-            {['ACTIVE', 'INACTIVE', 'ARCHIVED'].map((item) => (
-              <option key={item} value={item}>
-                {labelCode(item)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </StandardFilterCard>
-
-      <Card className="sales-table-card">
-        <StandardStatusTabs
-          ariaLabel={t('catalog.filterStatus')}
-          value={status}
-          onChange={(next) => {
-            setStatus(next);
-            setPage(1);
+          />
+        </div>
+        <QueryFeedback
+          loading={query.isFetching || options.isFetching}
+          error={query.error ?? options.error}
+          retry={() => {
+            if (query.error) void query.refetch();
+            if (options.error) void options.refetch();
           }}
-          tabs={[
-            {
-              key: '',
-              label: t('common.all'),
-              count: status === '' ? totalCount : items.length,
-              icon: <ClipboardList size={15} aria-hidden="true" />,
-            },
-            {
-              key: 'ACTIVE',
-              label: labelCode('ACTIVE'),
-              count: activeCount,
-              icon: <CheckCircle2 size={15} aria-hidden="true" />,
-            },
-            {
-              key: 'INACTIVE',
-              label: labelCode('INACTIVE'),
-              count: inactiveCount,
-              icon: <PauseCircle size={15} aria-hidden="true" />,
-            },
-            {
-              key: 'ARCHIVED',
-              label: labelCode('ARCHIVED'),
-              count: archivedCount,
-              icon: <Archive size={15} aria-hidden="true" />,
-            },
-          ]}
         />
-        <CatalogLoading pending={query.isPending} />
-        <CatalogError error={query.error ?? options.error} />
         {query.data && (
           <>
-            <div className="catalog-table-wrap table-scroll sales-history-table">
+            <div
+              className="catalog-table-wrap table-scroll sales-history-table"
+              tabIndex={0}
+              role="region"
+              aria-label={t(labels[kind])}
+            >
               <table className="catalog-table record-table">
                 <thead>
                   <tr>
-                    <th>{t('common.name')}</th>
-                    {kind === 'units' && (
-                      <>
-                        <th>{t('catalog.codeType')}</th>
-                        <th>{t('catalog.conversion')}</th>
-                      </>
-                    )}
-                    <th>{t('auth.status')}</th>
-                    {allowed && <th>{t('catalog.manage')}</th>}
+                    <th scope="col" className="menu-row-number">
+                      {t('catalog.rowNumber')}
+                    </th>
+                    <th scope="col">{t('common.name')}</th>
+                    <th scope="col">{t('auth.status')}</th>
+                    {allowed && <th scope="col">{t('catalog.manage')}</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {query.data.items.map((item) => (
+                  {query.data.items.map((item, index) => (
                     <tr key={item.id}>
+                      <td className="menu-row-number">
+                        {rowOffset + index + 1}
+                      </td>
                       <td>
-                        <div className="sales-number-cell">
-                          <span className="sales-doc-icon" aria-hidden="true">
-                            {rowIcon}
-                          </span>
-                          <div>
-                            <strong>{item.name}</strong>
-                            {item.description && (
+                        <div className="menu-taxonomy-name">
+                          <strong>{item.name}</strong>
+                          {kind === 'units' && (
+                            <>
                               <small className="sales-secondary">
-                                {item.description}
+                                {item.code} · {labelCode(item.unit_type)}
                               </small>
-                            )}
-                            {kind === 'categories' && item.parent_id && (
                               <small className="sales-secondary">
-                                {t('catalog.parentCategory')}{' '}
-                                {options.data?.find(
-                                  (parent) => parent.id === item.parent_id,
-                                )?.name ?? item.parent_id}
+                                {t('catalog.conversion')}:{' '}
+                                {item.conversion_factor}{' '}
+                                {item.base_unit_id
+                                  ? `× ${options.data?.find((unit) => unit.id === item.base_unit_id)?.name ?? t('catalog.baseUnit')}`
+                                  : t('catalog.baseUnit')}
                               </small>
-                            )}
-                          </div>
+                            </>
+                          )}
+                          {item.description && (
+                            <small className="sales-secondary">
+                              {item.description}
+                            </small>
+                          )}
+                          {kind === 'categories' && item.parent_id && (
+                            <small className="sales-secondary">
+                              {t('catalog.parentCategory')}{' '}
+                              {options.data?.find(
+                                (parent) => parent.id === item.parent_id,
+                              )?.name ?? item.parent_id}
+                            </small>
+                          )}
                         </div>
                       </td>
-                      {kind === 'units' && (
-                        <>
-                          <td>
-                            <strong>{item.code}</strong>
-                            <small className="sales-secondary">
-                              {labelCode(item.unit_type)}
-                            </small>
-                          </td>
-                          <td>
-                            {item.conversion_factor}{' '}
-                            {item.base_unit_id
-                              ? `× ${options.data?.find((unit) => unit.id === item.base_unit_id)?.name ?? t('catalog.baseUnit')}`
-                              : t('catalog.baseUnit')}
-                          </td>
-                        </>
-                      )}
                       <td>
                         <Tag tone={statusTone(item.status)}>
-                          {item.status === 'ACTIVE' && (
-                            <Check size={12} aria-hidden="true" />
-                          )}
                           <span>{labelCode(item.status)}</span>
                         </Tag>
                       </td>
                       {allowed && (
                         <td>
                           <Button
-                            className="button-secondary sales-detail-link"
-                            onClick={() => {
-                              setEditing(item);
-                              setValue(inputOf(item, kind));
-                              setSaved(false);
-                            }}
+                            className="button-secondary menu-taxonomy-edit"
+                            aria-label={`${t('catalog.edit')} ${item.name}`}
+                            aria-haspopup="dialog"
+                            onClick={(event) =>
+                              openEditor(event.currentTarget, item)
+                            }
                           >
                             <Pencil size={14} aria-hidden="true" />
-                            <span>
-                              {t('catalog.edit')} {item.name}
-                            </span>
+                            <span>{t('catalog.edit')}</span>
                           </Button>
                         </td>
                       )}
@@ -359,7 +250,7 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
               </table>
             </div>
             {!query.data.items.length && (
-              <p className="sales-empty-message">
+              <p className="sales-empty-message" role="status">
                 {t('catalog.noneYet')}
                 {t(labels[kind])}
               </p>
@@ -368,125 +259,188 @@ export function TaxonomyPage({ kind }: { kind: Kind }) {
           </>
         )}
       </Card>
-      {allowed && (
-        <Card>
-          <h2>
-            {editing
-              ? t('catalog.editValue02', { value0: editing.name })
-              : t('catalog.addValue0', { value0: t(labels[kind]) })}
-          </h2>
-          <form onSubmit={(event) => void submit(event)}>
-            <div className="tenant-form-grid">
-              <CatalogField
-                label={t('catalog.value0Name', { value0: t(labels[kind]) })}
-                required
-                value={value.name}
-                change={(name) => setValue({ ...value, name })}
-              />
-              <StatusSelect
-                value={value.status}
-                archive={!!editing}
-                change={(next) => setValue({ ...value, status: next })}
-              />
-              <CatalogField
-                label={t('catalog.value0Description', {
-                  value0: t(labels[kind]),
-                })}
-                value={value.description}
-                maxLength={2000}
-                change={(description) => setValue({ ...value, description })}
-              />
-              {kind === 'categories' && (
-                <TaxonomySelect
-                  label={t('catalog.parentCategory2')}
-                  value={value.parent_id ?? null}
-                  items={(options.data ?? []).filter(
-                    (item) => item.id !== editing?.id,
-                  )}
-                  change={(parent_id) => setValue({ ...value, parent_id })}
-                />
-              )}
-              {kind === 'units' && (
-                <>
-                  <CatalogField
-                    label={t('catalog.unitCode')}
-                    required
-                    maxLength={50}
-                    value={value.code ?? ''}
-                    change={(code) => setValue({ ...value, code })}
-                  />
-                  <label className="tenant-field">
-                    {t('catalog.unitType')}
-                    <select
-                      value={value.unit_type}
-                      onChange={(event) =>
-                        setValue({ ...value, unit_type: event.target.value })
-                      }
-                    >
-                      {['COUNT', 'WEIGHT', 'VOLUME', 'PACKAGING'].map(
-                        (item) => (
-                          <option key={item} value={item}>
-                            {labelCode(item)}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <TaxonomySelect
-                    label={t('catalog.baseUnit')}
-                    value={value.base_unit_id ?? null}
-                    items={(options.data ?? []).filter(
-                      (item) => !item.base_unit_id && item.id !== editing?.id,
-                    )}
-                    change={(base_unit_id) =>
-                      setValue({
-                        ...value,
-                        base_unit_id,
-                        conversion_factor: base_unit_id
-                          ? value.conversion_factor
-                          : '1',
-                      })
-                    }
-                  />
-                  <CatalogField
-                    label={t('catalog.baseUnitsPer1Unit')}
-                    required
-                    value={value.conversion_factor ?? '1'}
-                    change={(conversion_factor) =>
-                      setValue({ ...value, conversion_factor })
-                    }
-                  />
-                </>
-              )}
-            </div>
-            {kind === 'units' && (
-              <p className="notice">
-                {t('catalog.conversionIsExactMetadata6DecimalPlaces')}
-              </p>
-            )}
-            <CatalogError error={error} />
-            {saved && <p role="status">{t('catalog.saved')}</p>}
-            <div className="catalog-actions">
-              <Button type="submit" disabled={busy}>
-                {busy
-                  ? t('catalog.saving')
-                  : t('catalog.saveValue0', { value0: t(labels[kind]) })}
-              </Button>
-              {editing && (
-                <Button
-                  className="button-secondary"
-                  onClick={() => {
-                    setEditing(null);
-                    setValue(blank(kind));
-                  }}
-                >
-                  {t('catalog.cancelEditing')}
-                </Button>
-              )}
-            </div>
-          </form>
-        </Card>
+      {saved && <p role="status">{t('catalog.saved')}</p>}
+      {allowed && editor && (
+        <TaxonomyForm
+          key={editor.item?.id ?? kind}
+          kind={kind}
+          editing={editor.item}
+          options={options.data ?? []}
+          save={(value) => save(editor.item, value)}
+          onClose={closeEditor}
+        />
       )}
     </div>
+  );
+}
+
+function TaxonomyForm({
+  kind,
+  editing,
+  options,
+  save,
+  onClose,
+}: {
+  kind: Kind;
+  editing: Taxonomy | null;
+  options: Taxonomy[];
+  save: (value: TaxonomyInput) => Promise<void>;
+  onClose: () => void;
+}) {
+  const { t, labelCode } = useLanguage();
+  const [value, setValue] = useState(() =>
+    editing ? inputOf(editing, kind) : blank(kind),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const titleID = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await save(value);
+      close();
+    } catch (problem) {
+      setError(
+        problem instanceof Error ? problem.message : t('catalog.unableToSave'),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fields = (
+    <form onSubmit={(event) => void submit(event)}>
+      <fieldset className="menu-taxonomy-fields" disabled={busy}>
+        <div className="tenant-form-grid">
+          <CatalogField
+            label={t('catalog.value0Name', { value0: t(labels[kind]) })}
+            required
+            value={value.name}
+            change={(name) => setValue({ ...value, name })}
+          />
+          <StatusSelect
+            value={value.status}
+            archive={!!editing}
+            change={(next) => setValue({ ...value, status: next })}
+          />
+          <CatalogField
+            label={t('catalog.value0Description', {
+              value0: t(labels[kind]),
+            })}
+            value={value.description}
+            maxLength={2000}
+            change={(description) => setValue({ ...value, description })}
+          />
+          {kind === 'categories' && (
+            <TaxonomySelect
+              label={t('catalog.parentCategory2')}
+              value={value.parent_id ?? null}
+              items={options.filter((item) => item.id !== editing?.id)}
+              change={(parent_id) => setValue({ ...value, parent_id })}
+            />
+          )}
+          {kind === 'units' && (
+            <>
+              <CatalogField
+                label={t('catalog.unitCode')}
+                required
+                maxLength={50}
+                value={value.code ?? ''}
+                change={(code) => setValue({ ...value, code })}
+              />
+              <label className="tenant-field">
+                {t('catalog.unitType')}
+                <select
+                  value={value.unit_type}
+                  onChange={(event) =>
+                    setValue({ ...value, unit_type: event.target.value })
+                  }
+                >
+                  {['COUNT', 'WEIGHT', 'VOLUME', 'PACKAGING'].map((item) => (
+                    <option key={item} value={item}>
+                      {labelCode(item)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <TaxonomySelect
+                label={t('catalog.baseUnit')}
+                value={value.base_unit_id ?? null}
+                items={options.filter(
+                  (item) => !item.base_unit_id && item.id !== editing?.id,
+                )}
+                change={(base_unit_id) =>
+                  setValue({
+                    ...value,
+                    base_unit_id,
+                    conversion_factor: base_unit_id
+                      ? value.conversion_factor
+                      : '1',
+                  })
+                }
+              />
+              <CatalogField
+                label={t('catalog.baseUnitsPer1Unit')}
+                required
+                value={value.conversion_factor ?? '1'}
+                change={(conversion_factor) =>
+                  setValue({ ...value, conversion_factor })
+                }
+              />
+            </>
+          )}
+        </div>
+        {kind === 'units' && (
+          <p className="notice">
+            {t('catalog.conversionIsExactMetadata6DecimalPlaces')}
+          </p>
+        )}
+        <CatalogError error={error} />
+      </fieldset>
+      <div className="catalog-actions">
+        <Button className="button-secondary" disabled={busy} onClick={close}>
+          {t(editing ? 'catalog.cancelEditing' : 'common.cancel')}
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy
+            ? t('catalog.saving')
+            : t('catalog.saveValue0', { value0: t(labels[kind]) })}
+        </Button>
+      </div>
+    </form>
+  );
+
+  return (
+    <dialog
+      ref={dialog}
+      className="menu-taxonomy-dialog"
+      aria-labelledby={titleID}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) close();
+      }}
+    >
+      <h2 id={titleID}>
+        {editing
+          ? t('catalog.editValue02', { value0: editing.name })
+          : t('catalog.addValue0', { value0: t(labels[kind]) })}
+      </h2>
+      {fields}
+    </dialog>
   );
 }

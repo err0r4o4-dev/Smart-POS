@@ -60,8 +60,11 @@ it('uses the public header and footer without clearing the directory filters', (
     '/shop?q=yam&filter=open&filter=delivery&category=noodles&sort=name&source=test',
   );
   const header = within(screen.getByRole('banner'));
+  const navigation = within(
+    header.getByRole('navigation', { name: 'เมนูหน้าร้านลูกค้า' }),
+  );
   expect(
-    header.getByRole('link', { name: 'VELO POS หน้าแรก' }),
+    navigation.getByRole('link', { name: 'หน้าแรก' }),
   ).toHaveAttribute('href', '/');
   const footer = within(screen.getByRole('contentinfo'));
   expect(footer.getByRole('link', { name: 'หมวดหมู่อาหาร' })).toHaveAttribute(

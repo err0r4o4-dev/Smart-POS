@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,6 +14,27 @@ import (
 var errMFAConflict = errors.New("MFA already enabled")
 var errMFARateLimited = errors.New("MFA attempts exceeded")
 var errMFAUnavailable = errors.New("MFA unavailable")
+
+// errMFAStale denies a live session whose primary login is older than the
+// enrollment window. It is still a denial; it only tells the client that a
+// fresh sign-in, not a different code, is required.
+var errMFAStale = fmt.Errorf("MFA enrollment requires a fresh primary login: %w", ErrInvalidToken)
+
+type mfaQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// staleOrInvalid classifies a freshness check that was already denied. Only a
+// live session whose primary login is actually older than the window is stale;
+// any other cause, or a failed classification, keeps the original denial.
+func staleOrInvalid(ctx context.Context, db mfaQuerier, sessionID, userID string) error {
+	var stale bool
+	err := db.QueryRow(ctx, `SELECT revoked_at IS NULL AND expires_at>clock_timestamp() AND created_at<=clock_timestamp()-interval '5 minutes' FROM auth_sessions WHERE id=$1 AND user_id=$2`, sessionID, userID).Scan(&stale)
+	if err == nil && stale {
+		return errMFAStale
+	}
+	return ErrInvalidToken
+}
 
 type MFAService struct {
 	pool  *pgxpool.Pool
@@ -93,6 +115,9 @@ func (service *MFAService) transaction(ctx context.Context, token, scope string,
 	// window. Read the clock and recheck eligibility only after holding the lock.
 	err = tx.QueryRow(ctx, `SELECT clock_timestamp() FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp() AND created_at<=clock_timestamp() AND (NOT $3::boolean OR created_at>clock_timestamp()-interval '5 minutes')`, session.id, userID, fresh).Scan(&session.now)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if fresh {
+			return staleOrInvalid(ctx, tx, session.id, userID)
+		}
 		return ErrInvalidToken
 	}
 	if err != nil {
@@ -115,7 +140,7 @@ func (service *MFAService) beginEnrollment(ctx context.Context, token string) (m
 		// A factor lock wait can outlive the primary login or session.
 		err = tx.QueryRow(ctx, `SELECT clock_timestamp() FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at>clock_timestamp() AND created_at<=clock_timestamp() AND created_at>clock_timestamp()-interval '5 minutes'`, session.id, session.userID).Scan(&session.now)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrInvalidToken
+			return staleOrInvalid(ctx, tx, session.id, session.userID)
 		}
 		if err != nil {
 			return err
@@ -165,6 +190,9 @@ func (service *MFAService) consumeProof(ctx context.Context, tx pgx.Tx, session 
 	// session and factor are held until proof consumption and audit commit.
 	err = tx.QueryRow(ctx, `SELECT clock_timestamp() FROM auth_sessions s JOIN auth_mfa_factors f ON f.user_id=s.user_id WHERE s.id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.created_at<=clock_timestamp() AND f.id=$3 AND f.revoked_at IS NULL AND (NOT $4::boolean OR (s.created_at>clock_timestamp()-interval '5 minutes' AND f.expires_at>clock_timestamp() AND f.enrollment_session_id=s.id))`, session.id, session.userID, factorID, enrollment).Scan(&session.now)
 	if errors.Is(err, pgx.ErrNoRows) {
+		if enrollment {
+			return "", staleOrInvalid(ctx, tx, session.id, session.userID)
+		}
 		return "", ErrInvalidToken
 	}
 	if err != nil {

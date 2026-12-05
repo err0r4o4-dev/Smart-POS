@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectNoOverflowAt125PercentText } from './helpers/text-scale';
 
 // UI-only fixtures: intercept every API request; never write to the running DB.
 const refundID = '00000000-0000-4000-8000-000000000001';
@@ -38,6 +39,7 @@ async function recordsAPI(
     id: 'org',
     name: 'ร้านทดสอบตาราง',
     code: 'UI',
+    business_type: 'RESTAURANT',
     status: 'ACTIVE',
     currency: 'THB',
   };
@@ -207,6 +209,13 @@ async function recordsAPI(
         branches: [branch],
         permissions,
       };
+    else if (path.endsWith('/restaurant/setup'))
+      data = {
+        completed: true,
+        ready: true,
+        steps: [],
+        readiness: { ready: true, incomplete: [] },
+      };
     else if (path.endsWith('/sales/sale')) data = sale;
     else if (path.endsWith('/sales') || path.endsWith('/receipts'))
       data = pageData([summary]);
@@ -275,6 +284,36 @@ async function recordsAPI(
     return route.fulfill({ json: { data } });
   });
   return requests;
+}
+
+for (const width of [360, 390, 768, 1280]) {
+  test(`management routes keep records readable at ${width}px`, async ({ page }, info) => {
+    const requests = await recordsAPI(page);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, sample] of [
+      ['/workspace', 'ภาพรวม'],
+      ['/sales', 'SAL-UI-001'],
+      ['/receipts', 'RCP-UI-001'],
+      ['/sales/sale', 'SKU-UI-001'],
+      ['/refunds', refundCode],
+      [`/refunds/${refundCode}`, 'UI-REFUND'],
+    ]) {
+      await page.goto(path);
+      if (path === '/workspace') await expect(page).toHaveURL(/\/dashboard$/);
+      const main = page.getByRole('main');
+      await expect(main.getByText(sample, { exact: false }).first()).toBeVisible();
+      if (path === '/refunds') {
+        await expect(main.getByText('617.25 THB', { exact: true })).toBeInViewport({ ratio: 1 });
+      }
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (width === 360) await expectNoOverflowAt125PercentText(page);
+      await page.screenshot({ path: info.outputPath(path.slice(1).replaceAll('/', '-') + '.png') });
+    }
+    expect(errors).toEqual([]);
+    expect(requests.every(({ method }) => method === 'GET')).toBe(true);
+  });
 }
 
 for (const width of [375, 768, 1440]) {

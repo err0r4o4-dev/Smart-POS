@@ -824,7 +824,7 @@ paths:
     post:
       operationId: createCustomerCheckout
       security: []
-      description: Opens Stripe test Checkout for PromptPay. Requires an allowed Origin and tracking token; limited to 20 requests per IP per hour. Provider dispatch is idempotent and recovery may be required after an uncertain response.
+      description: Opens Stripe Checkout for PromptPay. Requires an allowed Origin and tracking token; limited to 20 requests per IP per hour. Provider dispatch is idempotent and recovery may be required after an uncertain response. When Stripe Connect is configured the session is a direct charge on the restaurant's connected account, frozen to that account with a 15-minute pay window and a 31-minute provider expiry; it returns 409 PAYMENTS_UNAVAILABLE (ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์) unless the restaurant's account is ready, connected and PromptPay-enabled, and never falls back to the platform account. Recovery always uses the attempt's own bound account, even after the restaurant disconnects.
       requestBody:
         required: true
         content:
@@ -1125,6 +1125,75 @@ paths:
         '503':
           {
             description: Dependency unavailable,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+  /api/v1/storefront-payments/stripe/connect-webhook:
+    post:
+      operationId: acceptConnectPaymentWebhook
+      security: []
+      description: Stripe Connect event signed with the platform's Connect signing secret, limited to 65536 bytes; no browser session or Origin. The event's connected account and mode must match the attempt's persisted binding before any evidence is recorded; events from other accounts return 404 without effects. A valid checkout event that arrives before its session is bound returns 503 RETRY_LATER so Stripe redelivers it. A paid result is recorded as PAID only with the provider's successful-payment time; otherwise it stays non-terminal for reconciliation. refund.updated and refund.failed only update a refund that an authorized owner already requested on that connected account, after matching account, mode, refund, PaymentIntent, amount and currency; a succeeded refund cancels the order and releases its hold once, and a terminal refund state never changes (a conflicting later result is kept for review). Authenticated events of unused types are acknowledged with 200. Duplicate events return the same acknowledgement.
+      parameters:
+        - {
+            name: Stripe-Signature,
+            in: header,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200':
+          description: Verified event accepted, replayed or ignored
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [received]
+                    properties:
+                      received: { type: boolean, const: true }
+        '400':
+          {
+            description: Invalid signature, account or mode,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '404':
+          {
+            description: Event does not match a bound attempt,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '409':
+          {
+            description: Event conflicts with frozen evidence,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '503':
+          {
+            description: RETRY_LATER (session not yet bound) or Connect not configured,
             content:
               {
                 application/json:
@@ -1564,6 +1633,32 @@ paths:
           description: Rate limit reached.
         '503':
           description: The optional assistant or its catalog is unavailable.
+  /api/v1/storefronts/{slug}/products/{variantId}/image:
+    get:
+      operationId: getStorefrontFoodImage
+      summary: Get the photo for a published, active menu item
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: variantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: JPEG food photo
+          content:
+            image/jpeg: {}
+        '404':
+          description: Store, published item, or photo not found
+        '503':
+          description: Service unavailable
   /api/v1/storefronts/{slug}/products:
     parameters:
       - name: slug
@@ -2812,6 +2907,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/organizations/{id}/products/{productId}/image:
+    get:
+      operationId: getCatalogFoodImage
+      summary: Get a food photo with catalog.read and MFA
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: JPEG food photo
+          content:
+            image/jpeg: {}
+        '401':
+          description: Session required
+        '403':
+          description: Permission or MFA required
+        '404':
+          description: Food item or photo not found
+        '503':
+          description: Service unavailable
   /api/v1/organizations/{id}/products/{productId}/variants:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -3736,7 +3863,7 @@ paths:
       security: [{ sessionCookie: [] }]
       description: >-
         Requires live MFA assurance for this authenticated session, including an
-        empty list. Missing assurance returns 403 MFA_REQUIRED; invalid or expired
+        empty list, unless every owned store is a pre-launch restaurant draft. Missing assurance returns 403 MFA_REQUIRED; invalid or expired
         authentication returns 401 UNAUTHENTICATED. No organization data is
         returned on denial. Complete verification in account security and retry
         explicitly. Active OWNER and single-store filters remain authoritative.
@@ -3768,7 +3895,8 @@ paths:
       security: [{ sessionCookie: [] }]
       description: >-
         Requires a verified account and live MFA assurance for this authenticated
-        session, including replay. Atomically creates organization, OWNER
+        session, including replay. A RESTAURANT may be created as a pre-launch
+        draft with a live primary session when the Owner has no launched store. Atomically creates organization, OWNER
         membership, active main branch, default THB/Asia-Bangkok configuration
         and audit. If organization code is omitted, the server generates it; if
         branch is omitted, the main branch is named สาขาหลัก with code MAIN.
@@ -3809,7 +3937,7 @@ paths:
     get:
       operationId: getOrganization
       security: [{ sessionCookie: [] }]
-      description: Returns the same independently authorized Context as the context endpoint; requires live session MFA assurance (403 MFA_REQUIRED), current active OWNER membership and organization scope. Invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload.
+      description: Returns the same independently authorized Context as the context endpoint; requires live session MFA assurance (403 MFA_REQUIRED) unless the organization is a pre-launch restaurant draft, current active OWNER membership and organization scope. Invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload.
       responses:
         '200': { $ref: '#/components/responses/OrganizationContext' }
         '401': { $ref: '#/components/responses/AuthError' }
@@ -3860,7 +3988,7 @@ paths:
     get:
       operationId: organizationContext
       security: [{ sessionCookie: [] }]
-      description: Live session MFA assurance and active OWNER membership revalidated on every call, including after organization lock waits and before returning private data. Only ACTIVE authorized branches. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload. Account security remains accessible independently. This is not a five-minute sensitive-action authorization grant; List and other business endpoints are separate enforcement boundaries.
+      description: Live session MFA assurance (or, for a pre-launch restaurant draft, a live email-verified primary session) and active OWNER membership revalidated on every call, including after organization lock waits and before returning private data. Only ACTIVE authorized branches. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED. Failed authentication or assurance returns no result payload. Account security remains accessible independently. This is not a five-minute sensitive-action authorization grant; List and other business endpoints are separate enforcement boundaries.
       responses:
         '200': { $ref: '#/components/responses/OrganizationContext' }
         '401': { $ref: '#/components/responses/AuthError' }
@@ -4090,7 +4218,7 @@ paths:
     post:
       operationId: beginMFAEnrollment
       security: [{ sessionCookie: [] }]
-      description: Requires allowed Origin, session CSRF and verified primary login within five minutes. Replaces only pending enrollment and binds it to this session. Active factors cannot be replaced. Secret is returned only after encrypted persistence and audit commit; do not log or persist it in browser storage. All responses use no-store. Five durable enrollment attempts per account per ten minutes, shared across sessions.
+      description: Requires allowed Origin, session CSRF and verified primary login within five minutes. Replaces only pending enrollment and binds it to this session. Active factors cannot be replaced. Secret is returned only after encrypted persistence and audit commit; do not log or persist it in browser storage. All responses use no-store. Five durable enrollment attempts per account per ten minutes, shared across sessions. A live session whose primary login is older than five minutes receives 400 MFA_REAUTH_REQUIRED (sign in again); other invalid proof stays 400 INVALID_MFA_PROOF.
       parameters:
         - in: header
           name: X-CSRF-Token
@@ -4118,7 +4246,7 @@ paths:
     post:
       operationId: confirmMFAEnrollment
       security: [{ sessionCookie: [] }]
-      description: Requires allowed Origin, session CSRF and fresh primary login within five minutes on the initiating session. Atomically activates the current pending factor, consumes the OTP step, creates ten recovery-code verifiers, records assurance and audit. Codes are returned once after commit; retries never redisclose them. If a successful response is lost, check status; recovery-code regeneration remains unavailable in this slice. All responses use no-store. Shares the five-per-ten-minute account proof limit with challenge.
+      description: Requires allowed Origin, session CSRF and fresh primary login within five minutes on the initiating session. Atomically activates the current pending factor, consumes the OTP step, creates ten recovery-code verifiers, records assurance and audit. Codes are returned once after commit; retries never redisclose them. If a successful response is lost, check status; recovery-code regeneration remains unavailable in this slice. All responses use no-store. Shares the five-per-ten-minute account proof limit with challenge. A live session whose primary login is older than five minutes receives 400 MFA_REAUTH_REQUIRED instead of INVALID_MFA_PROOF.
       parameters:
         - in: header
           name: X-CSRF-Token
@@ -6726,627 +6854,6 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/POSCartPage'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-    post:
-      operationId: posOperation13
-      summary: POST /pos/carts
-      description:
-        'Requires pos.cart.manage, active OWNER membership and independently verified
-        live session MFA, including create replay. Existing tenant/branch and own-cashier
-        scope, revision and pending-payment guards remain. Failed operations return
-        no cart and roll back business/audit effects; uncertain commits require reconciliation.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - $ref: '#/components/parameters/CSRF'
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema: *a1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/POSCartInput'
-      responses:
-        '201':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSCart'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/checkouts:
-    get:
-      operationId: posOperation5
-      summary: GET /pos/checkouts
-      description:
-        'Permission: pos.checkout. Active OWNER and independent live TOTP MFA
-        are required. Missing or invalid authentication returns 401 UNAUTHENTICATED;
-        a live primary-only session returns 403 MFA_REQUIRED. Tenant/branch and
-        existing cashier ownership rules apply before pagination. Assurance and
-        cancellation are checked after reads; failed reads return no partial page.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - name: branch_id
-          in: query
-          required: false
-          schema: &a1
-            type: string
-            format: uuid
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-        - name: page_size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-        - name: status
-          in: query
-          required: false
-          schema: &a2
-            type: string
-        - name: terminal_id
-          in: query
-          required: false
-          schema: *a1
-        - name: search
-          in: query
-          required: false
-          schema: *a2
-      responses:
-        '200':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSCheckoutPage'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/barcodes/{code}:
-    get:
-      operationId: posOperation6
-      summary: GET /pos/barcodes/{code}
-      description:
-        'Permission: pos.access. Active OWNER and independent live TOTP MFA
-        are required. Missing or invalid authentication returns 401 UNAUTHENTICATED;
-        a live primary-only session returns 403 MFA_REQUIRED. Tenant/branch and
-        existing cashier ownership rules apply before pagination. Assurance and
-        cancellation are checked after reads; failed reads return no partial page.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - name: code
-          in: path
-          required: true
-          schema: &a1
-            type: string
-        - name: branch_id
-          in: query
-          required: false
-          schema: &a2
-            type: string
-            format: uuid
-        - name: page
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-        - name: page_size
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-        - name: status
-          in: query
-          required: false
-          schema: *a1
-        - name: terminal_id
-          in: query
-          required: true
-          schema: *a2
-        - name: search
-          in: query
-          required: false
-          schema: *a1
-      responses:
-        '200':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSProductPage'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/payment-methods:
-    get:
-      operationId: posOperation7
-      summary: GET /pos/payment-methods
-      description:
-        'Permission: pos.access. Tenant/branch scope; OWNER only. Manual payments require acknowledged=true and reference.
-        Completion can return RECONCILIATION_REQUIRED with durable funds evidence
-        and no sale or stock commit. No gateway or automatic refund. Requires independent live MFA and a final assurance check before private results. Missing or revoked session returns 401 UNAUTHENTICATED; primary-only session returns 403 MFA_REQUIRED. Failed or interrupted reads disclose no partial result.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-      responses:
-        '200':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      type: string
-                      enum:
-                        - CASH
-                        - QR_MANUAL
-                        - BANK_TRANSFER_MANUAL
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/terminals/{resourceId}:
-    patch:
-      operationId: posOperation9
-      summary: PATCH /pos/terminals/{resourceId}
-      description:
-        'Permission: pos.terminal.manage. Tenant/branch scope; OWNER only. Manual payments require acknowledged=true and
-        reference. Completion can return RECONCILIATION_REQUIRED with durable
-        funds evidence and no sale or stock commit. No gateway or automatic
-        refund. Independent live MFA is required for mutations and replay. Assurance is rechecked after waits, writes and result reads, before audit and commit. Missing or revoked session returns 401 UNAUTHENTICATED; primary-only session returns 403 MFA_REQUIRED. Failures return no partial data. Existing revision, exact cash, replay and pending-close rules remain enforced. A commit error requires reconciliation of the original operation; it does not prove rollback.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - name: resourceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - $ref: '#/components/parameters/CSRF'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/POSTerminalInput'
-      responses:
-        '200':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSTerminal'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/shifts/open:
-    post:
-      operationId: posOperation10
-      summary: POST /pos/shifts/open
-      description:
-        'Permission: pos.register.open. Tenant/branch scope; OWNER only. Manual payments require acknowledged=true and reference.
-        Completion can return RECONCILIATION_REQUIRED with durable funds evidence
-        and no sale or stock commit. No gateway or automatic refund. Independent live MFA is required for mutations and replay. Assurance is rechecked after waits, writes and result reads, before audit and commit. Missing or revoked session returns 401 UNAUTHENTICATED; primary-only session returns 403 MFA_REQUIRED. Failures return no partial data. Existing revision, exact cash, replay and pending-close rules remain enforced. A commit error requires reconciliation of the original operation; it does not prove rollback.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - $ref: '#/components/parameters/CSRF'
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/POSShiftInput'
-      responses:
-        '201':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSShift'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/shifts/{resourceId}:
-    get:
-      operationId: posOperation11
-      summary: GET /pos/shifts/{resourceId}
-      description: 'Permission: pos.register.history.read. Tenant/branch scope;
-        OWNER only. Manual payments require acknowledged=true
-        and reference. Completion can return RECONCILIATION_REQUIRED with durable
-        funds evidence and no sale or stock commit. No gateway or automatic
-        refund. Requires independent live MFA and a final assurance check before private results. Missing or revoked session returns 401 UNAUTHENTICATED; primary-only session returns 403 MFA_REQUIRED. Failed or interrupted reads disclose no partial result.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - name: resourceId
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSShift'
-        '400':
-          description: Invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '401':
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '403':
-          description: Permission, ownership, CSRF or Origin denied
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '404':
-          description: Resource unavailable in tenant
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '409':
-          description: Revision, stock, price, shift or payment state conflict
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '503':
-          description: Dependency unavailable
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-  /api/v1/organizations/{id}/pos/shifts/{resourceId}/close:
-    post:
-      operationId: posOperation12
-      summary: POST /pos/shifts/{resourceId}/close
-      description: 'Permission: pos.register.close (pos.register.close.other for
-        another operator). Tenant/branch scope; OWNER only.
-        Manual payments require acknowledged=true and reference. Completion can
-        return RECONCILIATION_REQUIRED with durable funds evidence and no sale or
-        stock commit. No gateway or automatic refund. Independent live MFA is required for mutations and replay. Assurance is rechecked after waits, writes and result reads, before audit and commit. Missing or revoked session returns 401 UNAUTHENTICATED; primary-only session returns 403 MFA_REQUIRED. Failures return no partial data. Existing revision, exact cash, replay and pending-close rules remain enforced. A commit error requires reconciliation of the original operation; it does not prove rollback.'
-      security:
-        - sessionCookie: []
-      parameters:
-        - $ref: '#/components/parameters/OrganizationID'
-        - name: resourceId
-          in: path
-          required: true
-          schema: &a1
-            type: string
-            format: uuid
-        - $ref: '#/components/parameters/CSRF'
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema: *a1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/POSShiftInput'
-      responses:
-        '200':
-          description: Server-authoritative result; exact string amounts
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    $ref: '#/components/schemas/POSShift'
         '400':
           description: Invalid input
           content:
@@ -18832,7 +18339,7 @@ paths:
       operationId: getRestaurantSetup
       security:
         - sessionCookie: []
-      description: Owner-only, verified-account setup progress and server-authoritative readiness. Omit branch_id for organization-scoped restaurant setup without branch, stock, terminal or shift infrastructure. Organization-scoped and explicit retained-branch reads require live session MFA, rechecked after query waits before returning private state; missing assurance returns 403 MFA_REQUIRED and invalid or expired authentication returns 401 UNAUTHENTICATED, without data. An explicit branch_id selects retained legacy setup with the same independent MFA authorization; no branch is chosen automatically. No setup data is returned for a foreign organization. Organization-scoped setup does not yet enable legacy branch-bound ordering or settlement. Organization-scoped setup writes and matching replays also require independent live MFA authorization.
+      description: Owner-only, verified-account setup progress and server-authoritative readiness. Omit branch_id for organization-scoped restaurant setup without branch, stock, terminal or shift infrastructure. Organization-scoped and explicit retained-branch reads accept a live primary session for a pre-launch draft and otherwise require live session MFA, rechecked after query waits before returning private state; missing assurance returns 403 MFA_REQUIRED and invalid or expired authentication returns 401 UNAUTHENTICATED, without data. An explicit branch_id selects retained legacy setup with the same independent MFA authorization; no branch is chosen automatically. No setup data is returned for a foreign organization. Organization-scoped setup does not yet enable legacy branch-bound ordering or settlement. Setup writes follow the same pre-launch draft rule; completion and Stripe onboarding/refresh always require live session MFA.
       parameters:
         - name: branch_id
           in: query
@@ -18859,7 +18366,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupProfile
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security:
         - sessionCookie: []
       parameters:
@@ -18984,7 +18491,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupServices
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19016,8 +18523,8 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupTables
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
-      summary: Save tables and optionally issue QR codes; native edits preserve still-active QR codes unless generation is requested.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      summary: Save tables and optionally issue QR codes; organization setup deactivates omitted tables and preserves QR codes for retained active tables unless generation is requested.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19048,7 +18555,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupMenu
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19079,7 +18586,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupPayments
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19106,12 +18613,65 @@ paths:
         '404': { $ref: '#/components/responses/AuthError' }
         '409': { $ref: '#/components/responses/AuthError' }
         '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/setup/payments/stripe/onboarding:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    post:
+      operationId: startRestaurantStripeOnboarding
+      description: Owner-only, live-session-MFA action. Creates the restaurant's Standard Stripe connected account once (country TH, PromptPay with card_payments and transfers capabilities requested as Stripe requires) or reuses the bound one, then returns a single-use Stripe-hosted onboarding URL on https connect.stripe.com. The URL is never stored or logged. No authorization transaction stays open during the Stripe call; the binding is persisted only after the owner is rechecked. A disconnected account cannot be re-onboarded in setup. Returns 503 PAYMENTS_UNAVAILABLE when the deployment has no Stripe platform configured.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '200':
+          description: Single-use Stripe onboarding link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [url]
+                    properties:
+                      url: { type: string, format: uri, pattern: '^https://connect\.stripe\.com/' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/setup/payments/stripe/refresh:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    post:
+      operationId: refreshRestaurantStripeAccount
+      description: Owner-only, live-session-MFA action. Retrieves the bound connected account from Stripe and stores its readiness. Returning from onboarding never enables payment by itself; PromptPay is ready only when Stripe reports promptpay_payments active, charges and payouts enabled and details submitted, and the account is not disconnected. The response never contains the Stripe account ID.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      responses:
+        '200':
+          description: Current connected account status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RestaurantPaymentAccountStatus' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
   /api/v1/organizations/{id}/restaurant/setup/orders:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
     put:
       operationId: saveRestaurantSetupOrders
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
+      description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19142,7 +18702,7 @@ paths:
       - $ref: '#/components/parameters/OrganizationID'
     post:
       operationId: completeRestaurantSetup
-      description: Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization. The server validates required restaurant profile, service modes, dine-in tables, payment and order settings, starts the 30-day trial and records audit state in one transaction. Store coordinates are optional and are not collected during setup. Menu items are optional and can be added after setup; missing menu items or legacy menu-step progress do not block completion. Other missing prerequisites return conflict and never fabricate readiness.
+      description: Opening the store is the MFA boundary for first-time setup. Organization-scoped and explicit retained-branch writes and matching replays require live session MFA and active OWNER permission, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization. The server validates required restaurant profile, service modes, dine-in tables, payment and order settings, starts the 30-day trial and records audit state in one transaction. Store coordinates are optional and are not collected during setup. Menu items are optional and can be added after setup; missing menu items or legacy menu-step progress do not block completion. Other missing prerequisites return conflict and never fabricate readiness.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19169,6 +18729,94 @@ paths:
         '404': { $ref: '#/components/responses/AuthError' }
         '409': { $ref: '#/components/responses/AuthError' }
         '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/profile:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    put:
+      operationId: updateRestaurantProfile
+      description: Owner with live session MFA edits a launched restaurant's name, contact details, address and confirmed map location. Requires the current setup revision; business type, code and service modes are not accepted here. contact_email, contact_phone and address must all be present (send "" to clear one); omitting any returns 400 so a partial body never erases data. Values are trimmed; CR, LF and NUL are rejected. Setup draft endpoints stay locked after launch. Records RESTAURANT_PROFILE_UPDATED.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, name, contact_email, contact_phone, address]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                contact_email: { type: string }
+                contact_phone: { type: string, maxLength: 30 }
+                address: { type: string, maxLength: 1000 }
+                location:
+                  { $ref: '#/components/schemas/RestaurantSetupLocation' }
+      responses: &completedRestaurantResponses
+        '200':
+          description: Updated setup state with the new revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/RestaurantSetupState' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '401': { $ref: '#/components/responses/AuthError' }
+        '403': { $ref: '#/components/responses/AuthError' }
+        '404': { $ref: '#/components/responses/AuthError' }
+        '409': { $ref: '#/components/responses/AuthError' }
+        '503': { $ref: '#/components/responses/AuthError' }
+  /api/v1/organizations/{id}/restaurant/services:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    put:
+      operationId: addRestaurantServices
+      description: Owner with live session MFA turns on additional service modes for a launched restaurant. Modes already on stay on (false means unchanged); use availability pauses to stop a mode temporarily. Requires the current setup revision and at least one true mode; 409 when every requested mode is already on (nothing is written or audited). Records RESTAURANT_SERVICES_ADDED.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                dine_in: { type: boolean }
+                takeaway: { type: boolean }
+                delivery: { type: boolean }
+                pickup: { type: boolean }
+      responses: *completedRestaurantResponses
+  /api/v1/organizations/{id}/restaurant/payments:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+    put:
+      operationId: addRestaurantPayments
+      description: Owner with live session MFA turns on additional payment methods for a launched restaurant. Methods already on stay on (false means unchanged). PromptPay requires a ready connected account (409 otherwise). Requires the current setup revision and at least one true method; 409 when every requested method is already on (nothing is written or audited). Records RESTAURANT_PAYMENTS_ADDED.
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision]
+              properties:
+                revision: { type: integer, minimum: 1 }
+                cash: { type: boolean }
+                bank_transfer: { type: boolean }
+                promptpay: { type: boolean }
+      responses: *completedRestaurantResponses
   /api/v1/organizations/{id}/restaurant/settings:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -19741,6 +19389,13 @@ components:
         complete: { type: boolean }
         ready: { type: boolean }
         completed: { type: boolean }
+        has_storefront:
+          type: boolean
+          description: Present as true when an organization already has storefront settings.
+        revision:
+          type: integer
+          minimum: 1
+          description: Organization-scope setup revision. Send it back to the post-launch profile, services and payments endpoints. Omitted for branch-scoped setup.
         readiness:
           type: object
           required: [ready, incomplete]
@@ -19759,6 +19414,10 @@ components:
           type: object
           properties:
             cardPayments: { type: boolean, const: false }
+            promptPay:
+              type: boolean
+              description: True only when the restaurant's Stripe connected account is ready for PromptPay.
+        payment_account: { $ref: '#/components/schemas/RestaurantPaymentAccountStatus' }
         steps:
           {
             type: array,
@@ -19943,9 +19602,12 @@ components:
     RestaurantSetupTableInput:
       type: object
       additionalProperties: false
-      required: [code, name, seats, zone_code]
+      required: [name, seats, zone_code]
       properties:
-        code: { type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{0,39}$' }
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,39}$'
+          description: Omit for a new table. Organization setup allocates a fresh code; legacy branch setup defaults to T followed by the row number.
         name: { type: string, minLength: 1, maxLength: 100 }
         seats: { type: integer, minimum: 1, maximum: 100 }
         zone_code: { type: string }
@@ -20026,11 +19688,22 @@ components:
         promptpay:
           {
             type: boolean,
-            const: false,
-            description: Unavailable until a merchant identifier can be persisted.,
+            description: Automatic PromptPay through the restaurant's Stripe connected account. Organization-level only (rejected with branch_id) and additive to cash or bank transfer; saving true returns 409 unless the account is ready.,
           }
         bank_transfer: { type: boolean }
         card: { type: boolean, const: false }
+    RestaurantPaymentAccountStatus:
+      type: object
+      additionalProperties: false
+      description: Owner-visible connected account status. Never includes the Stripe account ID or full bank details.
+      required: [connected, ready, details_submitted, disconnected]
+      properties:
+        connected: { type: boolean }
+        ready: { type: boolean }
+        details_submitted: { type: boolean }
+        disconnected: { type: boolean }
+        bank_last4: { type: string, pattern: '^[0-9]{4}$' }
+        bank_name: { type: string, maxLength: 100 }
     RestaurantSetupOrdersInput:
       type: object
       additionalProperties: false
@@ -20055,6 +19728,17 @@ components:
       additionalProperties: false
       properties:
         branch_id: { type: string, format: uuid }
+        storefront:
+          description: Optional unpublished storefront draft for organization-scope setup only. Saved atomically with launch; never replaces an existing storefront.
+          type: object
+          additionalProperties: false
+          required: [name, shipping_fee]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 200 }
+            contact_phone: { type: string, maxLength: 30 }
+            description: { type: string, maxLength: 1000 }
+            pickup_instructions: { type: string, maxLength: 1000 }
+            shipping_fee: { type: string, pattern: '^(0|[1-9][0-9]{0,5})(\.[0-9]{1,2})?$' }
     RestaurantPeriod:
       type: object
       additionalProperties: false
@@ -20303,7 +19987,14 @@ components:
       properties:
         customer_checkout_enabled:
           type: boolean
-          description: Present in public storefront settings when customer Stripe test Checkout is enabled.
+          description: Present in public storefront settings when customer online payment is enabled. Kept for one release; use payment_mode.
+        payment_mode:
+          type: string
+          enum: ['off', test, live]
+          description: Public storefront settings only. live means real PromptPay payments to the restaurant's own Stripe account; test means Stripe test mode with no real money.
+        promptpay_available:
+          type: boolean
+          description: Present as true in public storefront settings when this shop can offer PromptPay in the current payment mode. Omitted otherwise.
         rating_summary:
           type: object
           description: Present on public storefront settings. An unrated store has a null average and a zero count.
@@ -20341,8 +20032,9 @@ components:
           $ref: '#/components/schemas/StorefrontFoodCategories'
         slug:
           type: string
+          readOnly: true
           pattern: ^[a-z][a-z0-9-]{2,49}$
-          description: Optional custom URL slug. Leave empty to generate one from the store name.
+          description: Server-generated random URL slug (s-<16 hex chars>). Immutable once assigned; pre-migration slugs remain resolvable as aliases.
         name:
           type: string
           maxLength: 200
@@ -20427,7 +20119,8 @@ components:
           description: Omit to retain saved categories. Send an empty array to clear them.
         slug:
           type: string
-          pattern: ^[a-z][a-z0-9-]{2,49}$
+          deprecated: true
+          description: Deprecated and ignored by the server. Storefront slugs are generated randomly and cannot be chosen or changed by clients.
         name:
           type: string
           maxLength: 200
@@ -20893,6 +20586,18 @@ components:
             properties:
               fulfillment:
                 const: PICKUP
+        - if:
+            required: [fulfillment]
+            properties:
+              fulfillment:
+                const: DELIVERY
+          then:
+            required: [delivery_address, delivery_latitude, delivery_longitude]
+          else:
+            not:
+              anyOf:
+                - required: [delivery_latitude]
+                - required: [delivery_longitude]
       properties:
         fulfillment:
           type: string
@@ -20900,8 +20605,20 @@ components:
           default: PICKUP
         delivery_address:
           type: string
-          maxLength: 2000
-          description: Required and nonblank for DELIVERY; empty or omitted for PICKUP and dine-in.
+          maxLength: 1900
+          description: Required and nonblank for DELIVERY; empty or omitted for PICKUP and dine-in. The server stores it with a map link built from the required pin.
+        delivery_latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          writeOnly: true
+          description: Required customer map pin for DELIVERY; must be omitted otherwise. Missing or out-of-range pins return 400.
+        delivery_longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          writeOnly: true
+          description: Required customer map pin for DELIVERY; must be omitted otherwise.
         table_token:
           type: string
           pattern: ^[a-f0-9]{64}$
@@ -20934,11 +20651,18 @@ components:
       type: object
       additionalProperties: false
       required: [state, amount_minor, currency]
+      description: Never contains the connected account, Checkout Session or PaymentIntent.
       properties:
         state:
-          { type: string, enum: [REQUESTED, OPEN, PROCESSING, EXPIRED, PAID] }
+          type: string
+          enum: [REQUESTED, OPEN, PROCESSING, CHECKING, EXPIRED, PAID]
+          description: CHECKING means the 15-minute pay window ended and SmartPOS is confirming the result with Stripe; the stock hold is kept and no new payment link is offered.
         amount_minor: { type: integer, format: int64 }
         currency: { type: string }
+        pay_by:
+          type: string
+          format: date-time
+          description: UTC end of the 15-minute PromptPay window for connected payments; omitted for legacy platform test attempts.
     PublicPaymentAttemptEnvelope:
       type: object
       additionalProperties: false
@@ -23733,6 +23457,11 @@ components:
         - revision
         - variants
       properties:
+        menu_image:
+          type: string
+          contentEncoding: base64
+          maxLength: 1398104
+          description: Optional base64 JPEG or PNG, up to 1 MiB decoded and 2048 pixels per side. Re-encoded as JPEG.
         name:
           type: string
           maxLength: 200
@@ -23772,7 +23501,6 @@ components:
         - sku
         - name
         - attributes
-        - unit_id
         - cost_price
         - selling_price
         - status
@@ -23800,6 +23528,7 @@ components:
         unit_id:
           type: string
           format: uuid
+          description: When omitted, creation uses the organization’s menu count unit and updates keep the current unit.
         cost_price:
           type: string
           pattern: ^(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?$
@@ -24076,6 +23805,9 @@ components:
         - updated_at
         - variants
       properties:
+        has_menu_image:
+          type: boolean
+          description: Present and true when a food photo is stored.
         id:
           type: string
           format: uuid

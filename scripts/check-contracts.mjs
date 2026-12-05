@@ -222,6 +222,8 @@ const restaurantPaths = [
   '/setup/tables',
   '/setup/menu',
   '/setup/payments',
+  '/setup/payments/stripe/onboarding',
+  '/setup/payments/stripe/refresh',
   '/setup/orders',
   '/setup/complete',
 ].map((path) => '/api/v1/organizations/{id}/restaurant' + path);
@@ -242,6 +244,7 @@ const storefrontPaths = [
     '/payment/status',
   ].map((suffix) => '/api/v1/storefronts/{slug}' + suffix),
   '/api/v1/storefront-payments/stripe/webhook',
+  '/api/v1/storefront-payments/stripe/connect-webhook',
   ...[
     '/storefront',
     '/storefront/products',
@@ -546,6 +549,13 @@ assert.equal(
   compose.services.api.environment.STRIPE_TEST_SECRET_KEY,
   '${STRIPE_TEST_SECRET_KEY:-}',
 );
+for (const [name, value] of Object.entries({
+  STRIPE_PAYMENTS_MODE: '${STRIPE_PAYMENTS_MODE:-off}',
+  STRIPE_PLATFORM_SECRET_KEY: '${STRIPE_PLATFORM_SECRET_KEY:-}',
+  STRIPE_CONNECT_WEBHOOK_SECRET: '${STRIPE_CONNECT_WEBHOOK_SECRET:-}',
+  STRIPE_LIVE_PAYMENTS_APPROVED: '${STRIPE_LIVE_PAYMENTS_APPROVED:-}',
+}))
+  assert.equal(compose.services.api.environment[name], value, name);
 assert.equal(
   compose.services.api.environment.SINGLE_STORE_ORGANIZATION_ID,
   '${SINGLE_STORE_ORGANIZATION_ID:-}',
@@ -752,7 +762,15 @@ assert.ok(
 );
 assert.deepEqual(
   Object.keys(api.components.schemas.PublicPaymentAttempt.properties).sort(),
-  ['amount_minor', 'currency', 'state'],
+  ['amount_minor', 'currency', 'pay_by', 'state'],
+);
+assert.deepEqual(
+  api.components.schemas.PublicPaymentAttempt.properties.state.enum,
+  ['REQUESTED', 'OPEN', 'PROCESSING', 'CHECKING', 'EXPIRED', 'PAID'],
+);
+assert.deepEqual(
+  api.components.schemas.StorefrontSettings.properties.payment_mode.enum,
+  ['off', 'test', 'live'],
 );
 assert.deepEqual(
   Object.keys(

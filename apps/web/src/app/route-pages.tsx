@@ -68,11 +68,6 @@ export const OnlineOrderPage = lazy(() =>
     default: module.OnlineOrderPage,
   })),
 );
-export const StorefrontSettingsPage = lazy(() =>
-  import('../features/storefront/OnlineOrderPages').then((module) => ({
-    default: module.StorefrontSettingsPage,
-  })),
-);
 export const DashboardPage = lazy(() =>
   import('../features/dashboard/DashboardPage').then((module) => ({
     default: module.DashboardPage,
@@ -126,6 +121,11 @@ export const POSWorkspace = lazy(() =>
 export const POSTerminalPage = lazy(() =>
   import('../features/pos/POSTerminalPage').then((module) => ({
     default: module.POSTerminalPage,
+  })),
+);
+export const OnlineOrderPOS = lazy(() =>
+  import('../features/storefront/OnlineOrderPOS').then((module) => ({
+    default: module.OnlineOrderPOS,
   })),
 );
 export const HeldCartsPage = lazy(() =>

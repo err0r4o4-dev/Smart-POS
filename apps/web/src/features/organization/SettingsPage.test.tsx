@@ -199,8 +199,11 @@ it('renders the supported settings without exposing controls that cannot be save
   ).not.toBeInTheDocument();
   expect(screen.queryByText('Change logo')).not.toBeInTheDocument();
   expect(
-    screen.getByRole('link', { name: 'Go to online store settings' }),
-  ).toHaveAttribute('href', '/settings/storefront');
+    screen.queryByRole('link', { name: 'Go to online store settings' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('heading', { name: 'Online storefront settings' }),
+  ).toBeInTheDocument();
 });
 
 it('formats the current business period in the selected language and time zone', async () => {
@@ -312,10 +315,9 @@ it('links the storefront button to the store website using active slug', async (
 });
 
 it('loads the storefront link separately for each account in the same organization', async () => {
-  let calls = 0;
   mocks.posRequest.mockImplementation(async (_org, path) =>
     path === '/storefront'
-      ? { slug: ++calls === 1 ? 'first-store' : 'second-store' }
+      ? { slug: mocks.userID === 'user-1' ? 'first-store' : 'second-store' }
       : hours,
   );
   const client = new QueryClient({

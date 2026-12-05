@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
-import { OnlineOrderPage, StorefrontSettingsPage } from './OnlineOrderPages';
+import {
+  OnlineOrderPage,
+  OnlineOrdersPage,
+  StorefrontSettingsPage,
+} from './OnlineOrderPages';
 
 const mocks = vi.hoisted(() => ({
   manage: true,
@@ -56,7 +60,7 @@ const order = {
   items: [],
   events: [],
 };
-function view(settings = false) {
+function view(settings = false, orderList = false, listingsOnly = false) {
   return render(
     <QueryClientProvider
       client={
@@ -69,14 +73,21 @@ function view(settings = false) {
       }
     >
       <MemoryRouter
-        initialEntries={[settings ? '/settings/storefront' : '/orders/order']}
+        initialEntries={[
+          settings
+            ? '/settings/storefront'
+            : orderList
+              ? '/orders'
+              : '/orders/order',
+        ]}
       >
         <Routes>
           <Route
             path="/settings/storefront"
-            element={<StorefrontSettingsPage />}
+            element={<StorefrontSettingsPage listingsOnly={listingsOnly} />}
           />
           <Route path="/orders/:orderId" element={<OnlineOrderPage />} />
+          <Route path="/orders" element={<OnlineOrdersPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -88,6 +99,23 @@ beforeEach(() => {
   mocks.request.mockReset();
   mocks.request.mockImplementation(async (_org: string, path: string) =>
     path.startsWith('/pos/terminals') ? { items: [terminal] } : order,
+  );
+});
+it('filters the order table through a single status dropdown', async () => {
+  mocks.request.mockResolvedValue({ items: [order], total: 1, page_size: 20 });
+  view(false, true);
+
+  expect(await screen.findByRole('link', { name: 'WEB-TEST' })).toBeVisible();
+  expect(screen.getByRole('table')).toBeVisible();
+  fireEvent.change(screen.getByRole('combobox', { name: 'กรองสถานะ' }), {
+    target: { value: 'READY' },
+  });
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenLastCalledWith(
+      'org',
+      '/online-orders?branch_id=branch&status=READY&page=1',
+      expect.anything(),
+    ),
   );
 });
 it('allows initial store setup when settings do not exist', async () => {
@@ -106,9 +134,7 @@ it('allows initial store setup when settings do not exist', async () => {
   ).toBeVisible();
   expect(save).toBeEnabled();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText(/ชื่อใน URL/), {
-    target: { value: 'test-shop' },
-  });
+  expect(screen.getByLabelText('URL หน้าร้าน')).toHaveAttribute('readonly');
   fireEvent.change(screen.getByLabelText(/เครื่องขาย \/ สาขา/), {
     target: { value: 'terminal' },
   });
@@ -123,7 +149,6 @@ it('allows initial store setup when settings do not exist', async () => {
         method: 'PUT',
         csrf: 'csrf',
         body: expect.objectContaining({
-          slug: 'test-shop',
           terminal_id: 'terminal',
           category_codes: ['noodles', 'drinks'],
           revision: 0,
@@ -132,7 +157,7 @@ it('allows initial store setup when settings do not exist', async () => {
     ),
   );
 });
-it('allows an empty slug so the server can generate it', async () => {
+it('omits slug so the server can generate it', async () => {
   mocks.request.mockImplementation(
     async (_org: string, path: string, options: { method?: string }) => {
       if (path.startsWith('/pos/terminals')) return { items: [terminal] };
@@ -153,7 +178,7 @@ it('allows an empty slug so the server can generate it', async () => {
       '/storefront',
       expect.objectContaining({
         method: 'PUT',
-        body: expect.objectContaining({ slug: '' }),
+        body: expect.not.objectContaining({ slug: expect.anything() }),
       }),
     ),
   );
@@ -279,7 +304,7 @@ it('lets staff mark a published menu item sold out', async () => {
       return {};
     },
   );
-  view(true);
+  view(true, false, true);
   await screen.findByText('กาแฟ');
   fireEvent.click(screen.getByRole('button', { name: 'ทำเครื่องหมายหมด' }));
   await waitFor(() =>
@@ -355,9 +380,7 @@ it('saves a separate online terminal without replacing the front terminal', asyn
   );
   view(true);
   await screen.findByRole('button', { name: 'บันทึกการตั้งค่า' });
-  fireEvent.change(screen.getByLabelText(/ชื่อใน URL/), {
-    target: { value: 'test-shop' },
-  });
+  expect(screen.getByLabelText('URL หน้าร้าน')).toHaveAttribute('readonly');
   fireEvent.change(screen.getByLabelText(/เครื่องขาย \/ สาขา/), {
     target: { value: 'terminal' },
   });
@@ -513,7 +536,7 @@ it('allows preparing an order with verified payment', async () => {
     await screen.findByRole('button', { name: 'เริ่มเตรียมสินค้า' }),
   ).toBeEnabled();
 });
-it('sends READY orders to POS in the management workspace', async () => {
+it('sends existing unpaid pickup orders to their own recovery page', async () => {
   mocks.request.mockResolvedValue({
     ...order,
     status: 'READY',
@@ -522,7 +545,7 @@ it('sends READY orders to POS in the management workspace', async () => {
   view();
   expect(
     await screen.findByRole('link', { name: 'ลูกค้ามารับ · เปิดเข้า POS' }),
-  ).toHaveAttribute('href', '/pos?online_order=order');
+  ).toHaveAttribute('href', '/pos/recovery/online-order/order');
   expect(
     screen.queryByRole('button', { name: /สำเร็จ/ }),
   ).not.toBeInTheDocument();

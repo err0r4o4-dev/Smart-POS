@@ -108,11 +108,14 @@ export const organization = defineMessages({
     setupBar: 'บาร์',
     setupStoreEmail: 'อีเมลร้าน',
     setupEmailExample: 'เช่น contact@velocafe.com',
-    setupStorePhone: 'โทรศัพท์ร้าน',
-    setupPhoneExample: 'เช่น 061-507-1665',
+    setupStorePhone: 'หมายเลขโทรศัพท์ร้าน',
+    setupPhoneExample: 'เช่น 081-234-5678',
     setupStoreAddress: 'บ้านเลขที่ / เลขที่ตั้งร้าน',
     setupAddressExample: 'เช่น 99/9 หมู่ 3 ถนน...',
     setupStoreDescription: 'คำอธิบายร้าน',
+    setupAddStorefrontDraft: 'เตรียมข้อมูลหน้าร้านออนไลน์',
+    setupStorefrontDraftHelp: 'ไม่บังคับ ระบบจะบันทึกฉบับร่างเมื่อเปิดร้าน โดยยังไม่เผยแพร่หรือเปิดรับออเดอร์',
+    setupStorefrontInvalid: 'กรุณากรอกชื่อหน้าร้านและค่าจัดส่งเป็นจำนวนเงินที่ถูกต้อง',
     setupDescriptionExample:
       'เช่น ร้านอาหารและคาเฟ่ อาหารไทย เครื่องดื่ม และเบเกอรี่',
     setupServiceModes: 'รูปแบบบริการ',
@@ -138,7 +141,7 @@ export const organization = defineMessages({
     setupTablesEmpty:
       'ยังไม่มีโต๊ะ เพิ่มอย่างน้อยหนึ่งโต๊ะสำหรับบริการทานที่ร้าน',
     setupSavedTablesHint:
-      'ลบได้เฉพาะโต๊ะที่เพิ่มใหม่และยังไม่บันทึก โต๊ะที่บันทึกแล้วจะไม่ถูกลบในหน้านี้',
+      'เมื่อบันทึก โต๊ะที่ลบจะหยุดใช้งานและสแกน QR เดิมไม่ได้',
     setupZoneNamesInvalid:
       'ชื่อโซนต้องไม่ว่างหรือซ้ำกัน และยาวไม่เกิน 100 ตัวอักษร',
     setupDineIn: 'ทานที่ร้าน',
@@ -155,7 +158,20 @@ export const organization = defineMessages({
     setupCash: 'เงินสด',
     setupTransfer: 'โอนเงิน',
     setupAvailable: 'พร้อมใช้งาน',
-    setupPromptpayUnavailable: 'ยังไม่พร้อมใช้งาน · ต้องตั้งค่า Merchant ID',
+    setupPromptpayUnavailable: 'ยังไม่พร้อมใช้งาน · ยังไม่ได้เชื่อม Stripe',
+    setupStripeConnect: 'เชื่อมบัญชี Stripe',
+    setupStripeConnectPrompt:
+      'ต้องเชื่อมบัญชี Stripe เพื่อรับเงินพร้อมเพย์ เมื่อเปิดรับเงินจริง Stripe จะโอนยอดเข้าบัญชีธนาคารของร้านตามรอบโอน',
+    setupStripeConnectGo: 'ไปกรอกข้อมูลที่ Stripe',
+    setupStripeConnectCancel: 'ยกเลิก',
+    setupStripeConnecting: 'กำลังเปิด Stripe…',
+    setupStripeReview: 'Stripe กำลังตรวจสอบข้อมูล',
+    setupStripeReady: 'พร้อมรับเงินเข้า {bank} ••••{last4}',
+    setupStripeReadyNoBank:
+      'พร้อมรับเงิน · ดูบัญชีรับเงินได้ใน Stripe Dashboard',
+    setupStripeDisconnected: 'บัญชี Stripe ถูกยกเลิกการเชื่อมต่อ',
+    setupStripeFee: 'Stripe หักค่าธรรมเนียมต่อรายการจากยอดที่ร้านได้รับ',
+    setupStripeError: 'เชื่อมบัญชี Stripe ไม่สำเร็จ กรุณาลองใหม่',
     setupCardUnavailable: 'ยังไม่พร้อมใช้งาน · รอเชื่อมต่อผู้ให้บริการ',
     setupUnavailable: 'ยังไม่พร้อม',
     setupCard: 'บัตรเครดิต',
@@ -166,7 +182,7 @@ export const organization = defineMessages({
     setupNameRequired: 'กรอกชื่อร้านให้ครบ',
     setupNameTooLong: 'ชื่อร้านต้องไม่เกิน 200 ตัวอักษร',
     setupNameInvalid: 'ชื่อร้านมีอักขระที่ไม่อนุญาต',
-    setupPhoneRequired: 'กรอกโทรศัพท์ร้าน',
+    setupPhoneRequired: 'กรุณากรอกหมายเลขโทรศัพท์ร้าน',
     setupAddressRequired: 'กรอกบ้านเลขที่ / เลขที่ตั้งร้าน',
     setupPhoneInvalid: 'กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง เช่น 0812345678',
     setupRestaurantOnly:
@@ -280,6 +296,24 @@ export const organization = defineMessages({
     settingsClosingRange: 'เวลาปิดร้าน {time} น.',
     settingsCycleExplanation:
       'เปลี่ยนรอบตามเวลาปิดร้านที่ตั้งไว้ ไม่ล้างสต็อก ไม่ลบประวัติ และไม่ต้องรีเซ็ตตอน 00:00',
+    settingsOfferings: 'บริการและการชำระเงิน',
+    settingsOfferingsHelp:
+      'เปิดใช้เพิ่มได้ แต่ที่เปิดไว้แล้วปิดหรือแก้ไม่ได้ หากต้องการหยุดชั่วคราว ให้ใช้การพักรับออเดอร์',
+    settingsServiceModes: 'รูปแบบบริการ',
+    settingsPaymentMethods: 'ช่องทางชำระเงิน',
+    settingsOfferingOn: 'เปิดแล้ว',
+    settingsOfferingEnable: 'เปิดใช้ {name}',
+    settingsOfferingAdded: 'เปิดใช้ {name} แล้ว',
+    settingsOfferingConfirm:
+      'เปิดใช้ {name} ใช่ไหม? เมื่อเปิดแล้วจะปิดหรือแก้ไขภายหลังไม่ได้',
+    settingsPromptPayNeedsAccount:
+      'ต้องเชื่อมบัญชีรับเงินให้พร้อมก่อนจึงจะเปิดพร้อมเพย์ได้',
+    settingsNeedsLaunch: 'แก้ไขได้หลังเปิดร้านแล้ว',
+    settingsLocationTitle: 'ที่อยู่และตำแหน่งบนแผนที่',
+    settingsLocationHelp:
+      'ใช้แสดงที่ตั้งร้านและจุดรับสินค้า ยืนยันตำแหน่งก่อนบันทึก',
+    settingsSaveLocation: 'บันทึกที่อยู่และตำแหน่ง',
+    settingsLocationSaved: 'บันทึกที่อยู่และตำแหน่งแล้ว',
     checkingOrganizationPermissions: 'กำลังตรวจสอบสิทธิ์องค์กร…',
     organization: 'องค์กร',
     activeOrganization: 'องค์กรที่ใช้งาน',
@@ -484,11 +518,14 @@ export const organization = defineMessages({
     setupBar: 'Bar',
     setupStoreEmail: 'Store email',
     setupEmailExample: 'For example, contact@example.com',
-    setupStorePhone: 'Store phone',
-    setupPhoneExample: 'For example, 061-507-1665',
+    setupStorePhone: 'Store phone number',
+    setupPhoneExample: 'For example, 081-234-5678',
     setupStoreAddress: 'House number / store address',
     setupAddressExample: 'For example, 99/9 Moo 3, ...',
     setupStoreDescription: 'Store description',
+    setupAddStorefrontDraft: 'Prepare online storefront details',
+    setupStorefrontDraftHelp: 'Optional. Launch saves a draft without publishing the storefront or accepting orders.',
+    setupStorefrontInvalid: 'Enter a storefront name and a valid delivery fee.',
     setupDescriptionExample:
       'For example, a restaurant and cafe serving food and drinks',
     setupServiceModes: 'Service modes',
@@ -513,7 +550,7 @@ export const organization = defineMessages({
     setupTablesEmpty:
       'No tables yet. Add at least one table for dine-in service.',
     setupSavedTablesHint:
-      'Only new, unsaved tables can be removed here. Saved tables are kept.',
+      'Saving removes those tables from service and disables their existing QR codes.',
     setupZoneNamesInvalid:
       'Zone names must be unique, non-empty and no longer than 100 characters',
     setupDineIn: 'Dine in',
@@ -531,7 +568,21 @@ export const organization = defineMessages({
     setupCash: 'Cash',
     setupTransfer: 'Bank transfer',
     setupAvailable: 'Available',
-    setupPromptpayUnavailable: 'Unavailable · Merchant ID required',
+    setupPromptpayUnavailable: 'Unavailable · Stripe not connected',
+    setupStripeConnect: 'Connect Stripe account',
+    setupStripeConnectPrompt:
+      'Connect a Stripe account to accept PromptPay. For live payments, Stripe pays out to the restaurant’s bank account on its payout schedule.',
+    setupStripeConnectGo: 'Continue to Stripe',
+    setupStripeConnectCancel: 'Cancel',
+    setupStripeConnecting: 'Opening Stripe…',
+    setupStripeReview: 'Stripe is reviewing your details',
+    setupStripeReady: 'Ready to receive into {bank} ••••{last4}',
+    setupStripeReadyNoBank:
+      'Ready to receive · see the payout account in your Stripe Dashboard',
+    setupStripeDisconnected: 'Stripe account disconnected',
+    setupStripeFee:
+      'Stripe deducts a per-payment fee from what the restaurant receives',
+    setupStripeError: 'Could not connect Stripe. Please try again.',
     setupCardUnavailable: 'Unavailable · payment provider connection required',
     setupUnavailable: 'Unavailable',
     setupCard: 'Credit card',
@@ -658,6 +709,24 @@ export const organization = defineMessages({
     settingsClosingRange: 'Closing time: {time}',
     settingsCycleExplanation:
       'The business day changes at the configured closing time. Stock and history are retained, with no midnight reset.',
+    settingsOfferings: 'Services and payments',
+    settingsOfferingsHelp:
+      'You can turn more on, but anything already on cannot be turned off or changed. To stop temporarily, pause ordering instead.',
+    settingsServiceModes: 'Service modes',
+    settingsPaymentMethods: 'Payment methods',
+    settingsOfferingOn: 'On',
+    settingsOfferingEnable: 'Turn on {name}',
+    settingsOfferingAdded: '{name} turned on',
+    settingsOfferingConfirm:
+      'Turn on {name}? Once on, it cannot be turned off or changed later.',
+    settingsPromptPayNeedsAccount:
+      'Connect a ready payout account before turning on PromptPay.',
+    settingsNeedsLaunch: 'Available after the restaurant opens',
+    settingsLocationTitle: 'Address and map location',
+    settingsLocationHelp:
+      'Shown as the store and pickup location. Confirm the location before saving.',
+    settingsSaveLocation: 'Save address and location',
+    settingsLocationSaved: 'Address and location saved',
     checkingOrganizationPermissions: 'Checking organization permissions…',
     organization: 'Organization',
     activeOrganization: 'Active organization',

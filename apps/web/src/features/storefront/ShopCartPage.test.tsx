@@ -7,12 +7,46 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderInEnglish } from '../../test/render';
 import { StorefrontError } from '../../lib/storefront-api';
 import { ShopCartPage } from './ShopCartPage';
 
 const request = vi.hoisted(() => vi.fn());
+const leafletMock = vi.hoisted(() => {
+  let clickHandler:
+    | ((event: {
+        latlng: { wrap: () => { lat: number; lng: number } };
+      }) => void)
+    | undefined;
+  const mapInstance = {
+    setView: vi.fn(() => mapInstance),
+    on: vi.fn((event: string, handler: typeof clickHandler) => {
+      if (event === 'click') clickHandler = handler;
+      return mapInstance;
+    }),
+    panTo: vi.fn(),
+    remove: vi.fn(),
+  };
+  const markerInstance = {
+    setLatLng: vi.fn(() => markerInstance),
+    setOpacity: vi.fn(() => markerInstance),
+    addTo: vi.fn(() => markerInstance),
+  };
+  const tileLayerInstance = {
+    on: vi.fn(() => tileLayerInstance),
+    addTo: vi.fn(() => tileLayerInstance),
+  };
+  return {
+    map: vi.fn(() => mapInstance),
+    marker: vi.fn(() => markerInstance),
+    tileLayer: vi.fn(() => tileLayerInstance),
+    divIcon: vi.fn(),
+    triggerClick: (lat: number, lng: number) =>
+      clickHandler?.({ latlng: { wrap: () => ({ lat, lng }) } }),
+  };
+});
+vi.mock('leaflet', () => leafletMock);
 vi.mock('../../lib/storefront-api', async (original) => ({
   ...(await original<typeof import('../../lib/storefront-api')>()),
   storefrontRequest: request,
@@ -52,6 +86,11 @@ function view(
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+async function chooseDelivery() {
+  const delivery = await screen.findByRole('button', { name: 'จัดส่ง' });
+  await waitFor(() => expect(delivery).toBeEnabled());
+  fireEvent.click(delivery);
 }
 beforeEach(() => {
   localStorage.clear();
@@ -144,7 +183,7 @@ it('titles the cart with the store name and a way back to add more', async () =>
   ).toHaveAttribute('href', `/shop/test-shop?table=${token}`);
 });
 
-it('offers fulfillment as labelled option cards that follow the table and delivery rules', async () => {
+it('offers pickup and delivery for online orders without a table', async () => {
   view();
   const group = within(
     await screen.findByRole('group', { name: 'วิธีรับอาหาร' }),
@@ -153,12 +192,11 @@ it('offers fulfillment as labelled option cards that follow the table and delive
     'aria-pressed',
     'true',
   );
-  const dineIn = group.getByRole('button', { name: 'ทานที่ร้าน' });
-  expect(dineIn).toBeDisabled();
-  expect(dineIn).toHaveAccessibleDescription(
-    'สแกน QR ที่โต๊ะเพื่อเลือกทานที่ร้าน',
-  );
   expect(await group.findByRole('button', { name: 'จัดส่ง' })).toBeEnabled();
+  expect(group.queryByRole('button', { name: 'ทานที่ร้าน' })).toBeNull();
+  expect(
+    screen.queryByText('สแกน QR ที่โต๊ะเพื่อเลือกทานที่ร้าน'),
+  ).not.toBeInTheDocument();
 });
 
 it('locks a table QR cart to dine-in and hides delivery', async () => {
@@ -175,7 +213,7 @@ it('locks a table QR cart to dine-in and hides delivery', async () => {
   expect(group.queryByRole('button', { name: 'จัดส่ง' })).toBeNull();
 });
 
-it('hides delivery when the store does not deliver', async () => {
+it('disables delivery with a reason when the store does not deliver', async () => {
   request.mockImplementation(async () => ({
     accepting_orders: true,
     delivery_enabled: false,
@@ -185,7 +223,9 @@ it('hides delivery when the store does not deliver', async () => {
     await screen.findByRole('group', { name: 'วิธีรับอาหาร' }),
   );
   await waitFor(() => expect(request).toHaveBeenCalled());
-  expect(group.queryByRole('button', { name: 'จัดส่ง' })).toBeNull();
+  const delivery = group.getByRole('button', { name: 'จัดส่ง' });
+  expect(delivery).toBeDisabled();
+  expect(delivery).toHaveAccessibleDescription('ร้านนี้ยังไม่เปิดบริการจัดส่ง');
 });
 
 it('navigates to checkout and allows returning to cart', async () => {
@@ -232,6 +272,7 @@ it('allows QR dine-in review and preserves the token in the quote and order', as
   fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
     target: { value: '0800000000' },
   });
+  fireEvent.click(screen.getByRole('radio', { name: 'ชำระเงินที่ร้าน' }));
   fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.click(
     screen.getByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' }),
@@ -257,13 +298,18 @@ it('allows QR dine-in review and preserves the token in the quote and order', as
     }),
   );
 });
-it('quotes and submits delivery with the customer address', async () => {
+it('requires a map pin before submitting a delivery order', async () => {
   view();
-  fireEvent.click(await screen.findByRole('button', { name: 'จัดส่ง' }));
+  await chooseDelivery();
   fireEvent.click(
     screen.getByRole('button', { name: 'ตรวจสอบรายการและยอดล่าสุด' }),
   );
-  await screen.findByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' });
+  const submit = await screen.findByRole('button', {
+    name: 'ยืนยันและส่งคำสั่งซื้อ',
+  });
+  expect(
+    screen.getByRole('group', { name: 'ปักหมุดตำแหน่งจัดส่ง *' }),
+  ).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
     target: { value: 'Guest' },
   });
@@ -273,6 +319,51 @@ it('quotes and submits delivery with the customer address', async () => {
   fireEvent.change(screen.getByLabelText('ที่อยู่จัดส่งโดยละเอียด'), {
     target: { value: '123 Bangkok' },
   });
+  fireEvent.click(screen.getByRole('radio', { name: 'ชำระเงินที่ร้าน' }));
+  fireEvent.click(screen.getByRole('checkbox'));
+  expect(submit).toBeDisabled();
+  expect(
+    screen.getByText('กรุณาปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนยืนยันคำสั่งซื้อ'),
+  ).toBeInTheDocument();
+  fireEvent.submit(submit.closest('form')!);
+  expect(request).not.toHaveBeenCalledWith(
+    '/test-shop/orders',
+    expect.anything(),
+  );
+  await waitFor(() => expect(leafletMock.map).toHaveBeenCalled());
+  act(() => leafletMock.triggerClick(13.8, 100.6));
+  expect(submit).toBeEnabled();
+  expect(request).toHaveBeenCalledWith(
+    '/test-shop/quote',
+    expect.objectContaining({
+      body: expect.objectContaining({ fulfillment: 'DELIVERY' }),
+    }),
+  );
+});
+
+it('attaches the pinned map location to the delivery address', async () => {
+  view();
+  await chooseDelivery();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'ตรวจสอบรายการและยอดล่าสุด' }),
+  );
+  await screen.findByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' });
+  expect(screen.getByLabelText('แผนที่ตำแหน่งจัดส่ง')).toBeInTheDocument();
+  await waitFor(() => expect(leafletMock.map).toHaveBeenCalled());
+  act(() => leafletMock.triggerClick(13.8, 100.6));
+  expect(
+    screen.getByText('ปักหมุดแล้ว 13.800000, 100.600000'),
+  ).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+    target: { value: 'Guest' },
+  });
+  fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+    target: { value: '0800000000' },
+  });
+  fireEvent.change(screen.getByLabelText('ที่อยู่จัดส่งโดยละเอียด'), {
+    target: { value: '123 Bangkok' },
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'ชำระเงินที่ร้าน' }));
   fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.click(
     screen.getByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' }),
@@ -282,18 +373,44 @@ it('quotes and submits delivery with the customer address', async () => {
       '/test-shop/orders',
       expect.objectContaining({
         body: expect.objectContaining({
-          fulfillment: 'DELIVERY',
           delivery_address: '123 Bangkok',
+          delivery_latitude: 13.8,
+          delivery_longitude: 100.6,
         }),
       }),
     ),
   );
-  expect(request).toHaveBeenCalledWith(
-    '/test-shop/quote',
-    expect.objectContaining({
-      body: expect.objectContaining({ fulfillment: 'DELIVERY' }),
-    }),
+});
+
+it('uses the device location only after the customer asks', async () => {
+  const getCurrentPosition = vi.fn(
+    (success: (position: GeolocationPosition) => void) =>
+      success({
+        coords: { latitude: 13.7, longitude: 100.5 },
+      } as GeolocationPosition),
   );
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    geolocation: { getCurrentPosition },
+  });
+  try {
+    view();
+    await chooseDelivery();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'ตรวจสอบรายการและยอดล่าสุด' }),
+    );
+    const useCurrent = await screen.findByRole('button', {
+      name: 'ใช้ตำแหน่งปัจจุบัน',
+    });
+    expect(getCurrentPosition).not.toHaveBeenCalled();
+    fireEvent.click(useCurrent);
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText('ปักหมุดแล้ว 13.700000, 100.500000'),
+    ).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 it('opens payment for the saved order and keeps its identity if payment cannot start', async () => {
@@ -307,7 +424,11 @@ it('opens payment for the saved order and keeps its identity if payment cannot s
       };
     if (path.endsWith('/orders')) return { id: options.key };
     if (path.endsWith('/payment/checkout')) throw new Error('Payment offline');
-    return { accepting_orders: true, customer_checkout_enabled: true };
+    return {
+      accepting_orders: true,
+      customer_checkout_enabled: true,
+      promptpay_available: true,
+    };
   });
   view('', false, '/shop/test-shop/checkout');
   const confirm = await screen.findByRole('button', {
@@ -319,7 +440,7 @@ it('opens payment for the saved order and keeps its identity if payment cannot s
   fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
     target: { value: '0800000000' },
   });
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('radio', { name: /พร้อมเพย์/ }));
   fireEvent.click(confirm);
   await screen.findByText('Payment offline');
   const order = request.mock.calls.find(([path]) =>
@@ -328,6 +449,18 @@ it('opens payment for the saved order and keeps its identity if payment cannot s
   expect(request).toHaveBeenCalledWith('/test-shop/payment/checkout', {
     body: { order_id: order.key, access_token: order.body.access_token },
   });
+  const saved = JSON.parse(
+    localStorage.getItem('shop-saved-orders:v1') ?? '[]',
+  );
+  expect(saved).toEqual([
+    {
+      slug: 'test-shop',
+      orderId: order.key,
+      token: order.body.access_token,
+      onlinePayment: true,
+      savedAt: expect.any(Number),
+    },
+  ]);
   fireEvent.click(
     screen.getByRole('button', { name: 'ลองเปิดหน้าชำระเงินอีกครั้ง' }),
   );
@@ -486,7 +619,7 @@ it('keeps the quoted delivery total as a heading', async () => {
       : { accepting_orders: true, delivery_enabled: true },
   );
   view();
-  fireEvent.click(await screen.findByRole('button', { name: 'จัดส่ง' }));
+  await chooseDelivery();
   fireEvent.click(
     screen.getByRole('button', { name: 'ตรวจสอบรายการและยอดล่าสุด' }),
   );
@@ -506,7 +639,7 @@ it('shows delivery fee copy without the pickup-only disclaimer', async () => {
       : { accepting_orders: true, delivery_enabled: true },
   );
   view();
-  fireEvent.click(await screen.findByRole('button', { name: 'จัดส่ง' }));
+  await chooseDelivery();
   fireEvent.click(
     screen.getByRole('button', { name: 'ตรวจสอบรายการและยอดล่าสุด' }),
   );
@@ -523,14 +656,158 @@ it('shows delivery fee copy without the pickup-only disclaimer', async () => {
 
 it('requires a QR token for dine-in and never submits an example table', async () => {
   view();
-  const dineIn = screen.getByRole('button', { name: 'ทานที่ร้าน' });
-  expect(dineIn).toBeDisabled();
-  fireEvent.click(dineIn);
-  expect(dineIn).toHaveAttribute('aria-pressed', 'false');
+  await screen.findByRole('group', { name: 'วิธีรับอาหาร' });
+  expect(
+    screen.queryByRole('button', { name: 'ทานที่ร้าน' }),
+  ).not.toBeInTheDocument();
   expect(request).not.toHaveBeenCalledWith(
     '/test-shop/quote',
     expect.objectContaining({
       body: expect.objectContaining({ table_token: expect.anything() }),
     }),
   );
+});
+
+describe('checkout payment mode wording', () => {
+  function mode(settings: Record<string, unknown>) {
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/quote'))
+        return {
+          quote_id: 'quote',
+          items: [],
+          estimated_total: '10.00',
+          currency: 'THB',
+        };
+      return { accepting_orders: true, ...settings };
+    });
+  }
+
+  it('requires the available shop payment method before sending an order', async () => {
+    mode({ payment_mode: 'test', promptpay_available: true });
+    view('', false, '/shop/test-shop/checkout');
+    const submit = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: '0800000000' },
+    });
+    const group = screen.getByRole('group', { name: 'ช่องทางชำระเงิน' });
+    const promptpay = within(group).getByRole('radio', { name: /พร้อมเพย์/ });
+    expect(within(group).getAllByRole('radio')).toEqual([promptpay]);
+    expect(promptpay).not.toBeChecked();
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest('form')!);
+    expect(request.mock.calls.some(([path]) => path.endsWith('/orders'))).toBe(
+      false,
+    );
+    fireEvent.click(promptpay);
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(
+        request.mock.calls.some(([path]) => path.endsWith('/orders')),
+      ).toBe(true),
+    );
+  });
+
+  it('blocks order submission before checkout when the shop cannot take PromptPay', async () => {
+    mode({ payment_mode: 'live', promptpay_available: false });
+    view('', false, '/shop/test-shop/checkout');
+    expect(
+      await screen.findByText('ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์'),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('radio', { name: /พร้อมเพย์/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' }),
+    ).toBeDisabled();
+  });
+
+  it('asks for real PromptPay consent in live mode', async () => {
+    mode({
+      customer_checkout_enabled: true,
+      payment_mode: 'live',
+      promptpay_available: true,
+    });
+    view('', false, '/shop/test-shop/checkout');
+    expect(
+      await screen.findByRole('checkbox', {
+        name: 'ฉันยืนยันคำสั่งซื้อและจะชำระด้วยพร้อมเพย์',
+      }),
+    ).toBeRequired();
+  });
+
+  it('submits an order in test mode without requiring a confirmation checkbox', async () => {
+    mode({
+      customer_checkout_enabled: true,
+      payment_mode: 'test',
+      promptpay_available: true,
+    });
+    view('', false, '/shop/test-shop/checkout');
+    const submit = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: '0800000000' },
+    });
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: /พร้อมเพย์/ }));
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/test-shop/orders',
+        expect.objectContaining({
+          body: expect.objectContaining({ quote_id: 'quote' }),
+        }),
+      ),
+    );
+  });
+
+  it('explains when the restaurant cannot take online payment', async () => {
+    request.mockImplementation(async (path: string, options) => {
+      if (path.endsWith('/quote'))
+        return {
+          quote_id: 'quote',
+          items: [],
+          estimated_total: '10.00',
+          currency: 'THB',
+        };
+      if (path.endsWith('/orders')) return { id: options.key };
+      if (path.endsWith('/payment/checkout'))
+        throw new StorefrontError(
+          409,
+          'PAYMENTS_UNAVAILABLE',
+          'restaurant payments are not ready',
+        );
+      return {
+        accepting_orders: true,
+        customer_checkout_enabled: true,
+        payment_mode: 'live',
+        promptpay_available: true,
+      };
+    });
+    view('', false, '/shop/test-shop/checkout');
+    const confirm = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: '0800000000' },
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'พร้อมเพย์' }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(confirm);
+    expect(
+      await screen.findByText('ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์'),
+    ).toBeVisible();
+  });
 });

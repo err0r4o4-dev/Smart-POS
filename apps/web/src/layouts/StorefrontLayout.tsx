@@ -11,7 +11,6 @@ import {
 import { ArrowLeft } from 'lucide-react';
 import { paths } from '../app/routes';
 import { LandingFooter } from '../features/landing/LandingFooter';
-import { LandingHeader } from '../features/landing/LandingHeader';
 import { useShopCart } from '../features/storefront/shop-cart';
 import { CustomerHeader } from '../features/storefront/CustomerHeader';
 import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
@@ -34,7 +33,8 @@ export function StorefrontLayout() {
   const directory = !slug && searchParams.get('view') !== 'cart';
   const shopIndex = useMatch({ path: paths.shop, end: true });
   const catalog = useMatch({ path: `${paths.shop}/:slug`, end: true });
-  const discovery = Boolean(shopIndex) && directory;
+  const discovery =
+    Boolean(shopIndex) && directory && searchParams.get('view') !== 'orders';
   const tableQuery = searchParams.has('table')
     ? `?${searchParams.toString()}`
     : '';
@@ -55,15 +55,11 @@ export function StorefrontLayout() {
       <a className="skip-link" href="#main-content">
         {t('pos.skipToContent')}
       </a>
-      {directory ? (
-        <LandingHeader variant="directory" />
-      ) : (
-        <CustomerHeader
-          slug={slug}
-          tableQuery={tableQuery}
-          cartCount={cart.items.length}
-        />
-      )}
+      <CustomerHeader
+        slug={slug}
+        tableQuery={tableQuery}
+        cartCount={cart.items.length}
+      />
       <main
         id="main-content"
         className={
@@ -116,13 +112,7 @@ export function StorefrontLayout() {
               language === 'th' ? 'ข้อมูลแพลตฟอร์ม' : 'Platform links'
             }
           >
-            <Link to={paths.help}>
-              {language === 'th' ? 'เงื่อนไขการให้บริการ' : 'Terms of Service'}
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link to={paths.help}>
-              {language === 'th' ? 'นโยบายความเป็นส่วนตัว' : 'Privacy Policy'}
-            </Link>
+            <Link to={paths.faq}>{t('landing.footerFaqShort')}</Link>
           </nav>
         </footer>
       )}

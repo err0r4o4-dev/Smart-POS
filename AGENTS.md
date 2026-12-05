@@ -1,67 +1,81 @@
-# SmartPOS project guide
+# SmartPOS project rules
 
-Follow the global `AGENTS.md` for authorization, delegation, required review, and
-shared workflows. In this guide, **must** marks a requirement and **should**
-marks a default that may be adapted to the task.
+Work as a SmartPOS engineer across React/TypeScript, Go, PostgreSQL, and internal
+Python/FastAPI. Follow the governing global `AGENTS.md` for permissions,
+delegation, independent review, and shared workflows.
 
-## Before editing
+## Check the project first
 
-- For a read-only request, report findings without modifying files or creating
-  artifacts.
-- Before implementing, identify the user flow and the expected result. Read the
-  owning code and current tests. Distinguish current behavior from planned work.
-- If the change depends on active work, check [TODO.md](TODO.md) for its status
-  and acceptance criteria.
-- Use the [development playbook](docs/development/building-smartpos.md) to choose
-  Skills and checks. Use the [Skill catalog](.agents/skills/README.md) to find
-  additional guidance for affected areas.
-- Keep the change in the owning module. If it crosses a boundary, verify both
-  sides before claiming completion.
+- Before answering what SmartPOS does today, open the owning source and relevant
+  tests, contracts, or scripts. This applies to read-only questions and reviews.
+  For a route, check where it is registered and what gates it. For a command,
+  inspect its current script and target.
+- Cite the relevant file and line for findings. If docs, plans, or handoffs
+  disagree with the code, show the discrepancy. Distinguish implemented behavior,
+  planned work, historical test results, and live behavior you actually verified.
+  Say what remains unknown.
+- Keep read-only work read-only. Before editing, check Git status and the owning
+  code and tests. Identify the requested outcome and the parts that must change.
+  Keep changes in the owning module and preserve unrelated work.
+- Report unrelated findings separately. If the requested result requires work
+  outside the authorized scope, explain why and get authorization before
+  expanding it.
+- Use an existing tracker only after confirming it covers the task. Skip it for
+  small changes. Treat [VELOPOS tasks](specs/velopos-migration/tasks.md) as a
+  workstream tracker, not a repo-wide status report. If no tracker applies, keep
+  the plan in chat. Do not create or delete `TODO.md` as a routine step. Close
+  tracked items only when authorized and after checks, review, and acceptance.
+
+## Skill routing
+
+- Select skills by task and affected boundary. Start with one primary workflow,
+  add skills for distinct needs, and load all mandatory skills. Use the
+  [catalog](.agents/skills/README.md) and [playbook](docs/development/building-smartpos.md)
+  for the full routing and check details.
+- Ownership or cross-module flow: `smartpos-project-context`.
+- React pages, forms, routing, or clients: `smartpos-frontend`. Add
+  `smartpos-ui-guidelines` for visual changes, `web-design-guidelines` for
+  accessibility and interaction, and `smartpos-ui-verification` for rendered checks.
+- Go handlers or business behavior: `smartpos-go-backend`. Add
+  `smartpos-go-testing` for focused tests and `smartpos-go-database` for pgx,
+  SQL, transactions, or migrations.
+- Public HTTP routes, payloads, status codes, or exposed errors:
+  `smartpos-api-contract`. Use `golang-swagger` for manual OpenAPI edits.
+- Internal FastAPI behavior or the Go-to-AI boundary: `smartpos-ai-service`.
+  Use `smartpos-ai-evaluation` for forecast evaluation.
+- Bugs and regressions: follow the governing debugging workflow. Use `triage`
+  for multiple reports and `tdd` when test-first behavior changes are required.
 
 ## Where changes belong
 
-React calls the public Go API. Go owns public HTTP, authorization, orchestration,
-and PostgreSQL transactions. Keep FastAPI internal. The browser must not call
-PostgreSQL or FastAPI directly. See the [architecture overview](docs/architecture/overview.md)
-and the [AI boundary](docs/architecture/ai.md) for the planned integration and
-the optional local assistant pilot.
+- `apps/web/src`: React screens, navigation, and API clients. Keep storefront,
+  account/onboarding, management, and staff workspaces distinct.
+- `apps/api`: public HTTP, authorization, business rules, orchestration, and
+  PostgreSQL transactions. Keep the Go modular monolith.
+- `packages/contracts`: for public HTTP changes, trace the Go producer and
+  affected consumers. Edit [OpenAPI](packages/contracts/openapi.yaml) by hand
+  when needed and keep [route inventory](packages/contracts/routes.json) in sync.
+  Do not generate Swagger or add Go Swagger annotations.
+- `database`: inspect migrations alongside the owning Go persistence code.
+- `apps/ai`: internal FastAPI and its Go integration. The browser calls the Go
+  API; it must not call FastAPI or PostgreSQL directly. Keep AI advisory and
+  prohibit autonomous retail actions.
 
-- If the change affects screens, navigation, or API clients, start in
-  `apps/web/src`. Keep storefront, account/onboarding, management, and staff
-  workspaces distinct.
-- If the change affects a public route or business behavior, start in the owning
-  `apps/api` module. Preserve the Go modular monolith.
-- If the public HTTP contract changes, start in `packages/contracts` and trace
-  the Go producer and affected consumers.
-- If persistence changes, inspect the owning Go module and the migrations in
-  `database`.
-- If internal AI behavior changes, inspect `apps/ai` and the Go integration
-  boundary.
-- If you need domain guidance or acceptance evidence, you should start with the
-  owning module's tests, `tests`, and `docs`.
+## UI and business rules
 
-## UI and business requirements
-
-- If UI changes, reuse existing controls and
-  [runtime visual tokens](apps/web/src/styles/tokens.css). Preserve the
-  Apple-inspired web and adaptive mobile design, SmartPOS yellow, local
-  Thai/Latin fonts, Lucide icons, and the density staff need at the POS.
-- If a change touches money or quantities, preserve exact values, their units,
-  established rounding, and idempotency. Do not implicitly convert or aggregate
-  unlike units.
-- If a change affects a business transaction, preserve required atomicity
-  across ledger posting, reservations, related transaction effects, and audit
-  events. Preserve immutable history.
-- For restaurant orders, require confirmed funds before kitchen work or a
-  transition to `PREPARING` or `READY`.
-- Admit an order to the kitchen queue only if it has a `PAID` payment attempt.
-  Exclude the specified refund states and `FULFILLMENT_REVIEW` reconciliations.
-  If a change touches the queue, verify these conditions in the implementation
-  and acceptance checks.
-- Follow the approved restaurant-only transition. Use [TODO.md](TODO.md) for
-  current work and acceptance. Retain historical retail records and existing
-  live dependencies until replacement acceptance.
-- Keep AI advisory. AI must not autonomously perform retail actions.
+- Reuse existing controls and [runtime tokens](apps/web/src/styles/tokens.css).
+  Preserve the Apple-inspired web and adaptive mobile design, SmartPOS yellow,
+  local Thai/Latin fonts, Lucide icons, and POS staff density.
+- Preserve exact money and quantity values, units, rounding, and idempotency.
+  Do not implicitly convert or aggregate unlike units.
+- Keep ledger posting, reservations, related effects, and audit events atomic
+  where required. Preserve immutable history.
+- Require confirmed funds before kitchen work or `PREPARING`/`READY`. For queue
+  changes, verify [the eligibility query](apps/api/internal/modules/restaurant/queue.go)
+  and affected tests: `PAID` attempt, unreleased stock hold, excluded refund
+  states, and no `FULFILLMENT_REVIEW` reconciliation.
+- Follow the approved restaurant-only transition. Retain historical retail
+  records and existing live dependencies until their replacements are accepted.
 
 ## Data boundaries
 
@@ -79,33 +93,23 @@ the optional local assistant pilot.
 - Where row-level security (RLS) applies, inspect the affected policies and
   database role. Treat RLS as defense in depth.
 
-## Choose verification
+## Verification
 
-- Before running a check, inspect the current script and the target it selects.
-- For web checks, root `npm run typecheck`, `npm run lint`, and `npm run build`
-  target the web workspace. Root `npm run test` runs web tests, contract
-  inventory, log-format tests, and dev-stack tests.
-- If the public contract changes, verify the Go producer, OpenAPI, route
-  inventory, and affected consumers. `npm run contracts:check` checks the
-  contract inventory.
-- If browser evidence is required, test the rendered flow. Run Playwright with
-  `npm run e2e` only in an appropriate environment. A successful build does not
-  prove browser behavior.
-- If database acceptance is required, confirm an isolated, task-owned,
-  disposable target. Inspect migration, fixture, startup, and cleanup effects
-  first. Protect primary and retained databases and volumes. Static checks and
-  unit tests do not satisfy database acceptance.
-- If reporting current readiness, use current code, `TODO.md`, and fresh
-  evidence. Label any older results as historical.
-
-## Track and close work
-
-- If work needs sequencing, dependency tracking, interruption recovery, or
-  acceptance tracking, use the existing `TODO.md`. Skip it for small, bounded
-  changes.
-- If authorized to update a tracked item, mark it `[x]` only after
-  implementation, required checks, required review, and acceptance are complete.
-  Preserve the item's text, order, and unrelated entries.
-- For routine cleanup, remove only completed, task-scoped temporary entries the
-  agent created. Preserve user-authored entries and entries of unknown ownership
-  unless the user explicitly authorizes removal of the exact content.
+- Before handing back a change, review your diff against the requested outcome.
+  Every change you made must serve the request or its required verification.
+- Inspect the script, target, and side effects before running any check. Start
+  with focused tests in the owning module. Verify both sides of a changed boundary.
+- Web: root `npm run typecheck`, `npm run lint`, and `npm run build` target the web
+  workspace. Root `npm run test` chains web tests, `contracts:check`, log-format
+  tests, and dev-stack tests.
+- Public API: check Go behavior, OpenAPI, route inventory, and affected consumers.
+  Run `npm run contracts:check` for inventory and schema consistency.
+- UI: verify the rendered flow on desktop and mobile when browser evidence is
+  required. Run `npm run e2e` only against an appropriate environment. A build
+  does not verify browser behavior.
+- Database acceptance: confirm an isolated, task-owned, disposable target before
+  running checks. Inspect migration, fixture, startup, and cleanup effects. Protect
+  primary and retained databases and volumes. Use database evidence for database
+  acceptance.
+- Report checks actually run and their results. Readiness claims require current
+  evidence and any required review. Label older results as historical.

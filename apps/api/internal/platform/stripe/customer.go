@@ -46,10 +46,17 @@ type CustomerCharge struct {
 	AmountMinor    int64
 	ExpiresAt      time.Time
 	LegacyCardOnly bool
+	// Account is the restaurant's connected account for a direct charge; empty
+	// only for legacy platform test attempts. Live is the frozen attempt mode.
+	Account string
+	Live    bool
 }
 
 func (charge CustomerCharge) Validate() error {
 	if !uuidPattern.MatchString(charge.OrganizationID) || !uuidPattern.MatchString(charge.OrderID) || !shopSlugPattern.MatchString(charge.Slug) || strings.HasSuffix(charge.Slug, "-") || strings.Contains(charge.Slug, "--") || charge.AmountMinor < 1000 || charge.AmountMinor > 99999999 || charge.ExpiresAt.IsZero() || charge.ExpiresAt.Unix() <= 0 {
+		return ErrInput
+	}
+	if (charge.Account != "" && !accountPattern.MatchString(charge.Account)) || (charge.Live && charge.Account == "") || (charge.Account != "" && charge.LegacyCardOnly) {
 		return ErrInput
 	}
 	return nil
@@ -100,7 +107,7 @@ func (session CustomerSession) validate(charge CustomerCharge, expected string) 
 	if session.Metadata["smartpos_purpose"] != CustomerPurpose || session.Metadata["organization_id"] != charge.OrganizationID || session.Metadata["order_id"] != charge.OrderID {
 		return "session_metadata", ErrNotFound
 	}
-	if session.Object != "checkout.session" || session.LiveMode == nil || *session.LiveMode || session.Mode != "payment" || !sessionPattern.MatchString(session.ID) || (expected != "" && expected != session.ID) {
+	if session.Object != "checkout.session" || session.LiveMode == nil || *session.LiveMode != charge.Live || session.Mode != "payment" || !sessionIDValid(session.ID, charge.Live) || (expected != "" && expected != session.ID) {
 		return "session_identity", ErrConflict
 	}
 	if session.AmountMinor != charge.AmountMinor || session.Currency != "thb" {
@@ -148,40 +155,65 @@ func customerCheckoutURLRejection(raw, sessionID string) string {
 	case parsed.User != nil:
 		return "session_url_credentials"
 	}
-	path := parsed.EscapedPath()
+	// Stripe changes the short hosted prefix (/c/pay, /g/pay) without notice.
+	// Accept one or two lowercase letters before /pay/ or the /pay/c/ form; the
+	// exact host and the session ID still have to match.
+	match := checkoutPathPattern.FindStringSubmatch(parsed.EscapedPath())
 	switch {
-	case path == "/c/pay/"+sessionID || path == "/pay/c/"+sessionID:
-		return ""
-	case strings.HasPrefix(path, "/c/pay/") || strings.HasPrefix(path, "/pay/c/"):
+	case match == nil:
+		return "session_url_checkout_path"
+	case match[1] != sessionID:
 		return "session_url_session_mismatch"
 	default:
-		return "session_url_checkout_path"
+		return ""
 	}
 }
+
+var checkoutPathPattern = regexp.MustCompile(`^/(?:[a-z]{1,2}/pay|pay/c)/(.*)$`)
 
 func (client *CustomerClient) CustomerRequestFingerprint(charge CustomerCharge) (string, error) {
 	if client == nil || !client.client.Configured() {
 		return "", ErrUnavailable
 	}
-	if err := charge.Validate(); err != nil {
-		return "", err
+	if err := charge.Validate(); err != nil || charge.Account != "" {
+		return "", ErrInput
 	}
-	mac := hmac.New(sha256.New, []byte(client.client.secret))
-	mac.Write([]byte("POST https://api.stripe.com/v1/checkout/sessions\n" + stripeAPIVersion + "\n" + customerCheckoutKey(charge) + "\n" + client.customerCheckoutForm(charge).Encode()))
-	return hex.EncodeToString(mac.Sum(nil)), nil
+	return checkoutFingerprint(client.client, charge), nil
+}
+
+// checkoutFingerprint binds the exact provider request: credential, API
+// version, idempotency key, form and (for direct charges) the connected account.
+func checkoutFingerprint(client *Client, charge CustomerCharge) string {
+	mac := hmac.New(sha256.New, []byte(client.secret))
+	mac.Write([]byte("POST https://api.stripe.com/v1/checkout/sessions\n" + stripeAPIVersion + "\n" + customerCheckoutKey(charge) + "\n" + checkoutForm(client.origin, charge).Encode()))
+	if charge.Account != "" {
+		mac.Write([]byte("\nStripe-Account: " + charge.Account))
+	}
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 func (client *CustomerClient) customerCheckoutForm(charge CustomerCharge) url.Values {
-	returnPath := client.client.origin + "/shop/" + charge.Slug + "/track/" + charge.OrderID
+	return checkoutForm(client.client.origin, charge)
+}
+
+func checkoutForm(origin string, charge CustomerCharge) url.Values {
+	returnPath := origin + "/shop/" + charge.Slug + "/track/" + charge.OrderID
 	method := "promptpay"
 	if charge.LegacyCardOnly {
 		method = "card"
+	}
+	// Legacy platform test dispatches keep their original name so a retry
+	// replays the exact recorded request; connected charges (test or live)
+	// carry no test wording.
+	name := "SmartPOS test order " + charge.OrderID
+	if charge.Account != "" {
+		name = "Order " + charge.OrderID
 	}
 	form := url.Values{
 		"mode": {"payment"}, "success_url": {returnPath + "?payment_return=1"}, "cancel_url": {returnPath + "?payment_return=1"},
 		"payment_method_types[0]": {method}, "expires_at": {strconv.FormatInt(charge.ExpiresAt.Unix(), 10)},
 		"line_items[0][price_data][currency]": {"thb"}, "line_items[0][price_data][unit_amount]": {strconv.FormatInt(charge.AmountMinor, 10)},
-		"line_items[0][price_data][product_data][name]": {"SmartPOS test order " + charge.OrderID}, "line_items[0][quantity]": {"1"},
+		"line_items[0][price_data][product_data][name]": {name}, "line_items[0][quantity]": {"1"},
 	}
 	for name, value := range map[string]string{"smartpos_purpose": CustomerPurpose, "organization_id": charge.OrganizationID, "order_id": charge.OrderID} {
 		form.Set("metadata["+name+"]", value)
@@ -198,8 +230,8 @@ func (client *CustomerClient) CreateCustomerCheckout(ctx context.Context, charge
 	if !client.Enabled() {
 		return CustomerSession{}, ErrUnavailable
 	}
-	if err := charge.Validate(); err != nil {
-		return CustomerSession{}, err
+	if err := charge.Validate(); err != nil || charge.Account != "" {
+		return CustomerSession{}, ErrInput
 	}
 	form := client.customerCheckoutForm(charge)
 	var session CustomerSession
@@ -220,7 +252,7 @@ func (client *CustomerClient) CreateCustomerCheckout(ctx context.Context, charge
 }
 
 func (client *CustomerClient) RetrieveCustomerCheckout(ctx context.Context, charge CustomerCharge, id string) (CustomerSession, error) {
-	if client == nil || !sessionPattern.MatchString(id) || charge.Validate() != nil {
+	if client == nil || !sessionPattern.MatchString(id) || charge.Validate() != nil || charge.Account != "" {
 		return CustomerSession{}, ErrInput
 	}
 	var session CustomerSession

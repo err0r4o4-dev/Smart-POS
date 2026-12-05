@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Layers,
   Package,
-  Ruler,
 } from 'lucide-react';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { Button, Loading } from '../../components/ui/primitives';
@@ -14,10 +13,12 @@ import type { CatalogStatus, Taxonomy } from '../../lib/catalog-api';
 export function CatalogHeader({
   title,
   icon,
+  showDescription = true,
   children,
 }: {
   title: string;
   icon?: ReactNode;
+  showDescription?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useLanguage();
@@ -25,9 +26,11 @@ export function CatalogHeader({
   return (
     <StandardPageHeader
       icon={icon ?? <Package size={24} />}
-      eyebrow={t('catalog.manageProducts')}
+      eyebrow={showDescription ? t('catalog.manageProducts') : undefined}
       title={title}
-      description={t('catalog.sharedOrganizationCatalog')}
+      description={
+        showDescription ? t('catalog.sharedOrganizationCatalog') : undefined
+      }
       actions={children}
     />
   );
@@ -45,11 +48,29 @@ export function CatalogNav() {
         <Layers size={15} aria-hidden="true" />
         <span>{t('catalog.categories')}</span>
       </Link>
-      <Link to="/menu/units">
-        <Ruler size={15} aria-hidden="true" />
-        <span>{t('catalog.units')}</span>
-      </Link>
     </nav>
+  );
+}
+export function CatalogStatusFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { t, labelCode } = useLanguage();
+  return (
+    <select
+      className="menu-status-filter"
+      aria-label={t('catalog.filterStatus')}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">{t('common.all')}</option>
+      <option value="ACTIVE">{labelCode('ACTIVE')}</option>
+      <option value="INACTIVE">{labelCode('INACTIVE')}</option>
+      <option value="ARCHIVED">{labelCode('ARCHIVED')}</option>
+    </select>
   );
 }
 export function CatalogError({ error }: { error: unknown }) {

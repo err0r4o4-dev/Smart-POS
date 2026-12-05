@@ -79,25 +79,19 @@ func TestOwnerMFAIsolatedDatabase(t *testing.T) {
 	}
 	primary := testsupport.Authenticate(t, ctx, auth, primaryToken)
 	input := organization.OrganizationInput{Name: "Protected restaurant", BusinessType: "RESTAURANT"}
-	for _, branchless := range []bool{false, true} {
-		var problem error
-		if branchless {
-			_, problem = service.CreateRestaurant(primary, user, "a1000000-0000-4000-8000-000000000002", input)
-		} else {
-			_, problem = service.Create(primary, user, "a1000000-0000-4000-8000-000000000002", organization.CreateInput{OrganizationInput: input})
-		}
-		if !errors.Is(problem, identity.ErrMFARequired) {
-			t.Fatalf("creation must deny primary-only session (branchless=%t): %v", branchless, problem)
-		}
+	// Only a pre-launch restaurant draft may be created before MFA.
+	if _, problem := service.Create(primary, user, "a1000000-0000-4000-8000-000000000002", organization.CreateInput{OrganizationInput: organization.OrganizationInput{Name: "Protected retail", BusinessType: "RETAIL"}}); !errors.Is(problem, identity.ErrMFARequired) {
+		t.Fatalf("non-restaurant creation must deny primary-only session: %v", problem)
 	}
+	verifyDraftSetupWithoutMFA(t, ctx, pool, admin, auth, user)
 	verified := testsupport.EnrollMFA(t, ctx, auth, "owner-gate@example.test", "Synthetic-owner-gate-password-2026")
 	const key = "a1000000-0000-4000-8000-000000000003"
 	created, err := service.CreateRestaurant(verified.Context, user, key, input)
 	if err != nil || created.Membership.UserID != user || len(created.Branches) != 0 {
 		t.Fatalf("MFA-authenticated first Owner creation failed: %v", err)
 	}
-	if _, err = service.Context(primary, user, created.Organization.ID); !errors.Is(err, identity.ErrMFARequired) {
-		t.Fatalf("private Context must deny primary-only session: %v", err)
+	if draft, problem := service.Context(primary, user, created.Organization.ID); problem != nil || draft.Organization.ID != created.Organization.ID {
+		t.Fatalf("pre-launch draft Context must allow the Owner's primary session: %v", problem)
 	}
 	if _, err = service.Context(ctx, user, created.Organization.ID); !errors.Is(err, identity.ErrInvalidToken) {
 		t.Fatalf("private Context must require server session: %v", err)
@@ -109,8 +103,8 @@ func TestOwnerMFAIsolatedDatabase(t *testing.T) {
 	if err != nil || replay.Organization.ID != created.Organization.ID {
 		t.Fatalf("protected idempotent replay failed: %v", err)
 	}
-	if _, err = service.CreateRestaurant(primary, user, key, input); !errors.Is(err, identity.ErrMFARequired) {
-		t.Fatalf("primary-only session replayed creation: %v", err)
+	if replay, err = service.CreateRestaurant(primary, user, key, input); err != nil || replay.Organization.ID != created.Organization.ID {
+		t.Fatalf("primary-only replay of a draft creation must converge: %v", err)
 	}
 	legacy, err := service.Create(verified.Context, user, "a1000000-0000-4000-8000-000000000004", organization.CreateInput{OrganizationInput: input})
 	if err != nil || len(legacy.Branches) != 1 {
@@ -145,12 +139,15 @@ func TestOwnerMFAIsolatedDatabase(t *testing.T) {
 			want error
 		}{
 			{"missing session", ctx, identity.ErrInvalidToken},
-			{"primary only", primary, identity.ErrMFARequired},
 		} {
 			listed, problem := service.List(test.ctx, user)
 			if !errors.Is(problem, test.want) || listed != nil {
 				t.Fatalf("%s exposed list without assurance: %v", test.name, problem)
 			}
+		}
+		// Every owned store is still a pre-launch draft here.
+		if listed, problem := service.List(primary, user); problem != nil || len(listed) != 2 {
+			t.Fatalf("draft-only Owner list with primary session failed: count=%d err=%v", len(listed), problem)
 		}
 		listed, problem := service.List(verified.Context, user)
 		if problem != nil || len(listed) != 2 {
@@ -187,7 +184,9 @@ func TestOwnerMFAIsolatedDatabase(t *testing.T) {
 			status int
 			code   string
 		}{
-			{primaryToken, http.StatusForbidden, "MFA_REQUIRED"},
+			// Every owned store is still a pre-launch draft; the launched-store
+			// MFA_REQUIRED denial is covered by verifyDraftSetupWithoutMFA.
+			{primaryToken, http.StatusOK, ""},
 			{verified.Token, http.StatusOK, ""},
 		} {
 			request := httptest.NewRequest(http.MethodGet, "/organizations", nil).WithContext(ctx)

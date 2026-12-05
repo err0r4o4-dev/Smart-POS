@@ -196,8 +196,9 @@ test('guest pickup order, staff preparation, locked POS cart and actual settleme
       .getByRole('button', { name: 'บันทึกขายและตัดสต็อก', exact: true })
       .click();
     await expect(staff.getByText('COMPLETED', { exact: true })).toBeVisible();
-    await guest.getByRole('button', { name: 'อัปเดตสถานะ' }).click();
-    await expect(guest.getByText('ชำระและบันทึกขายที่ร้านแล้ว')).toBeVisible();
+    await expect(guest.getByText('ชำระและบันทึกขายที่ร้านแล้ว')).toBeVisible({
+      timeout: 25_000,
+    });
     const balances = await fixture.call(
       `/inventory/balances?location_id=${fixture.shelf.id}&variant_id=${fixture.variant.id}`,
     );

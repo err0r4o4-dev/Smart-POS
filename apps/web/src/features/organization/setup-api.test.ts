@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { organizationRequest } from '../../lib/organization-api';
-import { completeSetup, getSetup, saveSetupStep } from './setup-api';
+import {
+  addRestaurantPayments,
+  addRestaurantServices,
+  completeSetup,
+  getSetup,
+  saveRestaurantProfile,
+  saveSetupStep,
+} from './setup-api';
 
 vi.mock('../../lib/organization-api', () => ({
   organizationRequest: vi.fn(),
@@ -19,6 +26,59 @@ const context = { organizationID: 'restaurant-id', branchID: '' };
 describe('organization-scoped setup client', () => {
   beforeEach(() => {
     vi.mocked(organizationRequest).mockReset().mockResolvedValue(response);
+  });
+
+  it('sends post-launch edits to their own endpoints with the revision', async () => {
+    vi.mocked(organizationRequest).mockResolvedValue({
+      ...response,
+      completed: true,
+      revision: 8,
+    });
+    const profile = await saveRestaurantProfile(
+      'restaurant-id',
+      {
+        revision: 7,
+        name: 'Shop',
+        contact_email: '',
+        contact_phone: '',
+        address: 'Road',
+      },
+      'csrf',
+    );
+    expect(profile.revision).toBe(8);
+    await addRestaurantServices(
+      'restaurant-id',
+      { revision: 8, delivery: true },
+      'csrf',
+    );
+    await addRestaurantPayments(
+      'restaurant-id',
+      { revision: 9, bank_transfer: true },
+      'csrf',
+    );
+    expect(organizationRequest).toHaveBeenNthCalledWith(
+      1,
+      '/organizations/restaurant-id/restaurant/profile',
+      expect.objectContaining({ method: 'PUT', csrf: 'csrf' }),
+    );
+    expect(organizationRequest).toHaveBeenNthCalledWith(
+      2,
+      '/organizations/restaurant-id/restaurant/services',
+      {
+        method: 'PUT',
+        csrf: 'csrf',
+        body: { revision: 8, delivery: true },
+      },
+    );
+    expect(organizationRequest).toHaveBeenNthCalledWith(
+      3,
+      '/organizations/restaurant-id/restaurant/payments',
+      {
+        method: 'PUT',
+        csrf: 'csrf',
+        body: { revision: 9, bank_transfer: true },
+      },
+    );
   });
 
   it('reads restaurant setup without a branch selector and preserves cancellation', async () => {

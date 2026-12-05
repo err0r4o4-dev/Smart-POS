@@ -41,7 +41,7 @@ Canonical source: packages/contracts/routes.json. Earlier phase counts below are
 
 Identity and organization routes originated in Phases 1A and 1B. The approved transition requires an authenticated active OWNER membership for backoffice routes, with server-side tenant and permission checks. Invitation acceptance is being retired. See [organization architecture](organization.md).
 
-`GET /api/v1/organizations/store-status` supplies the signed-in merchant navigation hint before MFA. It returns only two booleans for the verified account and configured store scope. Private organization lists, context, and creation still require MFA.
+`GET /api/v1/organizations/store-status` supplies the signed-in merchant navigation hint before MFA. It returns only two booleans for the verified account and configured store scope. Private organization lists, context, and creation require MFA, except for a pre-launch restaurant draft: an Owner can create a restaurant and save `/setup` details with a verified primary session while setup is not completed and no Stripe account, sale, or online order exists. Connecting Stripe and completing setup (opening the store) always require MFA, and so does every operation once the store has launched.
 
 The nine Products routes are Phase 1C inventory entries. Catalog records are organization-scoped and shared across branches. Mutation-specific permissions are enforced separately from read access; the owner-only transition supersedes historical staff grants. See [catalog architecture](catalog.md).
 
@@ -69,7 +69,9 @@ Storefront adds seven logical routes; backoffice routes use the management works
 | Dashboard | `/dashboard` | Foundation shell (business dashboard planned) | 3 | session + tenant + branch permission |
 | Dashboard | `/tasks` | Planned (not registered) | 3 | session + tenant + branch permission |
 | Dashboard | `/notifications` | Planned (not registered) | 3 | session + tenant + branch permission |
-| POS | `/pos` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
+| Counter POS bookmark | `/pos` | Redirects to `/orders` | 3 | session + tenant + `online_orders.read` |
+| Existing cart recovery | `/pos/recovery` | Active | 3 | session + tenant + `pos.access`; API checks ownership and branch |
+| Legacy unpaid pickup recovery | `/pos/recovery/online-order/:orderId` | Active | 3 | POS access and online order permissions; API checks applicable order, branch and ownership |
 | POS | `/pos/held-carts` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
 | POS | `/pos/checkout` | Implemented (Phase 3) | 3 | session + tenant + branch permission |
 | POS | `/pos/returns` | Implemented Phase 5.1 (Local) | 5 | session + tenant + branch + returns.read; actions reauthorize |

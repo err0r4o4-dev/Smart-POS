@@ -30,6 +30,7 @@ type Config struct {
 	TrustedProxyIP            netip.Addr
 	PaymentSandbox            *stripe.Client
 	CustomerPayments          *stripe.CustomerClient
+	Platform                  *stripe.Platform
 	SingleStoreOrganizationID string
 	GoogleClientID            string
 	GoogleClientSecret        string
@@ -144,6 +145,10 @@ func Parse(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	platform, err := platformPayments(getenv, environment, origin)
+	if err != nil {
+		return Config{}, err
+	}
 	singleStore := getenv("SINGLE_STORE_ORGANIZATION_ID")
 	if singleStore != "" && !organizationIDPattern.MatchString(singleStore) {
 		return Config{}, errors.New("SINGLE_STORE_ORGANIZATION_ID must be one organization UUID")
@@ -163,7 +168,36 @@ func Parse(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	return Config{Address: address, DatabaseURL: databaseURL, Environment: environment, PublicOrigin: origin, AllowedOrigins: origins, SessionTTL: time.Duration(hours) * time.Hour, SMTPAddr: smtpAddr, SMTPUser: getenv("SMTP_USER"), SMTPPassword: getenv("SMTP_PASSWORD"), MailFrom: mailFrom, TrustedProxyIP: trustedProxyIP, PaymentSandbox: sandbox, CustomerPayments: customerPayments, SingleStoreOrganizationID: strings.ToLower(singleStore), GoogleClientID: googleID, GoogleClientSecret: googleSecret, GoogleRedirectURI: googleRedirect, MFAEncryptionKeyID: keyID, MFAEncryptionKey: mfaKey, StoreAssistantURL: assistantURL, StoreAssistantToken: assistantToken}, nil
+	return Config{Address: address, DatabaseURL: databaseURL, Environment: environment, PublicOrigin: origin, AllowedOrigins: origins, SessionTTL: time.Duration(hours) * time.Hour, SMTPAddr: smtpAddr, SMTPUser: getenv("SMTP_USER"), SMTPPassword: getenv("SMTP_PASSWORD"), MailFrom: mailFrom, TrustedProxyIP: trustedProxyIP, PaymentSandbox: sandbox, CustomerPayments: customerPayments, Platform: platform, SingleStoreOrganizationID: strings.ToLower(singleStore), GoogleClientID: googleID, GoogleClientSecret: googleSecret, GoogleRedirectURI: googleRedirect, MFAEncryptionKeyID: keyID, MFAEncryptionKey: mfaKey, StoreAssistantURL: assistantURL, StoreAssistantToken: assistantToken}, nil
+}
+
+// platformPayments reads the Connect platform settings. Test mode is
+// development-only and live mode is production-only; credentials are refused
+// while payments are off so a key is never configured without its mode.
+func platformPayments(getenv func(string) string, environment, origin string) (*stripe.Platform, error) {
+	mode := stripe.PaymentsMode(getenv("STRIPE_PAYMENTS_MODE"))
+	if mode == "" {
+		mode = stripe.ModeOff
+	}
+	key, secret := getenv("STRIPE_PLATFORM_SECRET_KEY"), getenv("STRIPE_CONNECT_WEBHOOK_SECRET")
+	switch {
+	case mode == stripe.ModeOff && (key != "" || secret != ""):
+		return nil, errors.New("STRIPE_PAYMENTS_MODE must be test or live when platform Stripe credentials are set")
+	case mode == stripe.ModeTest && environment != "development":
+		return nil, errors.New("STRIPE_PAYMENTS_MODE=test is allowed only in development")
+	case mode == stripe.ModeLive && environment == "development":
+		return nil, errors.New("STRIPE_PAYMENTS_MODE=live is not allowed in development")
+	case mode == stripe.ModeLive && getenv("STRIPE_LIVE_PAYMENTS_APPROVED") != "true":
+		// Real money needs a separate, explicit owner approval of the live pilot.
+		return nil, errors.New("STRIPE_PAYMENTS_MODE=live requires STRIPE_LIVE_PAYMENTS_APPROVED=true")
+	case mode != stripe.ModeLive && getenv("STRIPE_LIVE_PAYMENTS_APPROVED") != "":
+		return nil, errors.New("STRIPE_LIVE_PAYMENTS_APPROVED is only valid with STRIPE_PAYMENTS_MODE=live")
+	}
+	platform, err := stripe.NewPlatform(key, secret, mode, origin)
+	if err != nil {
+		return nil, errors.New("STRIPE_PAYMENTS_MODE, STRIPE_PLATFORM_SECRET_KEY and STRIPE_CONNECT_WEBHOOK_SECRET are invalid: " + err.Error())
+	}
+	return platform, nil
 }
 
 func storeAssistantConfig(environment string, origin *url.URL, getenv func(string) string) (string, string, error) {

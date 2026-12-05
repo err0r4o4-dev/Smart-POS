@@ -7,11 +7,9 @@ import type { SetupTablesInput } from './setup-api';
 export function SetupTablesEditor({
   value,
   onChange,
-  savedTableCount,
 }: {
   value: SetupTablesInput;
   onChange: (value: SetupTablesInput) => void;
-  savedTableCount: number;
 }) {
   const { t } = useLanguage();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -113,12 +111,6 @@ export function SetupTablesEditor({
                     aria-label={t('organization.setupRemoveTable', {
                       number: index + 1,
                     })}
-                    disabled={Boolean(table.code) || index < savedTableCount}
-                    title={
-                      table.code || index < savedTableCount
-                        ? t('organization.setupSavedTablesHint')
-                        : undefined
-                    }
                     onClick={() => {
                       onChange({
                         ...value,
@@ -154,7 +146,7 @@ export function SetupTablesEditor({
           {t('organization.setupAddTable')}
         </Button>
       </div>
-      {(savedTableCount > 0 || value.tables.some((table) => table.code)) && (
+      {value.tables.some((table) => table.code) && (
         <p className="setup-hint">{t('organization.setupSavedTablesHint')}</p>
       )}
     </div>

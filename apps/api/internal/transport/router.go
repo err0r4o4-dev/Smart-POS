@@ -28,6 +28,7 @@ type Readiness interface{ Ready(context.Context) error }
 type Options struct {
 	PaymentSandbox            *stripe.Client
 	CustomerPayments          storefront.CustomerPaymentGateway
+	Platform                  *stripe.Platform
 	SingleStoreOrganizationID string
 	StoreAssistant            storefront.AssistantPlanner
 }
@@ -69,7 +70,13 @@ func RouterWithOptions(checker Readiness, logger *slog.Logger, options Options, 
 			customerHandler := customers.Handler{Service: &customers.Service{Organization: organizations}}
 			loyaltyHandler := loyalty.Handler{Service: &loyalty.Service{Organization: organizations}}
 			storefrontHandler := storefront.Handler{Service: &storefront.Service{Organization: organizations, CustomerPayments: options.CustomerPayments, CheckoutLogger: logger}, Authentication: authentication[0], Sandbox: options.PaymentSandbox, Assistant: options.StoreAssistant}
-			restaurantHandler := restaurant.Handler{Service: &restaurant.Service{Organization: organizations}}
+			restaurantService := &restaurant.Service{Organization: organizations, SaveSetupStorefront: storefront.SaveSetupDraft}
+			if options.Platform != nil && options.Platform.Enabled() {
+				restaurantService.Payments = options.Platform
+				storefrontHandler.Service.Connect = options.Platform
+				storefrontHandler.Service.Accounts = restaurantService
+			}
+			restaurantHandler := restaurant.Handler{Service: restaurantService}
 			storefrontHandler.PublicRoutes(version)
 			organization.Handler{Service: organizations, Authentication: authentication[0]}.Routes(version, catalogHandler.TenantRoutes, inventoryHandler.TenantRoutes, posHandler.TenantRoutes, purchasingHandler.TenantRoutes, returnsHandler.TenantRoutes, pricingHandler.TenantRoutes, customerHandler.TenantRoutes, loyaltyHandler.TenantRoutes, storefrontHandler.TenantRoutes, restaurantHandler.TenantRoutes)
 		}

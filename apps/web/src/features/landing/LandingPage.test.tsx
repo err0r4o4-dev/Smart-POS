@@ -98,7 +98,7 @@ it('shows a directory rating, distinguishes zero reviews, and omits unavailable 
   });
   renderLanding();
   const cards = within(
-    await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' }),
+    await screen.findByRole('list', { name: 'ร้านแนะนำ' }),
   ).getAllByRole('article');
   expect(within(cards[0]).getByText('4.8 / 5')).toBeVisible();
   expect(within(cards[0]).getByText('126 รีวิว')).toBeVisible();
@@ -136,13 +136,16 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
     'ค้นหาร้านอาหารในชุมชนของคุณ',
   );
-  const nav = within(
-    screen
-      .getByRole('banner')
-      .querySelector('.landing-desktop-navigation') as HTMLElement,
+  const banner = within(screen.getByRole('banner'));
+  const nav = within(banner.getByRole('navigation', { name: 'เมนูหน้าแรก' }));
+  expect(nav.getByRole('link', { name: 'หน้าแรก' })).toHaveAttribute(
+    'aria-current',
+    'page',
   );
-  for (const name of ['หน้าหลัก', 'สำรวจร้าน'])
-    expect(nav.queryByRole('link', { name })).not.toBeInTheDocument();
+  expect(nav.getByRole('link', { name: 'ค้นหาร้าน' })).toHaveAttribute(
+    'href',
+    '/shop',
+  );
   expect(
     within(screen.getByRole('banner')).getByRole('link', {
       name: 'เข้าสู่ระบบ',
@@ -154,7 +157,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   );
   expect(merchant.getByRole('link', { name: 'เริ่มร้านค้า' })).toHaveAttribute(
     'href',
-    '/setup',
+    '/login',
   );
   const hero = within(
     screen.getByRole('region', { name: 'ค้นหาร้านอาหารในชุมชนของคุณ' }),
@@ -166,13 +169,13 @@ it('links directly to sign-in and keeps the full directory link outside the hero
   expect(
     categories.getByRole('link', { name: 'ดูร้านทั้งหมด' }),
   ).toHaveAttribute('href', '/shop');
-  expect(nav.getByRole('button', { name: 'English' })).toBeVisible();
+  expect(banner.getByRole('button', { name: 'English' })).toBeVisible();
   expect(
     nav.queryByRole('link', { name: 'ตะกร้าสินค้า' }),
   ).not.toBeInTheDocument();
   for (const name of [
     'ประเภทอาหาร',
-    'ร้านค้าใกล้เคียง',
+    'ร้านแนะนำ',
     'สั่งอาหารง่าย ๆ ใน 3 ขั้นตอน',
     'มีร้านอาหารเป็นของตัวเอง?',
   ])
@@ -186,7 +189,7 @@ it('links directly to sign-in and keeps the full directory link outside the hero
 it('opens published restaurants and keeps favorites after returning to the home page', async () => {
   const home = renderLanding();
   const list = await screen.findByRole('list', {
-    name: 'ร้านค้าใกล้เคียง',
+    name: 'ร้านแนะนำ',
   });
   expect(
     within(list).getByRole('link', { name: 'ครัวกะเพรา' }),
@@ -230,7 +233,7 @@ it('includes an orderable store even when it follows four closed stores', async 
   });
   renderLanding();
 
-  const list = await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' });
+  const list = await screen.findByRole('list', { name: 'ร้านแนะนำ' });
   expect(within(list).getAllByRole('link')).toHaveLength(4);
   expect(within(list).getByRole('link', { name: 'ครัวกะเพรา' })).toBeVisible();
 });
@@ -290,10 +293,10 @@ it('provides the reference footer without a duplicate language selector', () => 
     'เมนูหลัก',
     'สำหรับร้านค้า',
     'ช่วยเหลือ',
-    'ข้อกำหนด',
     'ติดตามเรา',
   ])
     expect(footer.getByRole('heading', { name })).toBeVisible();
+  expect(footer.queryByRole('link', { name: 'นโยบายความเป็นส่วนตัว' })).not.toBeInTheDocument();
   expect(footer.getByRole('link', { name: 'สมัครร้านค้า' })).toHaveAttribute(
     'href',
     '/merchants',
@@ -329,7 +332,7 @@ it('displays the signed-in account and keeps store setup an explicit choice', as
   expect(screen.getByRole('button', { name: 'Test Customer' })).toBeVisible();
   expect(
     await screen.findByRole('link', { name: 'เริ่มร้านค้า' }),
-  ).toHaveAttribute('href', '/setup');
+  ).toHaveAttribute('href', '/login');
   expect(
     screen.queryByRole('link', { name: /เข้าสู่ระบบ/ }),
   ).not.toBeInTheDocument();
@@ -373,14 +376,13 @@ it('keeps session actions disabled while checking authentication', () => {
   for (const action of pending) expect(action).toBeDisabled();
 });
 
-it('shows all user stores instead of nearby stores when signed in', async () => {
-  mocks.status = 'authenticated';
-  const myStores = [
-    { slug: 'my-1', name: 'ร้านของฉัน 1', accepting_orders: true },
-    { slug: 'my-2', name: 'ร้านของฉัน 2', accepting_orders: true },
-    { slug: 'my-3', name: 'ร้านของฉัน 3', accepting_orders: false },
-    { slug: 'my-4', name: 'ร้านของฉัน 4', accepting_orders: true },
-    { slug: 'my-5', name: 'ร้านของฉัน 5', accepting_orders: false },
+it('shows the same four public recommendations in the same order after signing in', async () => {
+  const publicShops = [
+    shops[1],
+    { slug: 'bakery', name: 'ร้านขนม', accepting_orders: false },
+    { slug: 'grill', name: 'ร้านปิ้งย่าง', accepting_orders: false },
+    { slug: 'cafe', name: 'ร้านกาแฟ', accepting_orders: false },
+    shops[0],
   ];
   fetchMock.mockImplementation(async (path) => ({
     ok: true,
@@ -389,123 +391,63 @@ it('shows all user stores instead of nearby stores when signed in', async () => 
         path === '/api/v1/organizations/store-status'
           ? { has_store: true, can_create_store: false }
           : path === '/api/v1/storefronts/mine'
-            ? myStores
-            : shops,
+            ? [{ slug: 'mine', name: 'ร้านของฉัน', accepting_orders: true }]
+            : publicShops,
     }),
   }));
-  renderLanding();
-  expect(
-    await screen.findByRole('heading', { name: 'ร้านค้าของคุณ' }),
-  ).toBeVisible();
-  expect(
-    screen.queryByRole('heading', { name: 'ร้านค้าใกล้เคียง' }),
-  ).not.toBeInTheDocument();
-  const list = await screen.findByRole('list', { name: 'ร้านค้าของคุณ' });
-  expect(within(list).getAllByRole('listitem')).toHaveLength(5);
-  expect(
-    within(list).getByRole('link', { name: 'ร้านของฉัน 5' }),
-  ).toBeVisible();
-  expect(
-    fetchMock.mock.calls.some(([url]) => url === '/api/v1/storefronts/mine'),
-  ).toBe(true);
-});
+  const shopLinks = async () => {
+    const list = await screen.findByRole('list', {
+      name: /ร้านแนะนำ|ร้านค้าใกล้เคียง|ร้านค้าของคุณ/,
+    });
+    return within(list)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+  };
 
-it('shows an empty message when signed in with no published stores', async () => {
-  mocks.status = 'authenticated';
-  fetchMock.mockImplementation(async (path) => ({
-    ok: true,
-    json: async () => ({
-      data:
-        path === '/api/v1/organizations/store-status'
-          ? { has_store: false, can_create_store: true }
-          : path === '/api/v1/storefronts/mine'
-            ? []
-            : shops,
-    }),
-  }));
-  renderLanding();
-  expect(
-    await screen.findByRole('heading', { name: 'ร้านค้าของคุณ' }),
-  ).toBeVisible();
-  expect(
-    await screen.findByText('ยังไม่มีร้านค้าของคุณที่เปิดเผยแพร่'),
-  ).toBeVisible();
-});
-
-it('personalizes popular suggestions from user searches, categories, and favorites', async () => {
-  const firstVisit = renderLanding();
-  const popular = firstVisit.container.querySelector(
-    '.landing-popular',
-  ) as HTMLElement;
-  expect(within(popular).getByText('ลองค้นหา:')).toBeVisible();
-  expect(
-    within(popular).getByRole('link', { name: 'ข้าวกะเพรา' }),
-  ).toHaveAttribute('href', `/shop?q=${encodeURIComponent('ข้าวกะเพรา')}`);
-
-  const categories = within(screen.getByRole('list', { name: 'ประเภทอาหาร' }));
-  fireEvent.click(categories.getByRole('link', { name: 'ก๋วยเตี๋ยว' }));
-  expect(screen.getByTestId('location')).toHaveTextContent(
-    '/shop?category=noodles',
-  );
-  firstVisit.unmount();
-
-  const secondVisit = renderLanding();
-  const personalized = secondVisit.container.querySelector(
-    '.landing-popular',
-  ) as HTMLElement;
-  expect(within(personalized).getByText('แนะนำสำหรับคุณ:')).toBeVisible();
-  expect(
-    within(personalized).getByRole('link', { name: 'ก๋วยเตี๋ยว' }),
-  ).toHaveAttribute('href', '/shop?category=noodles');
-
-  fireEvent.click(screen.getByRole('button', { name: 'English' }));
-  expect(within(personalized).getByText('For you:')).toBeVisible();
-  expect(
-    within(personalized).getByRole('link', { name: 'Noodles' }),
-  ).toHaveAttribute('href', '/shop?category=noodles');
-  fireEvent.click(screen.getByRole('button', { name: 'ไทย' }));
-
-  const list = await screen.findByRole('list', { name: 'ร้านค้าใกล้เคียง' });
-  const favBtn = within(list).getByRole('button', {
-    name: 'บันทึก ครัวกะเพรา เป็นร้านโปรด',
-  });
-  fireEvent.click(favBtn);
-  expect(
-    within(personalized).getByRole('link', { name: 'ครัวกะเพรา' }),
-  ).toHaveAttribute('href', '/shop/krapao');
-
-  fireEvent.click(favBtn);
-  expect(
-    within(personalized).queryByRole('link', { name: 'ครัวกะเพรา' }),
-  ).toBeNull();
-});
-
-it('shows hero search terms in personalized suggestions while isolating signed-in users', async () => {
   const guest = renderLanding();
-  fireEvent.change(screen.getByRole('searchbox', { name: 'ค้นหาร้านอาหาร' }), {
-    target: { value: 'ข้าวมันไก่' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'ค้นหา' }));
+  const guestLinks = await shopLinks();
+  expect(guestLinks).toEqual([
+    '/shop/krapao',
+    '/shop/tea',
+    '/shop/bakery',
+    '/shop/grill',
+  ]);
   guest.unmount();
 
-  const guestReturn = renderLanding();
-  const guestPopular = guestReturn.container.querySelector(
-    '.landing-popular',
-  ) as HTMLElement;
-  expect(within(guestPopular).getByText('แนะนำสำหรับคุณ:')).toBeVisible();
-  expect(
-    within(guestPopular).getByRole('link', { name: 'ข้าวมันไก่' }),
-  ).toHaveAttribute('href', `/shop?q=${encodeURIComponent('ข้าวมันไก่')}`);
-  guestReturn.unmount();
-
   mocks.status = 'authenticated';
-  mockStoreStatus(false, true);
-  const signedIn = renderLanding();
-  const userPopular = signedIn.container.querySelector(
-    '.landing-popular',
-  ) as HTMLElement;
-  expect(within(userPopular).getByText('ลองค้นหา:')).toBeVisible();
+  renderLanding();
+  expect(await shopLinks()).toEqual(guestLinks);
+  expect(screen.getByRole('heading', { name: 'ร้านแนะนำ' })).toBeVisible();
   expect(
-    within(userPopular).queryByRole('link', { name: 'ข้าวมันไก่' }),
-  ).toBeNull();
+  expect(
+    within(screen.getByRole('region', { name: 'ร้านแนะนำ' })).getByRole(
+      'link',
+      {
+        name: 'ดูร้านทั้งหมด',
+      },
+    ),
+  ).toHaveAttribute('href', '/shop');
 });
+
+it.each(['anonymous', 'authenticated'])(
+  'shows the public empty message when no stores are published (%s)',
+  async (status) => {
+    mocks.status = status;
+    fetchMock.mockImplementation(async (path) => ({
+      ok: true,
+      json: async () => ({
+        data:
+          path === '/api/v1/organizations/store-status'
+            ? { has_store: false, can_create_store: true }
+            : [],
+      }),
+    }));
+    renderLanding();
+    const recommendations = within(
+      screen.getByRole('region', { name: 'ร้านแนะนำ' }),
+    );
+    expect(
+      await recommendations.findByText('ยังไม่มีร้านที่เปิดเผยแพร่'),
+    ).toHaveAttribute('role', 'status');
+  },
+);

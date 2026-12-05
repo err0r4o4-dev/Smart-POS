@@ -96,6 +96,16 @@
   max-width: 32rem;
   margin-inline: auto;
   padding: clamp(1rem, 5vw, 2rem);
+  border-radius: var(--ui-radius-panel);
+}
+
+.table-menu-content > .table-qr-card h1 {
+  font-size: var(--ui-display-xs);
+  line-height: var(--ui-display-xs-leading);
+}
+
+.table-menu-content > .table-qr-card .button {
+  min-height: var(--ui-touch-target);
 }
 
 .table-menu-content > .table-qr-card h1 {

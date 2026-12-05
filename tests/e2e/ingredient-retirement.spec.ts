@@ -264,7 +264,7 @@ for (const width of [320, 1440]) {
     await expect(page.getByRole('table')).toBeVisible();
     await expect(
       page.getByLabel('ค้นหาชื่อเมนู / SKU', { exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(page.getByRole('main')).not.toContainText(retiredCopy);
     if (width === 320)
       await page

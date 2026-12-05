@@ -186,6 +186,113 @@ Changed paths in this continuation: `apps/api/internal/modules/storefront/{payme
 - Passed: fresh official schema21 `npm run verify:single-store` with runtime-role transactions and eight grouped staff scenarios: discovered PAID recovery plus durable/audited replay with no sale/stock posting; tenant/member/changed-key/second-Session denial before network; sticky paid-unfulfillable review/no refund or release and POS denial; amount/scope/intent/Session mismatch rollback; journal mutation/delete/RLS denial; disabled-feature expiry/late-PAID recovery; credential-drift denial/offline replay; and authority revocation during GET with no persisted evidence or lost hold. Fake callbacks can acquire a separate organization transaction, showing network seams do not hold business transactions open. Existing prepaid, payment persistence/hold/orchestration, reservation/source/catalog regressions also passed.
 - Passed: focused storefront/POS/Stripe tests, full `go test -count=1 ./...`, `go vet ./...` and `go build ./...`; contract inventory (17 modules/114 routes), scoped `gofmt`/Markdown formatting, `git diff --check` and final scoped review. Ordinary Go regression had no database target; isolated verifier results provide database evidence. No real provider call, browser acceptance, production operation or primary migration was performed. `CGO_ENABLED=0`; race detector was not run and no toolchain/configuration was changed.
 
+## Connected PromptPay (Stripe Connect)
+
+Status (2026-12-04): implemented and verified with automated tests on
+disposable databases and Stripe fakes. End-to-end acceptance in Stripe test
+mode is **not yet run**: it waits on the owner gates below. Live mode is off and
+not authorized. Design: `docs/superpowers/specs/2026-12-03-stripe-connect-promptpay-design.md`.
+
+What it does:
+
+- Each restaurant connects its own Standard Stripe account (country TH) in
+  setup. Money from food goes straight to that account as a direct charge;
+  SmartPOS never holds it and takes no fee. Stripe pays out to the
+  restaurant's bank (for example KBank) on its payout schedule.
+- Checkout is PromptPay only. The customer has 15 minutes (`pay_by`) to scan.
+  At `pay_by` the server expires the Stripe session so the QR stops working.
+  The stock hold is released only after Stripe's own expiry (created + 31
+  minutes) and a fresh read that shows expired and unpaid. While the result is
+  unknown the order shows "กำลังตรวจสอบการชำระเงิน" and the hold stays.
+- A background worker in the API reconciles due attempts every minute for 30
+  minutes, then every 15 minutes. Paid more than 24 hours after `pay_by`, paid
+  after release, or paid without a provable paid time goes to a review record;
+  it never reopens the kitchen by itself.
+- An expired order is closed. The customer reorders from the same cart.
+- If Stripe cannot be reached, a first checkout request must still leave
+  Stripe its 30-minute minimum before the frozen expiry. Otherwise it is not
+  sent; the order closes after the 15-minute window and the customer reorders.
+- A payment still unresolved more than 24 hours after `pay_by` gets one
+  `CHECKING_UNRESOLVED` review. The hold stays: staff cannot cancel the order
+  until Stripe gives a verified answer. Runbook: look the order up in the
+  restaurant's Stripe Dashboard; if paid, the worker records it once Stripe
+  answers; if Stripe confirms unpaid and expired, the worker releases it.
+- Pay-window decisions use the database clock, so API host clock drift cannot
+  close or reopen the QR early.
+- Refunds are requested only by the owner with MFA. They go to the account the
+  order was paid on and complete asynchronously (Stripe emails the customer for
+  bank details). `refund.updated` / `refund.failed` close them once.
+
+Configuration (server only; agents do not read or edit `.env`):
+
+| Variable                        | Value                                                          |
+| ------------------------------- | -------------------------------------------------------------- |
+| `STRIPE_PAYMENTS_MODE`          | `off` (default), `test`, or `live` (not authorized)            |
+| `STRIPE_PLATFORM_SECRET_KEY`    | Platform key; `sk_test_` for `test`, `sk_live_` only for live  |
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | Signing secret of the Connect webhook endpoint                 |
+| `PUBLIC_ORIGIN`                 | Return origin; live mode requires HTTPS                        |
+
+Defence-in-depth note: system refund evidence is written in a transaction that
+sets `app.system_actor='connect_refund_webhook'`. This marks intent so other
+anonymous (public customer) code paths cannot write it by accident; it is not
+a security boundary, because any code running as the API database role can set
+the same setting. The authority for webhook evidence is the verified Stripe
+signature and the persisted account binding, checked in Go before the write.
+
+Live mode also requires `STRIPE_LIVE_PAYMENTS_APPROVED=true` in production,
+set only after the owner approves a live pilot.
+
+The Connect webhook path is `POST /api/v1/storefront-payments/stripe/connect-webhook`.
+It handles `checkout.session.*`, `account.updated`,
+`account.application.deauthorized`, `refund.updated` and `refund.failed`. The
+older `STRIPE_CUSTOMER_*` settings only finish legacy platform test attempts.
+
+Platform owner setup (Stripe test mode first):
+
+1. In the platform's Stripe account, enable Connect for Thailand and accept
+   the platform terms.
+2. Put the platform test key in the ignored local `.env` as
+   `STRIPE_PLATFORM_SECRET_KEY` and set `STRIPE_PAYMENTS_MODE=test`.
+3. Forward Connect events locally:
+   `stripe listen --forward-connect-to localhost:<port>/api/v1/storefront-payments/stripe/connect-webhook`.
+   Put the printed `whsec_…` in `STRIPE_CONNECT_WEBHOOK_SECRET`. Keep it
+   separate from `STRIPE_CUSTOMER_WEBHOOK_SECRET`. Rotate any secret that has
+   ever appeared in tool output, chat or logs.
+4. Recreate the API container (a restart keeps the old environment), then
+   check that `GET /api/v1/storefronts/{slug}` reports `payment_mode: "test"`.
+
+Test-mode acceptance checklist (owner-run; record outcomes only, never
+checkout URLs, QR contents, keys or identity details). Use a separate Compose
+project, ports and database, never the retained development database:
+
+- [ ] Setup → connect Stripe → Stripe-hosted onboarding as a Thai individual
+      with test data → refresh shows charges, payouts and PromptPay active and
+      a masked payout bank.
+- [ ] Turn on PromptPay in setup. Place an order; Checkout opens on the
+      restaurant's account; simulate the scan; tracking shows PAID and the
+      kitchen lists the order once.
+- [ ] Keep a QR open past 15 minutes: tracking shows the checking state, the
+      QR can no longer be paid, and the hold is released only after the
+      31-minute provider expiry with a verified unpaid result.
+- [ ] Stop forwarding events or block Stripe: the hold stays and the order
+      stays in the checking state until Stripe answers.
+- [ ] Owner refund with MFA on a paid order: pending until Stripe reports
+      success; then the order is cancelled and the hold released once.
+- [ ] Repeat the customer path on a mobile viewport.
+
+Go-live checklist (each item needs separate owner approval; none is done):
+
+- [ ] Deployed HTTPS environment with a public `PUBLIC_ORIGIN`.
+- [ ] Live Connect enabled and approved by Stripe for the platform; Thai
+      PromptPay fees for connected accounts confirmed.
+- [ ] Independent review sign-off on the final diff and test-mode evidence.
+- [ ] Live keys and a live Connect webhook secret stored only in the
+      deployment's secret store.
+- [ ] One real small payment and its refund observed end to end, with an
+      agreed amount, destination account, refund authority and rollback plan
+      (set `STRIPE_PAYMENTS_MODE=off`; existing attempts keep reconciling on
+      their bound account).
+
 ## Local setup and test
 
 1. Create/select a Stripe sandbox in your own account. Use synthetic contact/payment details only; do not scan a test QR expecting a real transfer.

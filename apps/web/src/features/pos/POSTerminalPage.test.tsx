@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   setMessage: vi.fn(),
   refresh: vi.fn(),
   policy: 'MENU_ONLY' as string | undefined,
+  hasCart: true,
   items: [] as unknown[],
 }));
 vi.mock('./POSContext', () => ({
@@ -21,13 +22,13 @@ vi.mock('./POSContext', () => ({
     terminal: { id: 't' },
     shift: { id: 's' },
     busy: false,
-    cart: {
+    cart: mocks.hasCart ? {
       id: 'c',
       revision: 1,
       stock_policy: mocks.policy,
       items: mocks.items,
       total: '0.00',
-    },
+    } : undefined,
     mutate: mocks.mutate,
     setMessage: mocks.setMessage,
     refresh: mocks.refresh,
@@ -59,6 +60,7 @@ const item = {
   unit_status: 'ACTIVE',
 };
 beforeEach(() => {
+  mocks.hasCart = true;
   mocks.items = [];
   mocks.policy = 'MENU_ONLY';
   mocks.refresh.mockReset();
@@ -73,6 +75,14 @@ beforeEach(() => {
       : [],
     total: 2,
   }));
+});
+it('offers recovery instead of item entry when there is no existing cart', () => {
+  mocks.hasCart = false;
+  setup();
+  expect(screen.getByRole('link', { name: 'ตะกร้าพัก' })).toHaveAttribute(
+    'href', '/pos/held-carts',
+  );
+  expect(screen.queryByRole('textbox', { name: 'สแกนบาร์โค้ด' })).not.toBeInTheDocument();
 });
 function setup() {
   return render(

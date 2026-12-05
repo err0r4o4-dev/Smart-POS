@@ -117,12 +117,24 @@ export interface SetupOrdersInput {
   service_charge_percent: string;
 }
 
+export interface PaymentAccountStatus {
+  connected: boolean;
+  ready: boolean;
+  details_submitted: boolean;
+  disconnected: boolean;
+  bank_last4?: string;
+  bank_name?: string;
+}
+
 export interface SetupState {
   current_step: string;
   complete: boolean;
+  revision?: number;
+  has_storefront?: boolean;
   steps: SetupStepState[];
   readiness: { ready: boolean; incomplete: SetupReadinessItem[] };
   capabilities: { cardPayments: boolean; promptPay: boolean };
+  payment_account?: PaymentAccountStatus;
   profile?: SetupProfileState;
   services?: SetupServicesInput;
   tables?: SetupTablesInput;
@@ -156,6 +168,8 @@ interface BackendSetupState {
   current_step: string;
   ready: boolean;
   completed: boolean;
+  revision?: number;
+  has_storefront?: boolean;
   readiness: { ready: boolean; incomplete: SetupReadinessItem[] };
   steps: BackendSetupStep[];
   profile?: SetupProfileState;
@@ -165,7 +179,30 @@ interface BackendSetupState {
   orders?: SetupOrdersInput;
   payments?: Partial<SetupPaymentsInput> & { qr_manual?: boolean };
   capabilities?: { cardPayments?: boolean; promptPay?: boolean };
+  payment_account?: PaymentAccountStatus;
   issued_table_qr_tokens?: IssuedTableQRToken[];
+}
+
+function paymentAccountStatus(
+  raw: PaymentAccountStatus | undefined,
+): PaymentAccountStatus | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const last4 =
+    typeof raw.bank_last4 === 'string' && /^[0-9]{4}$/.test(raw.bank_last4)
+      ? raw.bank_last4
+      : undefined;
+  const bank =
+    typeof raw.bank_name === 'string' && raw.bank_name.trim()
+      ? raw.bank_name.trim().slice(0, 100)
+      : undefined;
+  return {
+    connected: raw.connected === true,
+    ready: raw.ready === true,
+    details_submitted: raw.details_submitted === true,
+    disconnected: raw.disconnected === true,
+    ...(last4 ? { bank_last4: last4 } : {}),
+    ...(bank ? { bank_name: bank } : {}),
+  };
 }
 
 const stepPaths: Record<Exclude<SetupStepKey, 'review'>, string> = {
@@ -203,6 +240,8 @@ function normalizeState(raw: BackendSetupState): SetupState {
   return {
     current_step: raw.current_step,
     complete: raw.completed,
+    revision: typeof raw.revision === 'number' ? raw.revision : undefined,
+    has_storefront: raw.has_storefront === true,
     steps: raw.steps.map((step) => ({
       key: setupStepKeys.includes(step.key as SetupStepKey)
         ? (step.key as SetupStepKey)
@@ -215,6 +254,7 @@ function normalizeState(raw: BackendSetupState): SetupState {
       cardPayments: Boolean(raw.capabilities?.cardPayments),
       promptPay: Boolean(raw.capabilities?.promptPay),
     },
+    payment_account: paymentAccountStatus(raw.payment_account),
     profile: raw.profile
       ? { ...raw.profile, location: raw.location ?? raw.profile.location }
       : undefined,
@@ -314,7 +354,7 @@ function toBackendPayload(
       });
     };
     const zoneCodes = assignCodes(input.zones, 'ZONE');
-    const tableCodes = assignCodes(input.tables, 'TABLE');
+    const tableCodes = branchID ? assignCodes(input.tables, 'TABLE') : null;
     return {
       ...setupScope(branchID),
       zones: input.zones.map((zone, index) => ({
@@ -322,7 +362,9 @@ function toBackendPayload(
         name: zone.name,
       })),
       tables: input.tables.map((table, index) => ({
-        code: tableCodes[index],
+        ...(tableCodes || table.code
+          ? { code: tableCodes?.[index] ?? table.code }
+          : {}),
         name: table.name,
         seats: table.seats,
         zone_code:
@@ -384,16 +426,115 @@ export function saveSetupStep(
   }));
 }
 
+export interface RestaurantProfileInput {
+  revision: number;
+  name: string;
+  contact_email: string;
+  contact_phone: string;
+  address: string;
+  location?: SetupLocation;
+}
+
+export interface RestaurantServicesInput {
+  revision: number;
+  dine_in?: boolean;
+  takeaway?: boolean;
+  delivery?: boolean;
+  pickup?: boolean;
+}
+
+export interface RestaurantPaymentsInput {
+  revision: number;
+  cash?: boolean;
+  bank_transfer?: boolean;
+  promptpay?: boolean;
+}
+
+function restaurantPath(organizationID: string, suffix: string) {
+  return `/organizations/${encodeURIComponent(organizationID)}/restaurant${suffix}`;
+}
+
+/** Post-launch writes: MFA required, exact revision, add-only for modes and methods. */
+export function saveRestaurantProfile(
+  organizationID: string,
+  body: RestaurantProfileInput,
+  csrf: string,
+) {
+  return organizationRequest<BackendSetupState>(
+    restaurantPath(organizationID, '/profile'),
+    { method: 'PUT', body, csrf },
+  ).then(normalizeState);
+}
+
+export function addRestaurantServices(
+  organizationID: string,
+  body: RestaurantServicesInput,
+  csrf: string,
+) {
+  return organizationRequest<BackendSetupState>(
+    restaurantPath(organizationID, '/services'),
+    { method: 'PUT', body, csrf },
+  ).then(normalizeState);
+}
+
+export function addRestaurantPayments(
+  organizationID: string,
+  body: RestaurantPaymentsInput,
+  csrf: string,
+) {
+  return organizationRequest<BackendSetupState>(
+    restaurantPath(organizationID, '/payments'),
+    { method: 'PUT', body, csrf },
+  ).then(normalizeState);
+}
+
+/** Returns the single-use Stripe-hosted onboarding URL for the owner. */
+export function startStripeOnboarding(context: SetupContext, csrf: string) {
+  return organizationRequest<{ url: string }>(
+    setupPath(context, '/payments/stripe/onboarding'),
+    { method: 'POST', csrf },
+  ).then((result) => {
+    const url = new URL(result.url);
+    if (url.protocol !== 'https:' || url.host !== 'connect.stripe.com')
+      throw new Error('ลิงก์เชื่อมบัญชี Stripe ไม่ถูกต้อง');
+    return url.href;
+  });
+}
+
+export function refreshStripeAccount(context: SetupContext, csrf: string) {
+  return organizationRequest<PaymentAccountStatus>(
+    setupPath(context, '/payments/stripe/refresh'),
+    { method: 'POST', csrf },
+  ).then(
+    (raw) =>
+      paymentAccountStatus(raw) ?? {
+        connected: false,
+        ready: false,
+        details_submitted: false,
+        disconnected: false,
+      },
+  );
+}
+
+export interface SetupStorefrontDraft {
+  name: string;
+  contact_phone: string;
+  description: string;
+  pickup_instructions: string;
+  shipping_fee: string;
+}
+
 export function completeSetup(
   context: SetupContext,
   csrf: string,
   key: string,
+  storefront?: SetupStorefrontDraft,
 ) {
   return organizationRequest<BackendSetupState>(
     setupPath(context, '/complete'),
     {
       method: 'POST',
-      body: setupScope(context.branchID),
+      body: { ...setupScope(context.branchID), ...(storefront ? { storefront } : {}) },
       csrf,
       key,
     },

@@ -16,6 +16,14 @@ type CustomerCheckout struct {
 }
 
 func (service *Service) CreateCustomerCheckout(ctx context.Context, slug string, input TrackingInput) (CustomerCheckout, error) {
+	if service.connectEnabled() {
+		// Once Connect is configured no new order falls back to the platform account.
+		if _, err := service.BeginCustomerPayment(ctx, slug, input); err != nil {
+			return CustomerCheckout{}, service.logCheckoutFailure(ctx, "begin_payment", err)
+		}
+		result, err := service.createConnectedCheckout(ctx, slug, input)
+		return result, service.logCheckoutFailure(ctx, "connected_checkout", err)
+	}
 	if service.CustomerPayments == nil || !service.CustomerPayments.Enabled() {
 		return CustomerCheckout{}, service.logCheckoutFailure(ctx, "configuration", stripe.ErrUnavailable)
 	}
@@ -61,12 +69,19 @@ func (service *Service) logCheckoutFailure(ctx context.Context, stage string, er
 }
 
 func (service *Service) RecoverCustomerCheckout(ctx context.Context, slug string, input TrackingInput) (CustomerCheckout, error) {
-	if service.CustomerPayments == nil {
-		return CustomerCheckout{}, stripe.ErrUnavailable
-	}
 	attempt, err := service.CustomerPayment(ctx, slug, input)
 	if err != nil {
 		return CustomerCheckout{}, err
+	}
+	// The adapter follows the attempt's persisted binding, not current setup.
+	if attempt.Connected() {
+		if !service.connectEnabled() || attempt.LiveMode != service.Connect.Live() {
+			return CustomerCheckout{}, stripe.ErrUnavailable
+		}
+		return service.recoverConnectedCheckout(ctx, slug, input, attempt)
+	}
+	if service.CustomerPayments == nil {
+		return CustomerCheckout{}, stripe.ErrUnavailable
 	}
 	if attempt.SessionID == nil {
 		return CustomerCheckout{}, ErrConflict
@@ -123,7 +138,8 @@ func (service *Service) prepareCustomerDispatch(ctx context.Context, slug string
 	var eligible bool
 	err = tx.QueryRow(ctx, `SELECT attempt.state='REQUESTED' AND NOT attempt.stock_hold_released
  AND attempt.expires_at>statement_timestamp()+interval '31 minutes' AND attempt.expires_at<=statement_timestamp()+interval '24 hours'
- AND doc.status IN ('PENDING','PREPARING','READY') AND doc.cart_id IS NULL AND shop.published AND shop.accepting_orders AND shop.slug=attempt.slug
+ AND doc.status IN ('PENDING','PREPARING','READY') AND doc.cart_id IS NULL AND shop.published AND shop.accepting_orders
+ AND (shop.slug=attempt.slug OR EXISTS(SELECT 1 FROM storefront_slug_aliases alias WHERE alias.organization_id=shop.organization_id AND alias.slug=attempt.slug))
  FROM online_payment_attempts attempt JOIN online_orders doc ON doc.organization_id=attempt.organization_id AND doc.id=attempt.order_id
  JOIN storefronts shop ON shop.organization_id=attempt.organization_id WHERE attempt.organization_id=$1 AND attempt.order_id=$2`, org, input.OrderID).Scan(&eligible)
 	if err != nil {
@@ -244,8 +260,10 @@ func insertCustomerObservation(ctx context.Context, tx pgx.Tx, attempt PaymentAt
 		Amount, Expires                                   int64
 		Intent                                            *string
 	}{session.ID, session.Status, session.PaymentStatus, outcome, session.Currency, session.AmountMinor, session.ExpiresAt, intent})
-	_, err := tx.Exec(ctx, `INSERT INTO online_payment_observations(organization_id,order_id,source,session_id,provider_status,provider_payment_status,outcome,payment_intent,amount_minor,currency,expires_at,fingerprint)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(organization_id,order_id,source,fingerprint) DO NOTHING`, attempt.OrganizationID, attempt.OrderID, source, session.ID, session.Status, session.PaymentStatus, outcome, intent, session.AmountMinor, session.Currency, attempt.ExpiresAt, fingerprint)
+	// Connected evidence carries the attempt's account binding; the history
+	// guard only accepts terminal evidence from the same connected account.
+	_, err := tx.Exec(ctx, `INSERT INTO online_payment_observations(organization_id,order_id,source,session_id,provider_status,provider_payment_status,outcome,payment_intent,amount_minor,currency,expires_at,fingerprint,account_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(organization_id,order_id,source,fingerprint) DO NOTHING`, attempt.OrganizationID, attempt.OrderID, source, session.ID, session.Status, session.PaymentStatus, outcome, intent, session.AmountMinor, session.Currency, attempt.ExpiresAt, fingerprint, attempt.AccountID)
 	if err != nil {
 		return "", "", paymentError(err)
 	}

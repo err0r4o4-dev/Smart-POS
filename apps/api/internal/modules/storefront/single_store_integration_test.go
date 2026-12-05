@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -125,6 +126,26 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("stripe payment account onboarding", func(t *testing.T) {
+		const password = "Synthetic-connect-owner-password-2026"
+		connectOwner, problem := accounts.Register(ctx, "connect-owner@example.test", password, "Connect restaurant owner")
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		if verified, problem := accounts.VerifyEmail(ctx, mailbox.verificationTokens[connectOwner.Profile.Email]); problem != nil || !verified.Verified {
+			t.Fatalf("connect owner verification failed: %v", problem)
+		}
+		session := testsupport.EnrollMFA(t, ctx, auth, connectOwner.Email, password)
+		connectOrg, problem := multi.CreateRestaurant(session.Context, connectOwner.ID, "c4700000-0000-4000-8000-000000000001", organization.OrganizationInput{Name: "Connect restaurant", BusinessType: "RESTAURANT"})
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		otherOrg, problem := multi.CreateRestaurant(session.Context, connectOwner.ID, "c4700000-0000-4000-8000-000000000002", organization.OrganizationInput{Name: "Connect other restaurant", BusinessType: "RESTAURANT"})
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		paymentAccountAcceptance(t, session.Context, guestSession.Context, multi, connectOwner.ID, guest.ID, connectOrg.Organization.ID, otherOrg.Organization.ID)
+	})
 	t.Run("branchless restaurant organization", func(t *testing.T) {
 		restaurantOwner, problem := accounts.Register(ctx, "branchless-owner@example.test", "Synthetic-branchless-owner-password-2026", "Branchless restaurant owner")
 		if problem != nil {
@@ -145,6 +166,10 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		t.Run("modifier owner read", func(t *testing.T) {
 			primary := testsupport.Authenticate(t, ctx, auth, token)
 			verifyModifierOwnerRead(t, ctx, primary, guestSession.Context, multi, restaurantOwner.ID, guest.ID, branchless.Organization.ID)
+		})
+		t.Run("completed profile requires MFA", func(t *testing.T) {
+			primary := testsupport.Authenticate(t, ctx, auth, token)
+			verifyCompletedProfileMFA(t, ctx, primary, multi, restaurantOwner.ID, branchless.Organization.ID)
 		})
 		unverified, problem := accounts.Register(ctx, "branchless-unverified@example.test", "Synthetic-unverified-password-2026", "Unverified restaurant owner")
 		if problem != nil {
@@ -248,7 +273,7 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 			t.Fatalf("multi-store directory: %v", problem)
 		}
 		for _, entry := range entries {
-			if len(entry) != 7 || (entry["business_type"] != nil || !reflect.DeepEqual(entry["category_codes"], []any{})) || entry["name"] == nil || entry["accepting_orders"] != true || (entry["slug"] != firstShop.Slug && entry["slug"] != "second-fixture") {
+			if len(entry) != 7 || (entry["business_type"] != nil || !reflect.DeepEqual(entry["category_codes"], []any{})) || entry["name"] == nil || entry["accepting_orders"] != true || (entry["slug"] != firstShop.Slug && entry["slug"] != secondShop.Slug) {
 				t.Fatal("unexpected public directory projection")
 			}
 			if entry["average_rating"] != nil || entry["review_count"] != float64(0) || entry["delivery_enabled"] != false {
@@ -284,12 +309,12 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 				t.Fatal(problem)
 			}
 			if strings.Contains(mutation, "published=true") {
-				if len(entries) != 2 || entries[0]["slug"] != firstShop.Slug || entries[0]["accepting_orders"] != true || entries[1]["slug"] != "second-fixture" {
+				if len(entries) != 2 || entries[0]["slug"] != firstShop.Slug || entries[0]["accepting_orders"] != true || entries[1]["slug"] != secondShop.Slug {
 					t.Fatal("republished store missing from directory")
 				}
 				continue
 			}
-			if len(entries) != 1 || entries[0]["slug"] != "second-fixture" {
+			if len(entries) != 1 || entries[0]["slug"] != secondShop.Slug {
 				t.Fatalf("unpublished or inactive store exposed: %v", problem)
 			}
 		}
@@ -431,7 +456,7 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		if problem = json.Unmarshal(result, &entries); problem != nil || len(entries) != 1 || entries[0]["slug"] != firstShop.Slug || len(entries[0]) != 7 || !reflect.DeepEqual(entries[0]["category_codes"], []any{}) || entries[0]["average_rating"] != nil || entries[0]["review_count"] != float64(0) {
 			t.Fatalf("unsafe public directory: %v", problem)
 		}
-		if _, problem = shop.PublicSettings(ctx, "second-fixture"); !errors.Is(problem, storefront.ErrNotFound) {
+		if _, problem = shop.PublicSettings(ctx, secondShop.Slug); !errors.Is(problem, storefront.ErrNotFound) {
 			t.Fatalf("foreign public slug: %v", problem)
 		}
 		settings, problem := shop.PublicSettings(ctx, firstShop.Slug)
@@ -690,6 +715,45 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		}
 		paymentPersistenceAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "payment-fixture"), first.Organization.ID)
 	})
+	t.Run("stripe connect payments", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c5a00000-0000-4000-8000-000000000010", createInput("CONNECTPAY"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectPaymentsAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "connect-pay"))
+	})
+	t.Run("stripe connect payment reviews", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c5b00000-0000-4000-8000-000000000010", createInput("CONNECTREVIEW"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectReviewAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "connect-review"))
+	})
+	t.Run("stripe connect refunds", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c7a00000-0000-4000-8000-000000000010", createInput("CONNECTREFUND"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectRefundsAcceptance(t, ctx, multi, ownerSession, state.Organization.ID, seedShop(state, "connect-refund"))
+	})
+	t.Run("stripe connect payment worker", func(t *testing.T) {
+		for part, key := range map[int]string{1: "c6a00000-0000-4000-8000-000000000010", 2: "c6a00000-0000-4000-8000-000000000020", 3: "c6a00000-0000-4000-8000-000000000030", 4: "c6a00000-0000-4000-8000-000000000040", 5: "c6a00000-0000-4000-8000-000000000050"} {
+			t.Run(fmt.Sprintf("part %d", part), func(t *testing.T) {
+				state, problem := multi.Create(ctx, owner.ID, key, createInput(fmt.Sprintf("CONNECTWORKER%d", part)))
+				if problem != nil {
+					t.Fatal(problem)
+				}
+				paymentWorkerAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, fmt.Sprintf("connect-worker-%d", part)), part)
+			})
+		}
+	})
+	t.Run("stripe connect payment schema", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "c5900000-0000-4000-8000-000000000010", createInput("CONNECTSCHEMA"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		connectSchemaAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "connect-schema"), first.Organization.ID)
+	})
 	t.Run("customer payment stock hold lifecycle", func(t *testing.T) {
 		state, problem := multi.Create(ctx, owner.ID, "9a111111-1111-4111-8111-111111111111", createInput("HOLDS"))
 		if problem != nil {
@@ -804,6 +868,13 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 			testContext.Fatal(problem)
 		}
 		restaurantQueueSchemaAcceptance(testContext, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "queue-schema-fixture"), first.Organization.ID)
+	})
+	t.Run("random storefront slugs and legacy aliases", func(t *testing.T) {
+		state, err := multi.Create(ctx, owner.ID, "a6210000-0000-4000-8000-000000000001", createInput("SLUGALIAS"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		slugAliasAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, first.Organization.ID, seedShop(state, "ignored-client-slug"))
 	})
 	// This fixture adds a published store and a membership to the shared database.
 	t.Run("inventory settings require independent MFA", func(t *testing.T) {

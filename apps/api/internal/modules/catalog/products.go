@@ -6,12 +6,12 @@ import (
 	"smartpos/api/internal/modules/organization"
 )
 
-const productColumns = `p.id::text,p.organization_id::text,p.name,p.description,p.category_id::text,p.brand_id::text,p.status,p.revision,COALESCE(c.name,''),COALESCE(b.name,''),p.created_by::text,p.updated_by::text,p.created_at,p.updated_at`
+const productColumns = `p.id::text,p.organization_id::text,p.name,p.description,p.category_id::text,p.brand_id::text,p.status,p.revision,COALESCE(c.name,''),COALESCE(b.name,''),p.created_by::text,p.updated_by::text,p.created_at,p.updated_at,p.menu_image_jpeg IS NOT NULL`
 const productFrom = ` FROM products p LEFT JOIN categories c ON c.organization_id=p.organization_id AND c.id=p.category_id LEFT JOIN brands b ON b.organization_id=p.organization_id AND b.id=p.brand_id`
 
 func readProduct(row pgx.Row) (Product, error) {
 	item := Product{Variants: []Variant{}}
-	err := row.Scan(&item.ID, &item.OrganizationID, &item.Name, &item.Description, &item.CategoryID, &item.BrandID, &item.Status, &item.Revision, &item.CategoryName, &item.BrandName, &item.CreatedBy, &item.UpdatedBy, &item.CreatedAt, &item.UpdatedAt)
+	err := row.Scan(&item.ID, &item.OrganizationID, &item.Name, &item.Description, &item.CategoryID, &item.BrandID, &item.Status, &item.Revision, &item.CategoryName, &item.BrandName, &item.CreatedBy, &item.UpdatedBy, &item.CreatedAt, &item.UpdatedAt, &item.HasMenuImage)
 	return item, databaseError(err)
 }
 func productBy(ctx context.Context, tx pgx.Tx, org, id string) (Product, error) {
@@ -116,7 +116,7 @@ func createProduct(ctx context.Context, authorization *organization.Authorizatio
 		return Product{}, err
 	}
 	var id string
-	err := tx.QueryRow(ctx, "INSERT INTO products(organization_id,name,description,category_id,brand_id,status,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id::text", org, input.Name, input.Description, input.CategoryID, input.BrandID, input.Status, user).Scan(&id)
+	err := tx.QueryRow(ctx, "INSERT INTO products(organization_id,name,description,category_id,brand_id,status,created_by,updated_by,menu_image_jpeg) VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8) RETURNING id::text", org, input.Name, input.Description, input.CategoryID, input.BrandID, input.Status, user, input.MenuImage).Scan(&id)
 	if err != nil {
 		return Product{}, databaseError(err)
 	}
@@ -140,6 +140,12 @@ func (service *Service) CreateProduct(ctx context.Context, user, org string, inp
 	}
 	tx := authorization.Tx
 	defer tx.Rollback(ctx)
+	if input.MenuImage != nil {
+		input.MenuImage, err = normalizeMenuImage(input.MenuImage)
+		if err != nil {
+			return privateReadResult(ctx, authorization, Product{}, err)
+		}
+	}
 	item, err := createProduct(ctx, authorization, user, org, input)
 	if err != nil {
 		return privateReadResult(ctx, authorization, Product{}, err)

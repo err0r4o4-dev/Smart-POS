@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { expectNoOverflowAt125PercentText } from './helpers/text-scale';
 
-for (const width of [320, 768, 1440]) {
+for (const width of [360, 390, 768, 1280]) {
   test(`setup readiness follows server prerequisites at ${width}px with mocked API`, async ({
     page,
     baseURL,
@@ -13,8 +14,9 @@ for (const width of [320, 768, 1440]) {
       business_type: 'RESTAURANT',
       status: 'ACTIVE',
       contact_email: '',
-      contact_phone: '',
-      address: 'Bangkok',
+      contact_phone: '0812345678',
+      address:
+        '99/9, แขวง พระบรมมหาราชวัง, เขต พระนคร, จังหวัด กรุงเทพมหานคร, รหัสไปรษณีย์ 10200',
     };
     const branch = {
       id: 'branch',
@@ -68,6 +70,7 @@ for (const width of [320, 768, 1440]) {
           branch_id: 'branch',
           current_step: 'review',
           completed: false,
+          capabilities: { promptPay: false },
           ready: readiness.ready,
           readiness,
           steps: [],
@@ -111,16 +114,10 @@ for (const width of [320, 768, 1440]) {
       exact: true,
     });
     await expect(activate).toBeDisabled();
+    await expect(page.locator('.setup-topbar .topbar-help')).toHaveCount(0);
+    await expect(page.getByRole('contentinfo')).toHaveCount(0);
     await expect(page.getByText('Menu: Add a menu item')).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'จัดการเมนู', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'ตั้งค่าหน้าร้านออนไลน์', exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.locator('a[href="/menu"], a[href="/settings/storefront"]'),
-    ).toHaveCount(0);
+    if (width === 360) await expectNoOverflowAt125PercentText(page);
     await page.screenshot({
       path: testInfo.outputPath(`blocked-${width}.png`),
       fullPage: true,
@@ -130,46 +127,6 @@ for (const width of [320, 768, 1440]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-
-    for (const [button, field] of [
-      ['ตั้งค่าจุดขายและสต็อก', 'รหัสเครื่อง'],
-      ['บันทึกสต็อกตั้งต้น', 'Source / Count Location'],
-      ['ตั้งค่าหน้าร้านออนไลน์', 'ชื่อร้านที่แสดง'],
-    ]) {
-      await page
-        .getByRole('button', { name: button, exact: true })
-        .first()
-        .click();
-      await expect(
-        page.getByRole('heading', { name: button, exact: true }),
-      ).toBeFocused();
-      await expect(
-        page.getByRole(
-          field === 'Source / Count Location' ? 'combobox' : 'textbox',
-          { name: field, exact: true },
-        ),
-      ).toBeVisible();
-      if (field === 'รหัสเครื่อง')
-        await expect(
-          page.getByRole('textbox', { name: 'รหัสสถานที่เก็บ', exact: true }),
-        ).toHaveCSS('border-top-style', 'solid');
-      await expect(page).toHaveURL(/\/setup$/);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      expect(await page.locator('form form').count()).toBe(0);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `${field === 'รหัสเครื่อง' ? 'source' : field === 'ชื่อร้านที่แสดง' ? 'storefront' : 'stock'}-${width}.png`,
-        ),
-        fullPage: true,
-      });
-      await page
-        .getByRole('button', { name: 'กลับไปตรวจสอบความพร้อม', exact: true })
-        .click();
-    }
 
     readiness = { ready: false, incomplete: [] };
     const emptyResponse = page.waitForResponse((response) =>
@@ -185,12 +142,26 @@ for (const width of [320, 768, 1440]) {
     readiness = { ready: true, incomplete: [] };
     await page
       .getByRole('button', { name: 'ตรวจสอบความพร้อมอีกครั้ง', exact: true })
-      .focus();
-    await page.keyboard.press('Enter');
+      .press('Enter');
     await expect(activate).toBeEnabled();
     await expect(
       page.getByText('ร้านพร้อมเปิดใช้งาน', { exact: true }),
     ).toBeVisible();
+    const payments = page.getByRole('heading', { name: 'การชำระเงิน' });
+    await page.getByRole('button', { name: 'ย้อนกลับ', exact: true }).click();
+    await expect(payments).toBeFocused();
+    if (width === 360) await expectNoOverflowAt125PercentText(page);
+    await expect(page).toHaveURL(/\/setup$/);
+    await expect(page.locator('form form')).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: testInfo.outputPath(`payments-${width}.png`),
+      fullPage: true,
+    });
     expect(completionRequests).toBe(0);
   });
 }

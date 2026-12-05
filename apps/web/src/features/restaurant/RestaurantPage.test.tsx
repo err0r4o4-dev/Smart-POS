@@ -1,5 +1,5 @@
 import { render } from '../../test/render';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -96,12 +96,15 @@ it('saves the configured closing time with the current revision and no stock res
 it('shows a retry without fabricating settings after an API error', async () => {
   mocks.request.mockRejectedValue(new ApiError(503, 'บริการไม่พร้อม'));
   view('settings');
-  expect(await screen.findByRole('alert')).toHaveTextContent('บริการไม่พร้อม');
+  const hours = await screen.findByRole('region', { name: 'เวลาทำการ' });
+  expect(await within(hours).findByRole('alert')).toHaveTextContent(
+    'บริการไม่พร้อม',
+  );
   expect(
     screen.queryByRole('button', { name: 'บันทึกเวลาปิดร้าน' }),
   ).not.toBeInTheDocument();
   mocks.request.mockResolvedValue(settings);
-  fireEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+  fireEvent.click(within(hours).getByRole('button', { name: 'ลองอีกครั้ง' }));
   expect(await screen.findByLabelText('เวลาปิดรอบวัน')).toHaveValue('22:00');
 });
 

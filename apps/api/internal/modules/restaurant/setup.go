@@ -53,26 +53,30 @@ type SetupReadiness struct {
 
 type SetupCapabilities struct {
 	CardPayments bool `json:"cardPayments"`
+	PromptPay    bool `json:"promptPay"`
 }
 
 type SetupState struct {
-	OrganizationID      string               `json:"organization_id"`
-	BranchID            string               `json:"branch_id,omitempty"`
-	CurrentStep         string               `json:"current_step"`
-	Complete            bool                 `json:"complete"`
-	Ready               bool                 `json:"ready"`
-	Completed           bool                 `json:"completed"`
-	Readiness           SetupReadiness       `json:"readiness"`
-	Capabilities        SetupCapabilities    `json:"capabilities"`
-	Steps               []SetupStep          `json:"steps"`
-	Profile             any                  `json:"profile,omitempty"`
-	Location            *SetupLocationInput  `json:"location,omitempty"`
-	Services            ServiceModes         `json:"services"`
-	Tables              any                  `json:"tables,omitempty"`
-	Menu                any                  `json:"menu,omitempty"`
-	Payments            any                  `json:"payments,omitempty"`
-	Orders              any                  `json:"orders,omitempty"`
-	IssuedTableQRTokens []IssuedTableQRToken `json:"issued_table_qr_tokens,omitempty"`
+	OrganizationID      string                `json:"organization_id"`
+	BranchID            string                `json:"branch_id,omitempty"`
+	CurrentStep         string                `json:"current_step"`
+	Complete            bool                  `json:"complete"`
+	Ready               bool                  `json:"ready"`
+	Completed           bool                  `json:"completed"`
+	Revision            int64                 `json:"revision,omitempty"`
+	HasStorefront       bool                  `json:"has_storefront,omitempty"`
+	Readiness           SetupReadiness        `json:"readiness"`
+	Capabilities        SetupCapabilities     `json:"capabilities"`
+	PaymentAccount      *PaymentAccountStatus `json:"payment_account,omitempty"`
+	Steps               []SetupStep           `json:"steps"`
+	Profile             any                   `json:"profile,omitempty"`
+	Location            *SetupLocationInput   `json:"location,omitempty"`
+	Services            ServiceModes          `json:"services"`
+	Tables              any                   `json:"tables,omitempty"`
+	Menu                any                   `json:"menu,omitempty"`
+	Payments            any                   `json:"payments,omitempty"`
+	Orders              any                   `json:"orders,omitempty"`
+	IssuedTableQRTokens []IssuedTableQRToken  `json:"issued_table_qr_tokens,omitempty"`
 }
 
 type IssuedTableQRToken struct {
@@ -204,7 +208,16 @@ type SetupOrdersInput struct {
 }
 
 type SetupCompleteInput struct {
-	BranchID string `json:"branch_id"`
+	BranchID   string                `json:"branch_id"`
+	Storefront *SetupStorefrontDraft `json:"storefront,omitempty"`
+}
+
+type SetupStorefrontDraft struct {
+	Name               string `json:"name"`
+	ContactPhone       string `json:"contact_phone"`
+	Description        string `json:"description"`
+	PickupInstructions string `json:"pickup_instructions"`
+	ShippingFee        string `json:"shipping_fee"`
 }
 
 func (input *SetupProfileInput) normalize(branch string) error {
@@ -281,7 +294,7 @@ func (input *SetupTablesInput) normalize(branch string) error {
 	for index := range input.Tables {
 		table := &input.Tables[index]
 		table.Code = strings.ToUpper(strings.TrimSpace(table.Code))
-		if table.Code == "" {
+		if table.Code == "" && input.BranchID != "" {
 			table.Code = fmt.Sprintf("T%d", index+1)
 		}
 		if table.ZoneCode == "" {
@@ -291,16 +304,18 @@ func (input *SetupTablesInput) normalize(branch string) error {
 		if table.Seats == 0 {
 			table.Seats = 2
 		}
-		if !codePattern.MatchString(table.Code) || strings.TrimSpace(table.Name) == "" || table.Seats < 1 || table.Seats > 100 {
+		if (table.Code != "" && !codePattern.MatchString(table.Code)) || strings.TrimSpace(table.Name) == "" || table.Seats < 1 || table.Seats > 100 {
 			return ErrInput
 		}
 		if _, ok := zones[table.ZoneCode]; !ok {
 			return ErrInput
 		}
-		if _, ok := seen[table.Code]; ok {
-			return ErrInput
+		if table.Code != "" {
+			if _, ok := seen[table.Code]; ok {
+				return ErrInput
+			}
+			seen[table.Code] = struct{}{}
 		}
-		seen[table.Code] = struct{}{}
 	}
 	return nil
 }
@@ -345,8 +360,15 @@ func (input *SetupMenuInput) normalize(branch string) error {
 	return nil
 }
 func (input SetupMenuInput) Validate() error { return input.normalize(input.BranchID) }
+
+// Validate checks input shape only. Cash or transfer stays required (the
+// completion constraint depends on it). Automatic PromptPay is organization
+// level and additive: its readiness is verified against the stored Stripe
+// account when saving, and retained branch setup cannot enable it.
 func (input SetupPaymentsInput) Validate() error {
-	if (input.BranchID != "" && !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) || (!input.Cash && !input.BankTransfer) || input.Card || input.PromptPay {
+	branch := strings.TrimSpace(input.BranchID) != ""
+	if (branch && !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) || input.Card || (branch && input.PromptPay) ||
+		(!input.Cash && !input.BankTransfer) {
 		return ErrInput
 	}
 	return nil
@@ -371,11 +393,28 @@ func (input *SetupOrdersInput) normalize(branch string) error {
 }
 func (input SetupOrdersInput) Validate() error { return input.normalize(input.BranchID) }
 func (input SetupCompleteInput) Validate() error {
-	if input.BranchID != "" && !uuidPattern.MatchString(strings.TrimSpace(input.BranchID)) {
+	if input.BranchID != "" && (input.Storefront != nil || !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) {
 		return ErrInput
+	}
+	if draft := input.Storefront; draft != nil {
+		fee, err := pricing.Decimal(draft.ShippingFee, 2)
+		if err != nil || fee < 0 || fee > 99999999 || !profileText(strings.TrimSpace(draft.Name), 200, true) || !profileText(draft.ContactPhone, 30, false) || !profileText(draft.Description, 1000, false) || !profileText(draft.PickupInstructions, 1000, false) {
+			return ErrInput
+		}
 	}
 	return nil
 }
+
+func (service *Service) CompleteWithDetails(ctx context.Context, user, org, key string, input SetupCompleteInput) (SetupState, error) {
+	if err := input.Validate(); err != nil {
+		return SetupState{}, err
+	}
+	if input.Storefront == nil {
+		return service.Complete(ctx, user, org, input.BranchID, key)
+	}
+	return service.saveOrganizationSetup(ctx, user, org, key, "complete", input)
+}
+
 func validateSetupIdempotencyKey(key string) error {
 	if !uuidPattern.MatchString(strings.TrimSpace(key)) {
 		return ErrInput
@@ -746,11 +785,25 @@ func setupMenuSKU(item SetupMenuItemInput) string {
 	return "SETUP_" + strings.ToUpper(hex.EncodeToString(digest[:]))
 }
 
+// beginSetup authorizes retained branch setup drafts, accepting a primary
+// session until the restaurant launches. Completion uses beginSetupMFA.
 func beginSetup(ctx context.Context, service *Service, user, org, branch string) (*organization.Authorization, string, error) {
+	return beginSetupWith(ctx, service, user, org, branch, true)
+}
+
+func beginSetupMFA(ctx context.Context, service *Service, user, org, branch string) (*organization.Authorization, string, error) {
+	return beginSetupWith(ctx, service, user, org, branch, false)
+}
+
+func beginSetupWith(ctx context.Context, service *Service, user, org, branch string, draft bool) (*organization.Authorization, string, error) {
 	if service.Organization == nil || service.Organization.Pool == nil {
 		return nil, "", ErrSetupUnavailable
 	}
-	authorization, err := service.Organization.AuthorizeMFA(ctx, user, org, "organization.update")
+	authorize := service.Organization.AuthorizeMFA
+	if draft {
+		authorize = service.Organization.AuthorizeSetup
+	}
+	authorization, err := authorize(ctx, user, org, "organization.update")
 	if err != nil {
 		return nil, "", err
 	}
@@ -1400,7 +1453,8 @@ func (service *Service) Complete(ctx context.Context, user, org, branch, key str
 	if err := validateSetupIdempotencyKey(key); err != nil {
 		return SetupState{}, err
 	}
-	authorization, branch, err := beginSetup(ctx, service, user, org, branch)
+	// Opening the store is the MFA boundary for first-time setup.
+	authorization, branch, err := beginSetupMFA(ctx, service, user, org, branch)
 	if err != nil {
 		return SetupState{}, err
 	}

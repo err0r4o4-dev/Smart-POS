@@ -22,6 +22,7 @@ import {
   ReturnsPage,
   POSWorkspace,
   POSTerminalPage,
+  OnlineOrderPOS,
   HeldCartsPage,
   CheckoutPage,
   POSRegisterPage,
@@ -29,7 +30,6 @@ import {
   SaleDetailsPage,
   SetupPage,
   SettingsPage,
-  StorefrontSettingsPage,
   ForgotPasswordPage,
   LoginPage,
   RegisterPage,
@@ -194,6 +194,10 @@ const routes: RouteObject[] = [
                   },
                   { path: paths.orders, element: <OnlineOrdersPage /> },
                   {
+                    path: paths.pos,
+                    element: <Navigate to={paths.orders} replace />,
+                  },
+                  {
                     path: '/orders/:orderId',
                     element: <OnlineOrderPage />,
                   },
@@ -256,7 +260,11 @@ const routes: RouteObject[] = [
                   },
                   {
                     path: paths.menuUnits,
-                    element: <TaxonomyPage key="units" kind="units" />,
+                    element: <Navigate to={paths.menu} replace />,
+                  },
+                  {
+                    path: '/menu/published',
+                    element: <Navigate to={paths.menu} replace />,
                   },
                 ],
               },
@@ -282,7 +290,7 @@ const routes: RouteObject[] = [
                   { path: paths.diningTables, element: <DiningTablesPage /> },
                   {
                     path: paths.storefrontSettings,
-                    element: <StorefrontSettingsPage />,
+                    element: <Navigate to={paths.settings} replace />,
                   },
                 ],
               },
@@ -299,7 +307,11 @@ const routes: RouteObject[] = [
               {
                 element: <POSWorkspace />,
                 children: [
-                  { path: paths.pos, element: <POSTerminalPage /> },
+                  { path: paths.posRecovery, element: <POSTerminalPage /> },
+                  {
+                    path: `${paths.posRecovery}/online-order/:orderId`,
+                    element: <OnlineOrderPOS />,
+                  },
                   { path: '/pos/held-carts', element: <HeldCartsPage /> },
                   { path: '/pos/checkout', element: <CheckoutPage /> },
                   {

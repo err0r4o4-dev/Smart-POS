@@ -161,7 +161,6 @@ function CustomerWorkspace({ view }: { view: 'list' | 'detail' | 'groups' }) {
       <nav className="catalog-nav">
         <Link to="/customers">{t('customers.customer')}</Link>
         <Link to="/customers/groups">{t('customers.customerGroups')}</Link>
-        <Link to="/pos">{t('customers.openPos')}</Link>
       </nav>
       {view === 'list' ? (
         <CustomerList />

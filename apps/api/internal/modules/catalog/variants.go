@@ -44,10 +44,39 @@ func variants(ctx context.Context, tx pgx.Tx, org, product string) ([]Variant, e
 	}
 	return items, nil
 }
+func menuUnit(ctx context.Context, tx pgx.Tx, org string) (string, error) {
+	const lookup = `SELECT id::text FROM units WHERE organization_id=$1 AND code IN ('EA','MENU_ITEM') AND unit_type='COUNT' AND status='ACTIVE' AND base_unit_id IS NULL ORDER BY code LIMIT 1`
+	var id string
+	err := tx.QueryRow(ctx, lookup, org).Scan(&id)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return id, databaseError(err)
+	}
+	// Existing unit codes and names may belong to legacy retail units.
+	_, err = tx.Exec(ctx, `INSERT INTO units(organization_id,code,name,unit_type) VALUES($1,'MENU_ITEM','รายการเมนู','COUNT') ON CONFLICT DO NOTHING`, org)
+	if err != nil {
+		return "", databaseError(err)
+	}
+	err = tx.QueryRow(ctx, lookup, org).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrConflict
+	}
+	return id, databaseError(err)
+}
+
 func saveVariant(ctx context.Context, authorization *organization.Authorization, org, product, id string, input VariantInput) (Variant, error) {
 	tx := authorization.Tx
 	if err := input.validate(); err != nil {
 		return Variant{}, err
+	}
+	if id == "" && input.UnitID == "" {
+		if err := authorization.Recheck(ctx); err != nil {
+			return Variant{}, err
+		}
+		unit, err := menuUnit(ctx, tx, org)
+		if err != nil {
+			return Variant{}, err
+		}
+		input.UnitID = unit
 	}
 	if err := reference(ctx, tx, org, "units", &input.UnitID); err != nil {
 		return Variant{}, err
@@ -166,6 +195,9 @@ func (service *Service) SaveVariant(ctx context.Context, user, org, product, id 
 		before, err = variantMenuState(ctx, tx, current)
 		if err != nil {
 			return privateReadResult(ctx, authorization, Variant{}, err)
+		}
+		if input.UnitID == "" {
+			input.UnitID = current.UnitID
 		}
 	}
 	item, err := saveVariant(ctx, authorization, org, product, id, input)

@@ -14,7 +14,11 @@ import (
 	"smartpos/api/internal/modules/organization"
 )
 
-type Service struct{ Organization *organization.Service }
+type Service struct {
+	Organization        *organization.Service
+	Payments            PaymentAccountGateway
+	SaveSetupStorefront func(context.Context, *organization.Authorization, string, string, SetupStorefrontDraft) error
+}
 
 func dbError(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {

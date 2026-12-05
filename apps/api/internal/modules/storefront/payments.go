@@ -23,10 +23,28 @@ type PaymentAttempt struct {
 	SessionID      *string
 	PaymentIntent  *string
 	Revision       int64
+	// AccountID is the frozen connected account (nil for legacy platform test attempts).
+	AccountID *string
+	LiveMode  bool
+	PayBy     *time.Time
+	CreatedAt time.Time
 }
 
+func (attempt PaymentAttempt) createdOr(fallback time.Time) time.Time {
+	if attempt.CreatedAt.IsZero() {
+		return fallback
+	}
+	return attempt.CreatedAt
+}
+
+func (attempt PaymentAttempt) Connected() bool { return attempt.AccountID != nil }
+
 func (attempt PaymentAttempt) Charge() stripe.CustomerCharge {
-	return stripe.CustomerCharge{OrganizationID: attempt.OrganizationID, OrderID: attempt.OrderID, Slug: attempt.Slug, AmountMinor: attempt.AmountMinor, ExpiresAt: attempt.ExpiresAt}
+	charge := stripe.CustomerCharge{OrganizationID: attempt.OrganizationID, OrderID: attempt.OrderID, Slug: attempt.Slug, AmountMinor: attempt.AmountMinor, ExpiresAt: attempt.ExpiresAt, Live: attempt.LiveMode}
+	if attempt.AccountID != nil {
+		charge.Account = *attempt.AccountID
+	}
+	return charge
 }
 
 type PaymentAcceptance struct {
@@ -34,10 +52,10 @@ type PaymentAcceptance struct {
 	Duplicate bool
 }
 
-const paymentColumns = `organization_id::text,order_id::text,slug,amount_minor,currency,expires_at,state,session_id,payment_intent,revision`
+const paymentColumns = `organization_id::text,order_id::text,slug,amount_minor,currency,expires_at,state,session_id,payment_intent,revision,account_id,livemode,pay_by,created_at`
 
 func nextPaymentState(current, observed string) (string, error) {
-	ranks := map[string]int{"REQUESTED": 0, "OPEN": 1, "PROCESSING": 2, "EXPIRED": 3, "PAID": 4}
+	ranks := map[string]int{"REQUESTED": 0, "OPEN": 1, "PROCESSING": 2, "CHECKING": 3, "EXPIRED": 4, "PAID": 5}
 	previous, validCurrent := ranks[current]
 	next, validObserved := ranks[observed]
 	if !validCurrent || !validObserved {
@@ -64,7 +82,7 @@ func paymentError(err error) error {
 
 func scanPayment(row pgx.Row) (PaymentAttempt, error) {
 	var attempt PaymentAttempt
-	err := row.Scan(&attempt.OrganizationID, &attempt.OrderID, &attempt.Slug, &attempt.AmountMinor, &attempt.Currency, &attempt.ExpiresAt, &attempt.State, &attempt.SessionID, &attempt.PaymentIntent, &attempt.Revision)
+	err := row.Scan(&attempt.OrganizationID, &attempt.OrderID, &attempt.Slug, &attempt.AmountMinor, &attempt.Currency, &attempt.ExpiresAt, &attempt.State, &attempt.SessionID, &attempt.PaymentIntent, &attempt.Revision, &attempt.AccountID, &attempt.LiveMode, &attempt.PayBy, &attempt.CreatedAt)
 	return attempt, paymentError(err)
 }
 
@@ -130,6 +148,9 @@ func (service *Service) trackingPaymentTx(ctx context.Context, slug string, inpu
 }
 
 func (service *Service) BeginCustomerPayment(ctx context.Context, slug string, input TrackingInput) (PaymentAttempt, error) {
+	if service.connectEnabled() {
+		return service.beginConnectedPayment(ctx, slug, input)
+	}
 	if service.CustomerPayments == nil || !service.CustomerPayments.Enabled() {
 		return PaymentAttempt{}, stripe.ErrUnavailable
 	}
@@ -268,6 +289,11 @@ func (service *Service) AcceptCustomerWebhook(ctx context.Context, body []byte, 
 	attempt, err := readPayment(ctx, tx, org, order)
 	if err != nil {
 		return PaymentAcceptance{}, err
+	}
+	if attempt.Connected() {
+		// Connected attempts accept evidence only from the Connect endpoint,
+		// bound to their own account; the legacy platform webhook never binds them.
+		return PaymentAcceptance{}, ErrNotFound
 	}
 	expected := ""
 	if attempt.SessionID != nil {

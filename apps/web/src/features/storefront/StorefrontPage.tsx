@@ -6,12 +6,16 @@ import { ShopCatalog } from './ShopCatalog';
 import { ShopError } from './shop-feedback';
 import { ShopDirectoryGrid } from './ShopDirectoryGrid';
 import { ShopDirectoryHero } from './ShopDirectoryHero';
+import { ShopSavedOrders } from './ShopSavedOrders';
 import { useShopDirectory } from './useShopDirectory';
 export { ShopError, ShopPagination } from './shop-feedback';
 import './storefront.css';
 
 export function StorefrontPage() {
   const { slug } = useParams();
+  const [searchParams] = useSearchParams();
+  if (!slug && searchParams.get('view') === 'orders')
+    return <ShopSavedOrders />;
   return slug ? <ShopCatalog key={slug} slug={slug} /> : <ShopEntry />;
 }
 function ShopEntry() {

@@ -9,7 +9,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useLanguage } from '../../app/language';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Brand, Button, Loading, Tag } from '../../components/ui/primitives';
 import { AuthLayout } from '../../layouts/AuthLayout';
@@ -19,6 +19,7 @@ import { useAuth } from '../../app/AuthProvider';
 import { paths } from '../../app/routes';
 import { ResendVerification } from './VerificationFlow';
 import { GoogleAuth } from './GoogleAuth';
+import { getMFAStatus } from './mfa-api';
 import {
   authLink,
   clearGoogleReturn,
@@ -31,6 +32,25 @@ import {
   dismissSuccessFeedback,
   successFeedback,
 } from '../../components/feedback/feedback';
+
+// An account with MFA on opens the code challenge right after signing in, so
+// protected store work is not interrupted later. Accounts without MFA, public
+// destinations and a failed or slow status check keep the original path; the
+// server still requires MFA once a store is live or money moves.
+async function needsMFAFirst(destination: string) {
+  if (destination !== paths.workspace && destination !== paths.setup)
+    return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const status = await getMFAStatus(controller.signal);
+    return status.enabled && !status.session_verified;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function ErrorMessage({ message }: { message: string }) {
   const { localize } = useLanguage();
@@ -97,14 +117,21 @@ export function LoginPage() {
   const navigate = useNavigate();
   const { signIn, signInWithGoogleLink } = useAuth();
   const linkingGoogle = params.get('google') === 'link_required';
-  const destination = safeReturnTo(
+  const returnTo =
     (linkingGoogle && params.get('returnTo') === paths.workspace
       ? pendingGoogleReturn()
-      : null) ?? params.get('returnTo'),
-  );
+      : null) ?? params.get('returnTo');
+  const destination = safeReturnTo(returnTo, paths.setup);
   useEffect(() => {
     if (params.has('google') && !linkingGoogle) clearGoogleReturn();
   }, [params, linkingGoogle]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
@@ -126,7 +153,10 @@ export function LoginPage() {
         language === 'en' ? 'Signed in' : 'เข้าสู่ระบบแล้ว',
         language === 'en' ? 'Close notification' : 'ปิดการแจ้งเตือน',
       );
-      navigate(destination, { replace: true });
+      const mfaFirst = await needsMFAFirst(destination);
+      // The user may have navigated away while the status check was pending.
+      if (!mounted.current) return;
+      navigate(mfaFirst ? paths.security : destination, { replace: true });
     } catch (failure) {
       setError(accountFailure(failure, language === 'en'));
     } finally {
@@ -211,7 +241,7 @@ export function LoginPage() {
       <div className="auth-links">
         <div className="auth-link-register-prompt">
           <span>{t('auth.noAccountYet')}</span>
-          <Link to={authLink(paths.register, destination)}>
+          <Link to={authLink(paths.register, returnTo ?? '/')}>
             {t('auth.createAccount')}
             <ChevronRight size={18} aria-hidden="true" />
           </Link>

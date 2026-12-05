@@ -350,8 +350,13 @@ func TestMFAIsolatedDatabase(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result, err := service.beginEnrollment(ctx, token); !errors.Is(err, ErrInvalidToken) || len(result.Secret) != 0 {
+			result, err := service.beginEnrollment(ctx, token)
+			if !errors.Is(err, ErrInvalidToken) || len(result.Secret) != 0 {
 				t.Fatal("ineligible identity or stale primary accepted")
+			}
+			// Only a live session with an old primary login asks for a fresh sign-in.
+			if errors.Is(err, errMFAStale) != (state == "stale-primary") {
+				t.Fatalf("%s: stale classification = %v", state, errors.Is(err, errMFAStale))
 			}
 			var effects int
 			if err = pool.QueryRow(ctx, `SELECT count(*) FROM auth_mfa_factors WHERE user_id=$1`, id).Scan(&effects); err != nil || effects != 0 {

@@ -48,10 +48,9 @@ export function validateVariantInput(value: VariantInput): string {
   const money = /^(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?$/;
   if (
     !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$/.test(value.sku.trim()) ||
-    !value.name.trim() ||
-    !value.unit_id
+    !value.name.trim()
   )
-    return 'ระบุ SKU, ชื่อ Variant และหน่วยนับให้ถูกต้อง';
+    return 'ระบุ SKU และชื่อตัวเลือกสินค้าให้ถูกต้อง';
   if (
     !money.test(value.cost_price) ||
     !money.test(value.selling_price) ||
@@ -76,6 +75,7 @@ export interface Variant extends VariantInput {
   barcodes: Barcode[];
 }
 export interface Product extends ProductInput {
+  has_menu_image?: boolean;
   id: string;
   organization_id: string;
   category_name: string;

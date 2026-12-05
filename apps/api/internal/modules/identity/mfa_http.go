@@ -14,6 +14,8 @@ var recoveryFactorPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f
 
 func (handler Handler) mfaError(writer http.ResponseWriter, request *http.Request, err error) {
 	switch {
+	case errors.Is(err, errMFAStale):
+		httpx.Error(writer, request, 400, "MFA_REAUTH_REQUIRED", "Sign in again to continue MFA setup")
 	case errors.Is(err, ErrInvalidToken):
 		httpx.Error(writer, request, 400, "INVALID_MFA_PROOF", "MFA proof is invalid or expired; sign in again if needed")
 	case errors.Is(err, errMFAConflict):

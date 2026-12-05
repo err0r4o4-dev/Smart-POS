@@ -1,23 +1,16 @@
 import { useLanguage } from '../../app/language';
+import '../../styles/settings-surfaces.css';
+import './settings-ui.css';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Coins,
-  CreditCard,
-  ShieldCheck,
-} from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../../app/AuthProvider';
 import { useOrganization } from '../../app/OrganizationProvider';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
-import { Button, Card, Loading, Tag } from '../../components/ui/primitives';
-import {
-  StandardKpiCard,
-  StandardKpiGrid,
-  StandardPageHeader,
-} from '../../components/ui/StandardPage';
+import { Button, Loading, Tag } from '../../components/ui/primitives';
+import { StandardPageHeader } from '../../components/ui/StandardPage';
+import { paths } from '../../app/routes';
 import {
   createSandboxCheckout,
   refundSandboxCheckout,
@@ -135,16 +128,15 @@ function SandboxPanel({
   const currentRefund = current?.refund ?? refund.data;
   const error = status.error ?? checkout.error ?? create.error ?? refund.error;
   return (
-    <div className="catalog-page online-admin">
+    <div className="catalog-page online-admin standard-settings settings-ui">
       <StandardPageHeader
-        icon={<CreditCard size={24} />}
-        eyebrow={t('storefront.onlinePaymentsSandbox')}
+        icon={null}
         title={t('storefront.testStripeConnection')}
         description={t('storefront.testModeOnlyNoRealFundsSales')}
         actions={
           <Link
             className="button button-secondary sales-export-btn"
-            to="/settings"
+            to={paths.storefrontSettings}
           >
             <ArrowLeft size={15} aria-hidden="true" />
             <span>{t('storefront.backToStorefrontSettings')}</span>
@@ -152,40 +144,6 @@ function SandboxPanel({
         }
       />
 
-      <StandardKpiGrid label={t('storefront.onlinePaymentsSandbox')}>
-        <StandardKpiCard
-          icon={<CreditCard size={20} />}
-          tone="amber"
-          label="Provider"
-          value="Stripe Test"
-          sparkline
-        />
-        <StandardKpiCard
-          icon={<CheckCircle2 size={20} />}
-          tone={status.data?.configured ? 'success' : 'amber'}
-          label={t('storefront.connection')}
-          value={
-            status.data?.configured
-              ? t('storefront.testKeyConfigured')
-              : t('storefront.notReadyToTest')
-          }
-          trendUp={Boolean(status.data?.configured)}
-        />
-        <StandardKpiCard
-          icon={<Coins size={20} />}
-          tone="amber"
-          label={t('pos.total')}
-          value="฿20.00"
-        />
-        <StandardKpiCard
-          icon={<ShieldCheck size={20} />}
-          tone="info"
-          label={t('storefront.testSession')}
-          value={session ? session.slice(0, 12) + '…' : '—'}
-        />
-      </StandardKpiGrid>
-
-      <p className="notice">{t('storefront.testModeOnlyNoRealFundsSales')}</p>
       {status.isPending && (
         <Loading>{t('storefront.checkingSandboxSettings')}</Loading>
       )}
@@ -205,117 +163,141 @@ function SandboxPanel({
           </Button>
         </p>
       )}
-      <Card>
-        <h2>{t('storefront.connection')}</h2>
-        <Tag tone={status.data?.configured ? 'success' : 'amber'}>
-          {status.data?.configured
-            ? t('storefront.testKeyConfigured')
-            : t('storefront.notReadyToTest')}
-        </Tag>
-        {status.data?.configured === false && (
-          <p>{t('storefront.setStripeTestSecretKeyAtThe')}</p>
-        )}
-        <p>{t('storefront.fixedTestAmountThb2000Cards')}</p>
-        {!session && (
-          <Button
-            disabled={!status.data?.configured || !csrf || create.isPending}
-            onClick={() => create.mutate()}
-          >
-            {t('storefront.createThb2000TestCheckout')}
-          </Button>
-        )}
-        <Button
-          className="button-secondary"
-          disabled={status.isFetching}
-          onClick={() => void status.refetch()}
-        >
-          {t('storefront.recheckSettings')}
-        </Button>
-      </Card>
-      {session && !invalidSession && (
-        <Card>
-          <h2>{t('storefront.testSession')}</h2>
-          <p>{session}</p>
-          {checkout.isFetching && (
-            <Loading>{t('storefront.checkingStatusWithStripe')}</Loading>
+      <section
+        className="settings-ui-section"
+        aria-labelledby="payment-connection-title"
+      >
+        <header className="settings-ui-section-header">
+          <h2 id="payment-connection-title">{t('storefront.connection')}</h2>
+          <p>{t('storefront.fixedTestAmountThb2000Cards')}</p>
+        </header>
+        <div className="settings-ui-section-body">
+          <div>
+            <Tag tone={status.data?.configured ? 'success' : 'amber'}>
+              {status.data?.configured
+                ? t('storefront.testKeyConfigured')
+                : t('storefront.notReadyToTest')}
+            </Tag>
+          </div>
+          {status.data?.configured === false && (
+            <p className="settings-ui-callout">
+              {t('storefront.setStripeTestSecretKeyAtThe')}
+            </p>
           )}
-          {current && (
-            <>
-              <p>
-                <Tag
-                  tone={current.payment_status === 'paid' ? 'success' : 'amber'}
-                >
-                  {current.payment_status === 'paid'
-                    ? t('storefront.testPaymentCompleted')
-                    : current.status === 'expired'
-                      ? t('storefront.sessionExpired')
-                      : t('storefront.notPaidYet')}
-                </Tag>
-              </p>
-              <p>{t('storefront.thb2000TestAmountThisStatus')}</p>
-              {current.status === 'open' && current.url && (
+          <div className="settings-ui-actions">
+            {!session && (
+              <Button
+                disabled={!status.data?.configured || !csrf || create.isPending}
+                onClick={() => create.mutate()}
+              >
+                {t('storefront.createThb2000TestCheckout')}
+              </Button>
+            )}
+            <Button
+              className="button-secondary"
+              disabled={status.isFetching}
+              onClick={() => void status.refetch()}
+            >
+              {t('storefront.recheckSettings')}
+            </Button>
+          </div>
+        </div>
+      </section>
+      {session && !invalidSession && (
+        <section
+          className="settings-ui-section"
+          aria-labelledby="payment-session-title"
+        >
+          <header className="settings-ui-section-header">
+            <h2 id="payment-session-title">{t('storefront.testSession')}</h2>
+            <p>{t('storefront.thb2000TestAmountThisStatus')}</p>
+          </header>
+          <div className="settings-ui-section-body">
+            <p className="settings-ui-code">{session}</p>
+            {checkout.isFetching && (
+              <Loading>{t('storefront.checkingStatusWithStripe')}</Loading>
+            )}
+            {current && (
+              <>
+                <div>
+                  <Tag
+                    tone={
+                      current.payment_status === 'paid' ? 'success' : 'amber'
+                    }
+                  >
+                    {current.payment_status === 'paid'
+                      ? t('storefront.testPaymentCompleted')
+                      : current.status === 'expired'
+                        ? t('storefront.sessionExpired')
+                        : t('storefront.notPaidYet')}
+                  </Tag>
+                </div>
+                {currentRefund && (
+                  <p role="status">
+                    {t('storefront.refund')}{' '}
+                    {t(refundLabels[currentRefund.status])}
+                  </p>
+                )}
+                {current.payment_status === 'paid' && !currentRefund && (
+                  <div className="settings-ui-refund">
+                    <label className="shop-consent">
+                      <input
+                        type="checkbox"
+                        checked={confirmRefund}
+                        onChange={(event) =>
+                          setConfirmRefund(event.target.checked)
+                        }
+                      />{' '}
+                      {t('storefront.confirmThb2000TestRefund')}
+                    </label>
+                    <Button
+                      disabled={!confirmRefund || refund.isPending || !csrf}
+                      onClick={() => refund.mutate()}
+                    >
+                      {t('storefront.requestFullTestRefund')}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+            <div className="settings-ui-actions">
+              {current?.status === 'open' && current.url && (
                 <a className="button" href={current.url} rel="noreferrer">
                   {t('storefront.openStripeTestCheckout')}
                 </a>
               )}
-              {currentRefund && (
-                <p role="status">
-                  {t('storefront.refund')}{' '}
-                  {t(refundLabels[currentRefund.status])}
-                </p>
+              <Button
+                className="button-secondary"
+                disabled={
+                  !status.data?.configured ||
+                  checkout.isFetching ||
+                  refund.isPending
+                }
+                onClick={() => void checkout.refetch()}
+              >
+                {t('storefront.refreshSessionStatus')}
+              </Button>
+              {(current?.status === 'complete' ||
+                current?.status === 'expired') && (
+                <Button
+                  className="button-secondary"
+                  disabled={refund.isPending}
+                  onClick={() => {
+                    const next = { key: crypto.randomUUID(), session: '' };
+                    setDraft(next);
+                    saveDraft(storageKey, next);
+                    setConfirmRefund(false);
+                    create.reset();
+                    refund.reset();
+                    setParams({}, { replace: true });
+                  }}
+                >
+                  {t('storefront.startNewTestSession')}
+                </Button>
               )}
-              {current.payment_status === 'paid' && !currentRefund && (
-                <div>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={confirmRefund}
-                      onChange={(event) =>
-                        setConfirmRefund(event.target.checked)
-                      }
-                    />{' '}
-                    {t('storefront.confirmThb2000TestRefund')}
-                  </label>
-                  <Button
-                    disabled={!confirmRefund || refund.isPending || !csrf}
-                    onClick={() => refund.mutate()}
-                  >
-                    {t('storefront.requestFullTestRefund')}
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-          <Button
-            className="button-secondary"
-            disabled={
-              !status.data?.configured ||
-              checkout.isFetching ||
-              refund.isPending
-            }
-            onClick={() => void checkout.refetch()}
-          >
-            {t('storefront.refreshSessionStatus')}
-          </Button>
-          {(current?.status === 'complete' ||
-            current?.status === 'expired') && (
-            <Button
-              className="button-secondary"
-              disabled={refund.isPending}
-              onClick={() => {
-                const next = { key: crypto.randomUUID(), session: '' };
-                setDraft(next);
-                saveDraft(storageKey, next);
-                setConfirmRefund(false);
-                create.reset();
-                refund.reset();
-                setParams({}, { replace: true });
-              }}
-            >
-              {t('storefront.startNewTestSession')}
-            </Button>
-          )}
-        </Card>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );

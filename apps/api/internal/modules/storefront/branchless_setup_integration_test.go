@@ -205,7 +205,8 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		t.Fatal(err)
 	}
 	if branches != 0 || stock != 0 || terminals != 0 || inventoryCommands != 0 || commands != 11 || profileAudits != 1 || auditBranches != 0 || activeTables != 1 || vat != "7.00" || charge != "10.00" || !trialStarted {
-		t.Fatal("branchless setup infrastructure, exact charges, rollback, replay or trial invariant failed")
+		t.Fatalf("branchless setup infrastructure, exact charges, rollback, replay or trial invariant failed: branches=%d stock=%d terminals=%d inventory=%d commands=%d profileAudits=%d auditBranches=%d tables=%d vat=%s charge=%s trial=%v",
+			branches, stock, terminals, inventoryCommands, commands, profileAudits, auditBranches, activeTables, vat, charge, trialStarted)
 	}
 	if err = tx.QueryRow(ctx, "SELECT qr_token_hash FROM restaurant_dining_tables WHERE organization_id=$1 AND id=$2", org, issued.TableID).Scan(&tokenHash); err != nil {
 		t.Fatal(err)
@@ -449,6 +450,10 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		verifyAvailabilityRLS(t, ctx, organizations.Pool, owner, org, other)
 	})
 	verifyBranchlessPickup(t, ctx, guestCtx, organizations, owner, guest)
+	// Runs last: it renames the restaurant and adds modes other checks assert.
+	t.Run("completed_profile_edits_keep_setup_locked", func(t *testing.T) {
+		verifyCompletedProfileEdit(t, ctx, guestCtx, organizations, owner, guest, org, profile.Address)
+	})
 }
 
 func verifyBranchlessSetupIsolation(t *testing.T, ctx context.Context, organizations *organization.Service, owner, original, foreignZone string) string {

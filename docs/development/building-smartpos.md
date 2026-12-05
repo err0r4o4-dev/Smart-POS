@@ -43,6 +43,30 @@ instructions and the task scope.
   Check desktop and mobile, text zoom, and content extremes. Check keyboard,
   focus, loading, empty, error, and recovery states where the flow needs them.
 
+Use **Untitled UI React** as the primary visual reference for new and migrated
+screens. Match the closest component and size for the job before introducing
+new values. Reuse the shared components and the `--ui-*` reference sizes in
+[`tokens.css`](../../apps/web/src/styles/tokens.css). Existing screens can adopt
+the standard as they are updated.
+
+Use `/menu` as the example for a management list. It follows the
+[Simple page header](https://www.untitledui.com/react/components/page-headers#simple)
+composition with a title and actions, using the Untitled UI `display-sm`
+(30/38px) and `display-xs` (24/32px) type sizes. Use `md`
+[buttons](https://www.untitledui.com/react/components/buttons) and `sm`
+[`button-gray` tabs](https://www.untitledui.com/react/components/tabs), both
+14/20px with 8px corners. Use the `sm`
+[table](https://www.untitledui.com/react/components/tables) for compact lists:
+12/18px column labels, 14/20px cell text, and 36px and 56px base heights for
+the header and data rows. Let rows grow to fit their contents. Include only the
+fields and actions people need on that screen.
+
+Keep VELOPOS yellow, local Inter and Noto Sans Thai, and existing Lucide icons.
+On narrow or touch screens, give major actions and tabs a 44px minimum target,
+reduce table gutters as needed, and allow Thai labels and values to wrap. Keep
+essential fields visible without horizontal page scrolling. Use larger targets
+where workflows such as POS benefit from them.
+
 ## Go services and public HTTP
 
 - **Use when:** If a Go handler, service, validation rule, or domain decision

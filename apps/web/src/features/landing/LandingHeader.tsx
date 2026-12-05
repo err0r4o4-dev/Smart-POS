@@ -5,6 +5,7 @@ import { useLanguage } from '../../app/language';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import { PublicAccountMenu } from '../auth/PublicAccountMenu';
+import { myOrdersPath } from '../storefront/shop-saved-orders';
 import './landing.css';
 
 export function LandingHeader({
@@ -48,6 +49,11 @@ export function LandingHeader({
           <LandingNavigation label={label} compactLanguage />
         </details>
         <PublicAccountMenu />
+        {directory && (
+          <Link className="customer-orders-nav-link" to={myOrdersPath}>
+            {t('storefront.customer.myOrders')}
+          </Link>
+        )}
       </div>
     </header>
   );

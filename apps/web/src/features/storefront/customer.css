@@ -1,6 +1,68 @@
 /* Customer pages matching the 2026-11-26 reference board. Home (/) keeps landing.css. */
 
 /* Shared header */
+.customer-orders-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.customer-orders-nav-link:hover {
+  background: var(--brand-soft-gradient);
+}
+
+.customer-orders-nav-link:focus-visible,
+.customer-saved-order-link:focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .storefront-shell .landing-header-inner:has(.customer-orders-nav-link),
+  .customer-header-inner:has(.customer-orders-nav-link) {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  .customer-orders-nav-link {
+    flex-basis: 100%;
+  }
+}
+
+.customer-saved-orders {
+  margin-block: 1.25rem;
+}
+
+.customer-saved-order-list {
+  padding: 0;
+  list-style: none;
+}
+
+.customer-saved-order-link {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.customer-saved-order-link:hover strong {
+  text-decoration: underline;
+}
+
 .storefront-shell .customer-header {
   position: sticky;
   top: 0;
@@ -289,8 +351,7 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
+  border-radius: var(--ui-radius-panel);
 }
 .customer-shop-cover {
   position: relative;
@@ -825,6 +886,71 @@
   margin: var(--space-2) 0 0;
   color: var(--text-secondary);
   font-size: var(--font-label);
+}
+
+/* Delivery pin on checkout */
+.delivery-location {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.delivery-location legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.delivery-location-hint,
+.delivery-location-status {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-label);
+}
+.delivery-location-map {
+  width: 100%;
+  height: 260px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  z-index: 0;
+}
+.delivery-location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.delivery-location-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.delivery-location-button:disabled {
+  cursor: progress;
+  color: var(--text-tertiary);
+}
+.delivery-location-button:focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: 2px;
+}
+.delivery-map-pin span {
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: var(--primary);
+  border: 3px solid var(--text-primary);
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
 }
 
 /* Payment (screen 8) and tracking (screen 9) */

@@ -1,7 +1,7 @@
 import { render } from '../../test/render';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { navigation } from '../../app/routes';
@@ -12,6 +12,7 @@ import { OrganizationGate } from '../organization/OrganizationGate';
 import { WorkspaceAreaGate } from './WorkspaceRouting';
 import { RoleWorkspaceLayout } from '../../layouts/RoleWorkspaceLayout';
 import { ManagementHomePage, WorkspaceEntryPage } from './WorkspacePages';
+import { posRequest } from '../../lib/pos-api';
 
 const mocks = vi.hoisted(() => ({
   context: null as OrganizationContext | null,
@@ -21,13 +22,20 @@ const mocks = vi.hoisted(() => ({
   error: '',
   refresh: vi.fn(),
 }));
+vi.mock('../../lib/pos-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/pos-api')>()),
+  posRequest: vi.fn(),
+}));
 vi.mock('../../app/AuthProvider', () => ({
   useAuth: () => ({
     state: {
       status: mocks.status,
       session:
         mocks.status === 'authenticated'
-          ? { user: { id: 'user', display_name: 'Test user' } }
+          ? {
+              user: { id: 'user', display_name: 'Test user' },
+              csrf_token: 'test-csrf',
+            }
           : null,
     },
     refresh: mocks.refresh,
@@ -166,25 +174,33 @@ beforeEach(() => {
   mocks.storeMode = 'multi';
   localStorage.clear();
   vi.clearAllMocks();
+  vi.mocked(posRequest).mockImplementation(
+    async () =>
+      ({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 100,
+      }) as never,
+  );
 });
 
 it.each<Role>(['OWNER'])(
-  'renders restaurant tasks for %s without fabricated retail metrics or retired links',
+  'renders the dashboard for %s without shortcut groups or retired links',
   async (role) => {
     selectRole(role, allPermissions);
     expect(workspaceHome(role)).toBe('/dashboard');
-    renderWorkspace();
+    renderWorkspace('/dashboard');
     expect(
-      await screen.findByRole('heading', { name: 'ภาพรวม' }),
+      await screen.findByRole('heading', { name: 'สวัสดี, Test shop' }),
     ).toBeVisible();
     expect(
       document.querySelector('[data-workspace="management"]'),
     ).toBeInTheDocument();
     const main = within(screen.getByRole('main'));
-    expect(main.getByRole('link', { name: 'ออเดอร์และคิว' })).toHaveAttribute(
-      'href',
-      '/orders',
-    );
+    expect(
+      main.getByRole('link', { name: 'ดูออเดอร์ทั้งหมด' }),
+    ).toHaveAttribute('href', '/orders');
     expect(
       main.queryByRole('link', { name: 'สูตรอาหาร' }),
     ).not.toBeInTheDocument();
@@ -293,7 +309,9 @@ it('shows a context failure instead of pretending a role is available', () => {
 it('denies access when owner membership changes to cashier', async () => {
   selectRole('OWNER', allPermissions);
   const view = renderWorkspace('/dashboard');
-  expect(await screen.findByRole('heading', { name: 'ภาพรวม' })).toBeVisible();
+  expect(
+    await screen.findByRole('heading', { name: 'สวัสดี, Test shop' }),
+  ).toBeVisible();
   selectRole('CASHIER', allPermissions);
   view.rerender(<Harness path="/dashboard" />);
   expect(screen.getByRole('heading', { name: 'Forbidden' })).toBeVisible();
@@ -339,11 +357,13 @@ it('keeps operational permission checks authoritative in management', async () =
   ).toBeVisible();
 });
 
-it('filters restaurant dashboard shortcuts by permission without fabricating reports', async () => {
+it('does not show order or sales data to an owner without the corresponding permissions', async () => {
   selectRole('OWNER', ['catalog.read']);
   renderWorkspace('/dashboard');
   const main = within(await screen.findByRole('main'));
-  expect(main.getByRole('link', { name: 'เมนูอาหาร' })).toBeVisible();
+  expect(
+    main.queryByRole('link', { name: 'เมนูอาหาร' }),
+  ).not.toBeInTheDocument();
   expect(
     main.queryByRole('link', { name: 'สูตรอาหาร' }),
   ).not.toBeInTheDocument();
@@ -354,8 +374,147 @@ it('filters restaurant dashboard shortcuts by permission without fabricating rep
     main.queryByRole('link', { name: 'เพิ่ม / ตรวจนับวัตถุดิบ' }),
   ).not.toBeInTheDocument();
   expect(
-    main.queryByRole('combobox', { name: 'เลือกช่วงเวลา' }),
+    main.queryByLabelText('วันที่ของรายงานยอดขาย'),
   ).not.toBeInTheDocument();
+  expect(posRequest).not.toHaveBeenCalled();
+});
+
+it('shows the chosen Bangkok day with exact completed-sale totals and hourly bill counts', async () => {
+  selectRole('OWNER', ['sales.read']);
+  const requested = vi.mocked(posRequest);
+  requested.mockImplementation(async (_org, path) => {
+    const url = new URL(path, 'http://localhost');
+    if (
+      url.searchParams.get('branch_id') !== 'branch' ||
+      url.searchParams.get('from') !== '2026-01-25T17:00:00.000Z' ||
+      url.searchParams.get('to') !== '2026-01-26T16:59:59.999999Z' ||
+      url.searchParams.get('status') !== 'COMPLETED'
+    ) {
+      return { items: [], total: 0, page: 1, page_size: 100 } as never;
+    }
+    return {
+      items: [
+        {
+          id: 'one',
+          grand_total: '70.12',
+          completed_at: '2026-01-25T17:10:00Z',
+        },
+        {
+          id: 'two',
+          grand_total: '30.13',
+          completed_at: '2026-01-25T17:55:00Z',
+        },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 100,
+    } as never;
+  });
+  renderWorkspace('/dashboard');
+  fireEvent.change(await screen.findByLabelText('วันที่ของรายงานยอดขาย'), {
+    target: { value: '2026-01-26' },
+  });
+  expect(
+    await screen.findByText('฿100.25', { selector: 'strong' }),
+  ).toBeVisible();
+  expect(screen.getByText('฿50.13')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'จำนวนบิล' }));
+  expect(screen.getByRole('button', { name: 'จำนวนบิล' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const details = screen.getByText('ดูข้อมูลรายชั่วโมง').closest('details');
+  details?.setAttribute('open', '');
+  expect(
+    within(screen.getByRole('row', { name: '00:00–01:00 2' })).getByText('2'),
+  ).toBeVisible();
+});
+
+const storefront = {
+  slug: 'shop-fixture',
+  name: 'Test shop',
+  description: 'Menu',
+  contact_phone: '',
+  pickup_instructions: 'Front counter',
+  delivery_enabled: true,
+  shipping_fee: '25.00',
+  published: true,
+  accepting_orders: true,
+  terminal_id: 'terminal',
+  online_terminal_id: 'online-terminal',
+  revision: 4,
+};
+
+it('pauses and resumes a published storefront using the saved revision each time', async () => {
+  selectRole('OWNER', ['storefront.manage']);
+  let saved = storefront;
+  vi.mocked(posRequest).mockImplementation(async (_org, _path, options) => {
+    if (options?.method === 'PUT') {
+      expect(options.csrf).toBe('test-csrf');
+      expect(options.body).toEqual({
+        ...saved,
+        accepting_orders: !saved.accepting_orders,
+      });
+      saved = {
+        ...saved,
+        accepting_orders: !saved.accepting_orders,
+        revision: saved.revision + 1,
+      };
+    }
+    return saved as never;
+  });
+  renderWorkspace('/dashboard');
+  const toggle = await screen.findByRole('switch', {
+    name: 'เปิดหรือหยุดรับออเดอร์ออนไลน์',
+  });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  expect(await screen.findByText('หยุดรับออเดอร์')).toBeVisible();
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  expect(await screen.findByText('เปิดรับออเดอร์')).toBeVisible();
+  expect(toggle).toBeChecked();
+});
+
+it('keeps the saved status after a failed write and does not replay it', async () => {
+  selectRole('OWNER', ['storefront.manage']);
+  let writes = 0;
+  vi.mocked(posRequest).mockImplementation(async (_org, _path, options) => {
+    if (options?.method === 'PUT') {
+      writes++;
+      throw new Error('Request failed');
+    }
+    return storefront as never;
+  });
+  renderWorkspace('/dashboard');
+  const toggle = await screen.findByRole('switch', {
+    name: 'เปิดหรือหยุดรับออเดอร์ออนไลน์',
+  });
+  fireEvent.click(toggle);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'เปลี่ยนสถานะรับออเดอร์ไม่สำเร็จ',
+  );
+  expect(toggle).toBeChecked();
+  expect(writes).toBe(1);
+});
+
+it('shows the switch disabled for an unpublished storefront draft', async () => {
+  selectRole('OWNER', ['storefront.manage']);
+  vi.mocked(posRequest).mockResolvedValue({
+    ...storefront,
+    terminal_id: undefined,
+    published: false,
+    accepting_orders: false,
+  });
+  renderWorkspace('/dashboard');
+  const toggle = await screen.findByRole('switch', {
+    name: 'เปิดหรือหยุดรับออเดอร์ออนไลน์',
+  });
+  expect(toggle).toBeDisabled();
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toHaveAccessibleDescription(
+    'ใช้ได้เมื่อหน้าร้านเปิดให้ลูกค้าสั่งได้แล้ว',
+  );
 });
 
 it.each(['/dashboard', '/menu/item-1', '/settings'])(

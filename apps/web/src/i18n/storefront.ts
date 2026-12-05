@@ -4,7 +4,8 @@ export const storefront = defineMessages({
     paymentStates: {
       REQUESTED: 'ส่งคำขอชำระเงินแล้ว',
       OPEN: 'รอชำระเงิน',
-      PROCESSING: 'กำลังตรวจสอบการชำระเงิน',
+      PROCESSING: 'กำลังดำเนินการชำระเงิน',
+      CHECKING: 'กำลังตรวจสอบการชำระเงิน',
       EXPIRED: 'หน้าชำระเงินหมดอายุ',
       PAID: 'ยืนยันการชำระเงินแล้ว',
     },
@@ -34,7 +35,11 @@ export const storefront = defineMessages({
     unpublish: 'หยุดเผยแพร่',
     publishProduct: 'เผยแพร่สินค้า',
     storeDisplayName: 'ชื่อร้านที่แสดง',
-    urlNameSlug: 'ชื่อใน URL (slug)',
+    publicUrl: 'URL หน้าร้าน',
+    copyPublicUrl: 'คัดลอก URL',
+    publicUrlPending: 'ระบบจะสร้าง URL หลังบันทึกครั้งแรก',
+    publicUrlCopied: 'คัดลอก URL แล้ว',
+    publicUrlCopyFailed: 'คัดลอกไม่ได้ กรุณาคัดลอกจากช่อง URL',
     slugAutoGenerationHelp:
       'เว้นว่างเพื่อให้ระบบสร้างจากชื่อร้านอัตโนมัติ และยังแก้ไขได้ก่อนมีออเดอร์ออนไลน์',
     terminalBranchStockSource: 'เครื่องขาย / สาขา / แหล่งสต็อก',
@@ -63,12 +68,26 @@ export const storefront = defineMessages({
       'ยังไม่มีเครื่องขายที่ใช้งานได้ในสาขานี้ กรุณาตั้งค่า POS ก่อน',
     saveSettings: 'บันทึกการตั้งค่า',
     settingsSaved: 'บันทึกการตั้งค่าหน้าร้านแล้ว',
+    sectionStore: 'ข้อมูลหน้าร้าน',
+    sectionStoreHelp: 'ชื่อ ลิงก์ และหมวดอาหารที่ลูกค้าเห็นเมื่อค้นหาร้าน',
+    sectionStock: 'เครื่องขายและแหล่งสต็อก',
+    sectionStockHelp: 'เครื่องขายที่ใช้กันและตัดสต็อกของออเดอร์ออนไลน์',
+    sectionFulfillment: 'การรับสินค้าและจัดส่ง',
+    sectionFulfillmentHelp: 'วิธีที่ลูกค้ารับอาหาร และค่าจัดส่งเมื่อเปิดบริการ',
+    sectionPublish: 'การเผยแพร่',
+    sectionPublishHelp: 'กำหนดว่าลูกค้าเห็นร้านและสั่งออเดอร์ได้หรือไม่',
     storePickupPayThroughPos: 'รับที่ร้าน · ชำระผ่าน POS',
     storefrontSettings: 'ตั้งค่าหน้าร้าน',
     refreshList: 'อัปเดตรายการ',
     selectABranchToViewOrders: 'เลือกสาขาก่อนดูออเดอร์',
     loadingOrders: 'กำลังโหลดออเดอร์…',
     noOrdersListedYet: 'ยังไม่มีออเดอร์ในรายการนี้',
+    allOrders: 'ออเดอร์ทั้งหมด',
+    orderNumberColumn: 'ออเดอร์',
+    orderCustomerColumn: 'ชื่อ',
+    orderPhoneColumn: 'เบอร์',
+    orderTimeColumn: 'เวลา',
+    orderAmountColumn: 'ยอด',
     actualStorefrontOrdersAppearHereNoSimulated:
       'ออเดอร์จริงจากหน้าร้านจะแสดงที่นี่ ไม่มีข้อมูลจำลอง',
     unpaid: 'ยังไม่ชำระเงิน',
@@ -92,8 +111,8 @@ export const storefront = defineMessages({
     checkingOnlineOrder: 'กำลังตรวจออเดอร์ออนไลน์…',
     pickup: 'รับสินค้า:',
     estimatedOrderTotal: '· ยอดประมาณการตอนสั่ง ฿',
-    reviewItemsLotsStockAndTheLatest:
-      'ตรวจรายการ lot สต็อก และยอดล่าสุดกับลูกค้าก่อนรับชำระ การเปิดตะกร้ายังไม่สร้างยอดขาย',
+    reviewItemsAndTotalBeforePayment:
+      'ตรวจรายการและยอดล่าสุดกับลูกค้าก่อนรับชำระ การเปิดตะกร้ายังไม่สร้างยอดขาย',
     thisOrderIsNotReadyForPickup:
       'ออเดอร์ยังไม่พร้อมรับหรือปิดไปแล้ว กรุณาตรวจสถานะก่อน',
     selectTheOrderSTerminal: 'เลือกเครื่องขายของออเดอร์',
@@ -189,8 +208,8 @@ export const storefront = defineMessages({
     pickupRecipientName: 'ชื่อผู้สั่งซื้อหรือผู้รับสินค้า',
     contactPhone: 'เบอร์ติดต่อ',
     noteToStore: 'หมายเหตุถึงร้าน',
-    iUnderstandStockIsReservedAfterSuccessful:
-      'ฉันเข้าใจว่ารายการที่ติดตามสต็อกจะถูกกันหลังส่งออเดอร์สำเร็จจนถึงเวลาหมดอายุ และต้องรอร้านตรวจสอบและยืนยันยอดสุดท้ายก่อนชำระที่ร้าน',
+    confirmPayAtStore:
+      'ฉันเข้าใจว่าต้องรอร้านยืนยันรายการและยอดสุดท้ายก่อนชำระที่ร้าน',
     theStoreUsesYourNameAndPhone:
       'ร้านใช้ชื่อและเบอร์เพื่อติดต่อเรื่องออเดอร์นี้ ไม่ใช่การสมัครบัญชีหรือยินยอมรับการตลาด',
     submitOrderUnpaid: 'ยืนยันและส่งคำสั่งซื้อ',
@@ -365,8 +384,24 @@ export const storefront = defineMessages({
       fulfillmentDineIn: 'ทานที่ร้าน',
       fulfillmentDelivery: 'จัดส่ง',
       fulfillmentDineInHint: 'สแกน QR ที่โต๊ะเพื่อเลือกทานที่ร้าน',
+      fulfillmentDeliveryOff: 'ร้านนี้ยังไม่เปิดบริการจัดส่ง',
+      deliveryPinTitle: 'ปักหมุดตำแหน่งจัดส่ง',
+      deliveryPinHint:
+        'แตะบนแผนที่หรือใช้ตำแหน่งปัจจุบัน ร้านจะได้รับลิงก์แผนที่พร้อมที่อยู่',
+      deliveryMap: 'แผนที่ตำแหน่งจัดส่ง',
+      deliveryUseCurrent: 'ใช้ตำแหน่งปัจจุบัน',
+      deliveryLocating: 'กำลังหาตำแหน่ง...',
+      deliveryPinClear: 'ล้างหมุด',
+      deliveryPinned: 'ปักหมุดแล้ว {point}',
+      deliveryNotPinned:
+        'กรุณาปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนยืนยันคำสั่งซื้อ',
+      deliveryGpsFailed: 'ไม่สามารถระบุตำแหน่งปัจจุบันได้ กรุณาแตะบนแผนที่แทน',
+      deliveryMapFailed:
+        'โหลดแผนที่ไม่สำเร็จ กรุณาลองใหม่หรือกดใช้ตำแหน่งปัจจุบัน',
       cartTotal: 'ยอดรวมทั้งหมด',
       addMore: '+ เพิ่มเมนูจากร้านนี้',
+      myOrders: 'คำสั่งซื้อของฉัน',
+      notificationsUnavailable: 'ยังไม่มีระบบแจ้งเตือนคำสั่งซื้อ',
       trackingTitle: 'คำสั่งซื้อของฉัน',
       trackingOrderNumber: 'เลขที่คำสั่งซื้อ {number}',
       trackingItems: '{count} รายการ',
@@ -376,8 +411,6 @@ export const storefront = defineMessages({
       trackingStepPending: 'รอดำเนินการ',
       trackingStepReceived: 'ได้รับคำสั่งซื้อ',
       paymentTitle: 'ชำระเงิน',
-      confirmTestOrder:
-        'ฉันตรวจสอบรายการและยอดแล้ว และเข้าใจว่าระบบจะเปิดหน้าชำระเงินทดสอบของ Stripe',
       openingPayment: 'กำลังเปิดหน้าชำระเงิน…',
       checkingPayment: 'กำลังตรวจสอบผลชำระเงิน…',
       retryOpeningPayment: 'ลองเปิดหน้าชำระเงินอีกครั้ง',
@@ -391,6 +424,11 @@ export const storefront = defineMessages({
         'ระบบนี้ใช้การชำระเงินทดสอบ ยังไม่ใช่ PromptPay จริง และจะไม่มีการตัดเงินจริง',
       paymentSummary: 'รายละเอียดคำสั่งซื้อ',
       paymentAmount: 'ยอดชำระเงิน',
+      paymentCountdown: 'เหลือเวลา {time}',
+      paymentMoneyTakenHelp:
+        'ถ้าถูกตัดเงินแล้วแต่สถานะยังไม่ยืนยัน กรุณาติดต่อร้านพร้อมเลขออเดอร์',
+      paymentsUnavailable: 'ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์',
+      confirmRealOrder: 'ฉันยืนยันคำสั่งซื้อและจะชำระด้วยพร้อมเพย์',
     },
   },
   en: {
@@ -398,6 +436,7 @@ export const storefront = defineMessages({
       REQUESTED: 'Payment requested',
       OPEN: 'Awaiting payment',
       PROCESSING: 'Processing payment',
+      CHECKING: 'Checking payment',
       EXPIRED: 'Payment session expired',
       PAID: 'Payment verified',
     },
@@ -428,7 +467,11 @@ export const storefront = defineMessages({
     unpublish: 'Unpublish',
     publishProduct: 'Publish product',
     storeDisplayName: 'Store display name',
-    urlNameSlug: 'URL name (slug)',
+    publicUrl: 'Storefront URL',
+    copyPublicUrl: 'Copy URL',
+    publicUrlPending: 'The URL is generated after the first save.',
+    publicUrlCopied: 'URL copied.',
+    publicUrlCopyFailed: 'Could not copy. Copy the URL from the field instead.',
     slugAutoGenerationHelp:
       'Leave blank to generate it from the store name. You can edit it before the first online order.',
     terminalBranchStockSource: 'Terminal / Branch / Stock source',
@@ -459,12 +502,30 @@ export const storefront = defineMessages({
       'No active terminals in this branch. Configure POS first.',
     saveSettings: 'Save settings',
     settingsSaved: 'Storefront settings saved',
+    sectionStore: 'Storefront details',
+    sectionStoreHelp:
+      'The name, link and food categories customers see when they search.',
+    sectionStock: 'Terminals and stock source',
+    sectionStockHelp:
+      'The terminals that reserve and deduct online order stock.',
+    sectionFulfillment: 'Pickup and delivery',
+    sectionFulfillmentHelp:
+      'How customers receive their food, and the delivery fee when offered.',
+    sectionPublish: 'Publishing',
+    sectionPublishHelp:
+      'Control whether customers can see the store and order.',
     storePickupPayThroughPos: 'Store pickup · Pay through POS',
     storefrontSettings: 'Storefront settings',
     refreshList: 'Refresh list',
     selectABranchToViewOrders: 'Select a branch to view orders',
     loadingOrders: 'Loading orders…',
     noOrdersListedYet: 'No orders listed yet',
+    allOrders: 'All orders',
+    orderNumberColumn: 'Order',
+    orderCustomerColumn: 'Name',
+    orderPhoneColumn: 'Phone',
+    orderTimeColumn: 'Time',
+    orderAmountColumn: 'Total',
     actualStorefrontOrdersAppearHereNoSimulated:
       'Actual storefront orders appear here. No simulated data.',
     unpaid: 'Unpaid',
@@ -490,8 +551,8 @@ export const storefront = defineMessages({
     checkingOnlineOrder: 'Checking online order…',
     pickup: 'Pickup:',
     estimatedOrderTotal: '· Estimated order total ฿',
-    reviewItemsLotsStockAndTheLatest:
-      'Review items, lots, stock and the latest total with the customer before payment. Opening a cart does not create a sale.',
+    reviewItemsAndTotalBeforePayment:
+      'Review the items and latest total with the customer before payment. Opening a cart does not create a sale.',
     thisOrderIsNotReadyForPickup:
       'This order is not ready for pickup or is closed. Check its status first.',
     selectTheOrderSTerminal: "Select the order's terminal",
@@ -590,8 +651,8 @@ export const storefront = defineMessages({
     pickupRecipientName: 'Customer or recipient name',
     contactPhone: 'Contact phone',
     noteToStore: 'Note to store',
-    iUnderstandStockIsReservedAfterSuccessful:
-      'I understand stock is reserved for tracked items after successful submission until expiry. I must wait for store review and final total confirmation before paying in store.',
+    confirmPayAtStore:
+      'I understand that the store must confirm my order and final total before I pay in store.',
     theStoreUsesYourNameAndPhone:
       'The store uses your name and phone to contact you about this order. This does not create an account or opt you into marketing.',
     submitOrderUnpaid: 'Confirm and submit order',
@@ -774,8 +835,25 @@ export const storefront = defineMessages({
       fulfillmentDineIn: 'Dine-in',
       fulfillmentDelivery: 'Delivery',
       fulfillmentDineInHint: 'Scan the QR code at your table to dine in.',
+      fulfillmentDeliveryOff: 'This store does not offer delivery yet.',
+      deliveryPinTitle: 'Pin delivery location',
+      deliveryPinHint:
+        'Tap the map or use your current location. The store receives a map link with your address.',
+      deliveryMap: 'Delivery location map',
+      deliveryUseCurrent: 'Use current location',
+      deliveryLocating: 'Locating...',
+      deliveryPinClear: 'Clear pin',
+      deliveryPinned: 'Pinned {point}',
+      deliveryNotPinned:
+        'Pin your delivery location on the map before confirming.',
+      deliveryGpsFailed:
+        'Could not get your current location. Tap the map instead.',
+      deliveryMapFailed:
+        'The map failed to load. Try again or use your current location.',
       cartTotal: 'Total',
       addMore: '+ Add more from this store',
+      myOrders: 'My orders',
+      notificationsUnavailable: 'Order notifications are not available yet.',
       trackingTitle: 'My order',
       trackingOrderNumber: 'Order number {number}',
       trackingItems: '{count} items',
@@ -785,8 +863,6 @@ export const storefront = defineMessages({
       trackingStepPending: 'Pending',
       trackingStepReceived: 'Order received',
       paymentTitle: 'Payment',
-      confirmTestOrder:
-        'I reviewed the items and total and understand that Stripe test checkout will open.',
       openingPayment: 'Opening checkout…',
       checkingPayment: 'Checking payment…',
       retryOpeningPayment: 'Try opening checkout again',
@@ -800,6 +876,11 @@ export const storefront = defineMessages({
         'This store uses test payments. It is not real PromptPay and no money is charged.',
       paymentSummary: 'Order summary',
       paymentAmount: 'Amount due',
+      paymentCountdown: '{time} left',
+      paymentMoneyTakenHelp:
+        'If money was taken but the order is not confirmed, contact the restaurant with your order number',
+      paymentsUnavailable: 'This restaurant cannot take online payment yet',
+      confirmRealOrder: 'I confirm this order and will pay by PromptPay',
     },
   },
 });

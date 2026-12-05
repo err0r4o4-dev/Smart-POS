@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"log/slog"
 	"smartpos/api/internal/modules/inventory"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/platform/stripe"
-	"strings"
 	"time"
 )
 
@@ -23,10 +21,69 @@ type CustomerPaymentGateway interface {
 	VerifyCustomerEvent([]byte, string, time.Time) (stripe.CustomerEvent, error)
 }
 
+// ConnectGateway is the Stripe Connect platform used for restaurant-owned
+// direct charges. Every call is bound to the attempt's frozen account.
+type ConnectGateway interface {
+	Enabled() bool
+	Live() bool
+	CustomerRequestFingerprint(stripe.CustomerCharge) (string, error)
+	CreateConnectedCheckout(context.Context, stripe.CustomerCharge) (stripe.CustomerSession, error)
+	RetrieveConnectedCheckout(context.Context, stripe.CustomerCharge, string) (stripe.CustomerSession, error)
+	ExpireConnectedCheckout(context.Context, stripe.CustomerCharge, string) (stripe.CustomerSession, error)
+	PaidAt(context.Context, stripe.CustomerCharge, string) (time.Time, error)
+	VerifyConnectEvent([]byte, string, time.Time) (stripe.ConnectEvent, error)
+}
+
+// PaymentAccountObserver records connected-account changes reported by Stripe.
+type PaymentAccountObserver interface {
+	ApplyPaymentAccountObservation(context.Context, stripe.ConnectedAccount) error
+	DisconnectPaymentAccount(context.Context, string) error
+}
+
 type Service struct {
 	Organization     *organization.Service
 	CustomerPayments CustomerPaymentGateway
+	Connect          ConnectGateway
+	Accounts         PaymentAccountObserver
 	CheckoutLogger   *slog.Logger
+	// Now is the clock for connected payment window decisions (tests only).
+	Now func() time.Time
+}
+
+// dbNow is the clock for connected pay-window decisions. pay_by and the
+// provider expiry are frozen from the database clock, so they are compared
+// with the database clock too; API-host clock drift cannot move the window.
+// Service.Now overrides it in tests.
+func (service *Service) dbNow(ctx context.Context, query interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (time.Time, error) {
+	if service.Now != nil {
+		return service.Now(), nil
+	}
+	var now time.Time
+	err := query.QueryRow(ctx, "SELECT statement_timestamp()").Scan(&now)
+	return now, err
+}
+
+func (service *Service) connectEnabled() bool {
+	return service.Connect != nil && service.Connect.Enabled()
+}
+
+// paymentMode is the customer-facing payment mode: Connect decides it when
+// configured (new orders never fall back to the platform account); otherwise
+// the legacy platform test checkout means "test". enabled keeps the older
+// customer_checkout_enabled flag populated for one release.
+func (service *Service) paymentMode() (mode string, enabled bool) {
+	switch {
+	case service.connectEnabled() && service.Connect.Live():
+		return "live", true
+	case service.connectEnabled():
+		return "test", true
+	case service.CustomerPayments != nil && service.CustomerPayments.Enabled():
+		return "test", true
+	default:
+		return "off", false
+	}
 }
 
 func dbError(err error) error {
@@ -251,7 +308,14 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	result.OnlineTerminalID = ""
 	result.BranchID = ""
 	result.LocationID = ""
-	result.CustomerCheckoutEnabled = service.CustomerPayments != nil && service.CustomerPayments.Enabled()
+	result.PaymentMode, result.CustomerCheckoutEnabled = service.paymentMode()
+	if service.connectEnabled() {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 "+readyPromptPayAccount+")", org, service.Connect.Live()).Scan(&result.PromptPayAvailable); err != nil {
+			return Settings{}, dbError(err)
+		}
+	} else {
+		result.PromptPayAvailable = result.PaymentMode == "test"
+	}
 	return result, nil
 }
 func (service *Service) Settings(ctx context.Context, user, org string) (*Settings, error) {
@@ -276,22 +340,17 @@ func (service *Service) Settings(ctx context.Context, user, org string) (*Settin
 	}
 	return &result, nil
 }
-func uniqueAutoSlug(ctx context.Context, tx pgx.Tx, base string) (string, error) {
-	for suffix := 0; suffix < 10000; suffix++ {
-		candidate := base
-		if suffix > 0 {
-			tag := fmt.Sprintf("-%d", suffix+1)
-			limit := 50 - len(tag)
-			if limit < 1 {
-				return "", ErrConflict
-			}
-			candidate = strings.TrimRight(base[:min(len(base), limit)], "-") + tag
-		}
-		var exists bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM storefronts WHERE slug=$1)", candidate).Scan(&exists); err != nil {
+func uniqueRandomSlug(ctx context.Context, tx pgx.Tx) (string, error) {
+	for attempt := 0; attempt < 16; attempt++ {
+		candidate, err := generateRandomSlug()
+		if err != nil {
 			return "", err
 		}
-		if !exists {
+		var taken bool
+		if err := tx.QueryRow(ctx, "SELECT storefront_slug_taken($1)", candidate).Scan(&taken); err != nil {
+			return "", err
+		}
+		if !taken {
 			return candidate, nil
 		}
 	}
@@ -351,32 +410,23 @@ func (service *Service) SaveSettings(ctx context.Context, user, org string, inpu
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return Settings{}, err
 	}
-	if input.Slug == "" {
-		if err == nil {
-			input.Slug = current.Slug
-		} else {
-			input.Slug, err = uniqueAutoSlug(ctx, tx, autoSlug(input.Name))
-			if err != nil {
-				return Settings{}, dbError(err)
-			}
-		}
-	}
-	if err == nil && (!branchAllowed(actor, current.BranchID) || current.Revision != input.Revision) {
-		return Settings{}, ErrConflict
-	}
-	if errors.Is(err, ErrNotFound) && input.Revision != 0 {
-		return Settings{}, ErrConflict
-	}
-	if err == nil && current.Slug != input.Slug {
-		var ordered bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM online_orders WHERE organization_id=$1)`, org).Scan(&ordered); err != nil {
-			return Settings{}, err
-		}
-		if ordered {
+	exists := err == nil
+	if exists {
+		if !branchAllowed(actor, current.BranchID) || current.Revision != input.Revision {
 			return Settings{}, ErrConflict
 		}
+		input.Slug = current.Slug
+	} else {
+		if input.Revision != 0 {
+			return Settings{}, ErrConflict
+		}
+		slug, slugErr := uniqueRandomSlug(ctx, tx)
+		if slugErr != nil {
+			return Settings{}, dbError(slugErr)
+		}
+		input.Slug = slug
 	}
-	if err == nil && (current.TerminalID != input.TerminalID || current.OnlineTerminalID != input.OnlineTerminalID || current.Slug != input.Slug || !input.Published) {
+	if exists && (current.TerminalID != input.TerminalID || current.OnlineTerminalID != input.OnlineTerminalID || !input.Published) {
 		var live bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM online_orders WHERE organization_id=$1 AND storefront_order_live(organization_id,id))`, org).Scan(&live); err != nil {
 			return Settings{}, err
@@ -388,7 +438,7 @@ func (service *Service) SaveSettings(ctx context.Context, user, org string, inpu
 	if err = authorization.Recheck(ctx); err != nil {
 		return Settings{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO storefronts(organization_id,slug,name,description,contact_phone,pickup_instructions,terminal_id,published,accepting_orders,online_terminal_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::uuid) ON CONFLICT(organization_id) DO UPDATE SET slug=excluded.slug,name=excluded.name,description=excluded.description,contact_phone=excluded.contact_phone,pickup_instructions=excluded.pickup_instructions,terminal_id=excluded.terminal_id,published=excluded.published,accepting_orders=excluded.accepting_orders,online_terminal_id=excluded.online_terminal_id,revision=storefronts.revision+1,updated_at=now()`, org, input.Slug, input.Name, input.Description, input.ContactPhone, input.PickupInstructions, input.TerminalID, input.Published, input.AcceptingOrders, input.OnlineTerminalID)
+	_, err = tx.Exec(ctx, `INSERT INTO storefronts(organization_id,slug,name,description,contact_phone,pickup_instructions,terminal_id,published,accepting_orders,online_terminal_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::uuid) ON CONFLICT(organization_id) DO UPDATE SET name=excluded.name,description=excluded.description,contact_phone=excluded.contact_phone,pickup_instructions=excluded.pickup_instructions,terminal_id=excluded.terminal_id,published=excluded.published,accepting_orders=excluded.accepting_orders,online_terminal_id=excluded.online_terminal_id,revision=storefronts.revision+1,updated_at=now()`, org, input.Slug, input.Name, input.Description, input.ContactPhone, input.PickupInstructions, input.TerminalID, input.Published, input.AcceptingOrders, input.OnlineTerminalID)
 	if err != nil {
 		return Settings{}, dbError(err)
 	}

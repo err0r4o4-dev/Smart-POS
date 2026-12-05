@@ -93,6 +93,9 @@ func verifySetupWriteMFA(t *testing.T, ctx context.Context, pool, admin *pgxpool
 		t.Fatal(err)
 	}
 	org := created.Organization.ID
+	// Pre-launch drafts accept a primary session (draft_setup_integration_test);
+	// this regression covers launched stores, which still require MFA.
+	markLaunched(t, ctx, admin, org, "acct_LaunchedWrite"+map[bool]string{true: "Branch", false: "Org"}[retained])
 	service := &restaurant.Service{Organization: organizations}
 	router := chi.NewRouter()
 	organization.Handler{Service: organizations, Authentication: auth}.Routes(router, restaurant.Handler{Service: service}.TenantRoutes)

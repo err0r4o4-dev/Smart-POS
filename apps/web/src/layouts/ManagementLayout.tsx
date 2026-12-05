@@ -181,6 +181,19 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
       )}
       <div className="workspace-main">
         <header className="topbar">
+          {showSidebar && (
+            <button
+              ref={menuButton}
+              type="button"
+              className="icon-button mobile-menu"
+              aria-label={t('shell.openNavigation')}
+              aria-expanded={open}
+              aria-controls="mobile-navigation"
+              onClick={() => setOpen(true)}
+            >
+              <Menu aria-hidden="true" />
+            </button>
+          )}
           <div className="breadcrumb">
             <Link
               to="/"
@@ -200,14 +213,16 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
           <div className="topbar-right">
             {area === 'management' ? (
               <>
-                <label className="topbar-search">
-                  <Search size={15} aria-hidden="true" />
-                  <input
-                    type="search"
-                    placeholder={t('shell.searchPlaceholder')}
-                    aria-label={t('shell.searchPlaceholder')}
-                  />
-                </label>
+                {location.pathname.replace(/\/+$/, '') !== paths.menu && (
+                  <label className="topbar-search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder={t('shell.searchPlaceholder')}
+                      aria-label={t('shell.searchPlaceholder')}
+                    />
+                  </label>
+                )}
                 <button
                   type="button"
                   className="topbar-bell"
@@ -227,24 +242,11 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
                 <NavLink to={paths.shop} className="workspace-area-link">
                   {t('shell.viewStorefront')}
                 </NavLink>
+                <HelpDropdown />
               </>
             )}
-            <HelpDropdown />
             <AccountMenu />
           </div>
-          {showSidebar && (
-            <button
-              ref={menuButton}
-              type="button"
-              className="icon-button mobile-menu"
-              aria-label={t('shell.openNavigation')}
-              aria-expanded={open}
-              aria-controls="mobile-navigation"
-              onClick={() => setOpen(true)}
-            >
-              <Menu />
-            </button>
-          )}
         </header>
         <main id="main-content" className="content">
           <Outlet />

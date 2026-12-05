@@ -1,6 +1,7 @@
 package storefront
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,40 +22,31 @@ var ErrNotFound = errors.New("storefront resource not found")
 var ErrClosed = errors.New("storefront not accepting orders")
 var ErrQuote = errors.New("storefront quote changed")
 var ErrStock = errors.New("storefront stock unavailable")
+
+// ErrPaymentsUnavailable: the restaurant has no ready connected account with
+// PromptPay enabled, so no online payment may start.
+var ErrPaymentsUnavailable = errors.New("restaurant cannot take online payment")
+
+// ErrRetryLater: a valid provider event arrived before its session was bound;
+// the provider must redeliver it.
+var ErrRetryLater = errors.New("payment evidence not yet bindable")
+
+// ErrEventIgnored: an authenticated Connect event of a type SmartPOS does not use.
+var ErrEventIgnored = errors.New("payment event ignored")
 var uuidPattern = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 var tokenPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{2,49}$`)
+var randomSlugPattern = regexp.MustCompile(`^s-[0-9a-f]{16}$`)
 
-func autoSlug(name string) string {
-	var builder strings.Builder
-	separator := false
-	for _, character := range strings.ToLower(name) {
-		if character >= 'a' && character <= 'z' || character >= '0' && character <= '9' {
-			builder.WriteRune(character)
-			separator = false
-			continue
-		}
-		if builder.Len() > 0 {
-			separator = true
-		}
-		if separator && !strings.HasSuffix(builder.String(), "-") {
-			builder.WriteByte('-')
-		}
+// generateRandomSlug allocates a 64-bit cryptographically random storefront URL
+// slug (s-<16 lowercase hex chars>) so store links are non-enumerable and never
+// leak internal IDs or store names.
+func generateRandomSlug() (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
 	}
-	base := strings.Trim(builder.String(), "-")
-	if base == "" {
-		return "shop"
-	}
-	if base[0] < 'a' || base[0] > 'z' {
-		base = "shop-" + base
-	}
-	if len(base) < 3 {
-		return "shop"
-	}
-	if len(base) > 50 {
-		base = strings.TrimRight(base[:50], "-")
-	}
-	return base
+	return "s-" + hex.EncodeToString(raw[:]), nil
 }
 
 var phonePattern = regexp.MustCompile(`^[0-9+() .-]{3,30}$`)
@@ -83,9 +75,13 @@ type Settings struct {
 	Published               bool                `json:"published"`
 	AcceptingOrders         bool                `json:"accepting_orders"`
 	CustomerCheckoutEnabled bool                `json:"customer_checkout_enabled,omitempty"`
-	Revision                int64               `json:"revision"`
-	BranchID                string              `json:"branch_id,omitempty"`
-	LocationID              string              `json:"stock_location_id,omitempty"`
+	// PaymentMode is "off", "test" or "live" in public settings only.
+	PaymentMode string `json:"payment_mode,omitempty"`
+	// PromptPayAvailable is exposed only when public checkout can offer PromptPay.
+	PromptPayAvailable bool   `json:"promptpay_available,omitempty"`
+	Revision           int64  `json:"revision"`
+	BranchID           string `json:"branch_id,omitempty"`
+	LocationID         string `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`
@@ -136,15 +132,18 @@ type QuoteInput struct {
 	TableToken  string      `json:"table_token,omitempty"`
 }
 type OrderInput struct {
-	Fulfillment     string      `json:"fulfillment"`
-	TableToken      string      `json:"table_token,omitempty"`
-	DeliveryAddress string      `json:"delivery_address"`
-	Items           []ItemInput `json:"items"`
-	QuoteID         string      `json:"quote_id"`
-	CustomerName    string      `json:"customer_name"`
-	ContactPhone    string      `json:"contact_phone"`
-	CustomerNote    string      `json:"customer_note"`
-	AccessToken     string      `json:"access_token"`
+	Fulfillment     string `json:"fulfillment"`
+	TableToken      string `json:"table_token,omitempty"`
+	DeliveryAddress string `json:"delivery_address"`
+	// DeliveryLat/DeliveryLon are the customer's required map pin for DELIVERY.
+	DeliveryLat  *float64    `json:"delivery_latitude,omitempty"`
+	DeliveryLon  *float64    `json:"delivery_longitude,omitempty"`
+	Items        []ItemInput `json:"items"`
+	QuoteID      string      `json:"quote_id"`
+	CustomerName string      `json:"customer_name"`
+	ContactPhone string      `json:"contact_phone"`
+	CustomerNote string      `json:"customer_note"`
+	AccessToken  string      `json:"access_token"`
 }
 type Line struct {
 	VariantID       string                          `json:"variant_id"`
@@ -303,7 +302,8 @@ func (input *SettingsInput) validate() error {
 		return ErrInput
 	}
 	input.ShippingFee = pricing.Money(fee)
-	input.Slug = strings.TrimSpace(input.Slug)
+	// Slugs are server-generated and immutable; ignore any client-supplied value.
+	input.Slug = ""
 	input.Name = strings.TrimSpace(input.Name)
 	input.ContactPhone = strings.TrimSpace(input.ContactPhone)
 	input.TerminalID = strings.ToLower(input.TerminalID)
@@ -314,7 +314,7 @@ func (input *SettingsInput) validate() error {
 	if input.OnlineTerminalID != "" && (!uuidPattern.MatchString(input.OnlineTerminalID) || input.OnlineTerminalID == input.TerminalID) {
 		return ErrInput
 	}
-	if (input.Slug != "" && (!slugPattern.MatchString(input.Slug) || strings.HasSuffix(input.Slug, "-") || strings.Contains(input.Slug, "--"))) || !text(input.Name, 200, true) || !text(input.Description, 1000, false) || !text(input.PickupInstructions, 1000, false) || !text(input.ContactPhone, 30, false) || (input.TerminalID != "" && !uuidPattern.MatchString(input.TerminalID)) || input.Revision < 0 || (input.AcceptingOrders && !input.Published) {
+	if !text(input.Name, 200, true) || !text(input.Description, 1000, false) || !text(input.PickupInstructions, 1000, false) || !text(input.ContactPhone, 30, false) || (input.TerminalID != "" && !uuidPattern.MatchString(input.TerminalID)) || input.Revision < 0 || (input.AcceptingOrders && !input.Published) {
 		return ErrInput
 	}
 	return nil
@@ -328,7 +328,11 @@ func (shop Settings) orderTerminalID() string {
 func (input *OrderInput) validate() error {
 	input.Fulfillment = fulfillmentMode(input.Fulfillment)
 	input.DeliveryAddress = strings.TrimSpace(input.DeliveryAddress)
-	if input.Fulfillment != "PICKUP" && input.Fulfillment != "DELIVERY" || !text(input.DeliveryAddress, 2000, input.Fulfillment == "DELIVERY") || input.Fulfillment == "PICKUP" && input.DeliveryAddress != "" || input.TableToken != "" && !tokenPattern.MatchString(input.TableToken) || input.TableToken != "" && input.Fulfillment != "PICKUP" {
+	if input.Fulfillment != "PICKUP" && input.Fulfillment != "DELIVERY" || !text(input.DeliveryAddress, maxDeliveryAddress, input.Fulfillment == "DELIVERY") || input.Fulfillment == "PICKUP" && input.DeliveryAddress != "" || input.TableToken != "" && !tokenPattern.MatchString(input.TableToken) || input.TableToken != "" && input.Fulfillment != "PICKUP" {
+		return ErrInput
+	}
+	pinned := input.DeliveryLat != nil && input.DeliveryLon != nil
+	if input.Fulfillment == "DELIVERY" && (!pinned || !(&nativeDeliveryPoint{*input.DeliveryLat, *input.DeliveryLon}).valid()) || input.Fulfillment == "PICKUP" && (input.DeliveryLat != nil || input.DeliveryLon != nil) {
 		return ErrInput
 	}
 	input.CustomerName = strings.TrimSpace(input.CustomerName)
@@ -338,6 +342,18 @@ func (input *OrderInput) validate() error {
 		return ErrInput
 	}
 	return normalizeItems(input.Items)
+}
+
+// maxDeliveryAddress leaves room in the 2000-character column for the map link.
+const maxDeliveryAddress = 1900
+
+// storedDeliveryAddress snapshots the validated address with the customer's pin
+// as a map link so staff can open the exact drop-off point.
+func (input OrderInput) storedDeliveryAddress() string {
+	if input.Fulfillment != "DELIVERY" || input.DeliveryLat == nil || input.DeliveryLon == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s · https://www.google.com/maps?q=%.6f,%.6f", input.DeliveryAddress, *input.DeliveryLat, *input.DeliveryLon)
 }
 
 func (input QuoteInput) validateTableContext() error {

@@ -1,85 +1,182 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Menu, ShoppingCart } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, matchPath, useLocation } from 'react-router-dom';
+import {
+  Bell,
+  ClipboardList,
+  Grid2X2,
+  House,
+  ShoppingCart,
+} from 'lucide-react';
 import { useLanguage } from '../../app/language';
 import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import { PublicAccountMenu } from '../auth/PublicAccountMenu';
+import { myOrdersPath } from './shop-saved-orders';
+import './customer-header.css';
 
 export function CustomerHeader({
   slug,
-  tableQuery,
-  cartCount,
+  tableQuery = '',
+  cartCount = 0,
+  home = false,
 }: {
   slug?: string;
-  tableQuery: string;
-  cartCount: number;
-}) {
+  tableQuery?: string;
+  cartCount?: number;
+  home?: boolean;
+} = {}) {
   const { t } = useLanguage();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const location = useLocation();
   const storePath = slug ? `${paths.shop}/${encodeURIComponent(slug)}` : '';
   const cartLabel = t('shell.cartValue0', { value0: cartCount });
-  const cartIcon = (
-    <>
-      <ShoppingCart size={20} aria-hidden="true" />
-      {cartCount > 0 && (
-        <span className="customer-cart-count" aria-hidden="true">
-          {cartCount}
-        </span>
-      )}
-    </>
+  const params = new URLSearchParams(location.search);
+  const view = params.get('view');
+  const shopIndex = location.pathname === paths.shop;
+  const orders =
+    (shopIndex && view === 'orders') ||
+    Boolean(
+      matchPath(`${paths.shop}/:slug/orders/:orderId`, location.pathname),
+    );
+  const items = [
+    {
+      to: '/',
+      label: t('auth.navHome'),
+      icon: House,
+      current: location.pathname === '/',
+    },
+    {
+      to: paths.shop,
+      label: t('storefront.searchStores'),
+      icon: Grid2X2,
+      current:
+        !orders &&
+        ((shopIndex && view !== 'cart') ||
+          Boolean(matchPath(`${paths.shop}/:slug`, location.pathname))),
+    },
+    {
+      to: myOrdersPath,
+      label: t('storefront.customer.myOrders'),
+      icon: ClipboardList,
+      current: orders,
+    },
+  ];
+  const navLabel = t(
+    home ? 'landing.homeNavigation' : 'shell.customerStorefrontNavigation',
   );
 
   return (
-    <header className="storefront-header customer-header">
-      <div className="layout-shell customer-header-inner">
+    <header
+      className={
+        home
+          ? 'marketplace-header landing-header'
+          : 'marketplace-header storefront-header'
+      }
+    >
+      <div
+        className={
+          home
+            ? 'layout-shell marketplace-header-inner landing-header-inner'
+            : 'layout-shell marketplace-header-inner customer-header-inner'
+        }
+      >
         <Link
-          className="customer-brand-link"
-          to={slug ? `${storePath}${tableQuery}` : paths.shop}
-          aria-label={t('landing.onlineStorefront')}
+          className="customer-brand-link marketplace-brand"
+          to={home ? '/' : slug ? `${storePath}${tableQuery}` : paths.shop}
+          aria-label={t(
+            home ? 'landing.veloPosHome' : 'landing.onlineStorefront',
+          )}
         >
-          <Brand />
+          <Brand subtitle="RESTAURANT MARKETPLACE" />
         </Link>
-        <div className="customer-desktop-navigation">
-          <CustomerNavigation />
-        </div>
-        {slug && (
-          <Link
-            className="customer-cart-link"
-            to={`${storePath}/cart${tableQuery}`}
-            aria-label={cartLabel}
-          >
-            {cartIcon}
-          </Link>
+        {!tableQuery && (
+          <nav className="marketplace-primary-nav" aria-label={navLabel}>
+            {items.map(({ to, label, icon: Icon, current }) => (
+              <Link
+                className="marketplace-nav-link"
+                key={to}
+                to={to}
+                aria-current={current ? 'page' : undefined}
+              >
+                <Icon size={19} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            ))}
+          </nav>
         )}
-        <details
-          className="customer-mobile-menu"
-          onToggle={(event) => setMenuOpen(event.currentTarget.open)}
-        >
-          <summary
-            role="button"
-            aria-label={t('landing.menu')}
-            aria-expanded={menuOpen}
-          >
-            <Menu size={22} aria-hidden="true" />
-          </summary>
-          <CustomerNavigation />
-        </details>
-        <PublicAccountMenu />
+        <div className="marketplace-header-tools">
+          <div className="marketplace-header-language">
+            <LanguageSwitcher />
+          </div>
+          {slug && (
+            <Link
+              className="customer-cart-link"
+              to={`${storePath}/cart${tableQuery}`}
+              aria-label={cartLabel}
+              aria-current={
+                location.pathname === `${storePath}/cart` ? 'page' : undefined
+              }
+            >
+              <ShoppingCart size={20} aria-hidden="true" />
+              {cartCount > 0 && (
+                <span className="customer-cart-count" aria-hidden="true">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+          )}
+          <OrderNotifications key={location.key} showTracking={!tableQuery} />
+          <PublicAccountMenu />
+        </div>
       </div>
     </header>
   );
 }
 
-function CustomerNavigation() {
+function OrderNotifications({ showTracking }: { showTracking: boolean }) {
   const { t } = useLanguage();
+  const root = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target))
+        root.current?.removeAttribute('open');
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open]);
+
   return (
-    <nav
-      className="customer-navigation"
-      aria-label={t('shell.customerStorefrontNavigation')}
+    <details
+      className="marketplace-notifications"
+      ref={root}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+        event.preventDefault();
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector('summary')?.focus();
+      }}
     >
-      <LanguageSwitcher />
-    </nav>
+      <summary
+        role="button"
+        className="marketplace-notifications-trigger"
+        aria-label={t('shell.notifications')}
+        aria-expanded={open}
+      >
+        <Bell size={20} aria-hidden="true" />
+      </summary>
+      <div className="marketplace-notifications-panel" hidden={!open}>
+        <strong>{t('shell.notifications')}</strong>
+        <p>{t('storefront.customer.notificationsUnavailable')}</p>
+        {showTracking && (
+          <Link className="marketplace-nav-link" to={myOrdersPath}>
+            <ClipboardList size={19} aria-hidden="true" />
+            {t('storefront.trackOrder')}
+          </Link>
+        )}
+      </div>
+    </details>
   );
 }

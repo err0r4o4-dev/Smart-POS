@@ -558,6 +558,319 @@
   background: var(--primary-subtle);
 }
 
+/*
+ * Store settings (/settings) follow the Untitled UI settings-page pattern:
+ * one column of sections, each with a label column beside its fields on wide
+ * screens. Scoped to .org-settings so other pages sharing these classes keep
+ * their layout. Card padding, grid gap and field gap stay at the shared values
+ * the layout-standards e2e checks.
+ */
+.org-settings {
+  --org-settings-control-border: #cbd5e1;
+  --org-settings-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+
+.org-settings .settings-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.org-settings .settings-column {
+  display: contents;
+}
+
+.org-settings .settings-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--org-settings-shadow-xs);
+}
+
+.org-settings .settings-card-header {
+  align-items: flex-start;
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.org-settings .settings-card-title {
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+}
+
+.org-settings .settings-card-subtitle {
+  margin-top: var(--space-1);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  color: var(--text-secondary);
+}
+
+@media (min-width: 1024px) {
+  .org-settings .settings-card {
+    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
+    column-gap: var(--space-8);
+  }
+
+  .org-settings .settings-card-header {
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+}
+
+.org-settings .settings-card-body {
+  min-width: 0;
+}
+
+.org-settings .settings-form-row {
+  margin-bottom: var(--space-4);
+}
+
+.org-settings .settings-label {
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.org-settings :is(.settings-input, .settings-textarea) {
+  min-height: 2.5rem;
+  padding: var(--ui-button-md-padding);
+  border: 1px solid var(--org-settings-control-border);
+  border-radius: var(--ui-radius-control);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  box-shadow: var(--org-settings-shadow-xs);
+}
+
+.org-settings :is(.settings-input, .settings-textarea):focus-visible,
+.org-settings :is(.settings-input, .settings-textarea):focus {
+  border-color: var(--primary-strong);
+  outline: none;
+  box-shadow: var(--org-settings-shadow-xs), var(--focus-ring);
+}
+
+.org-settings :is(.settings-input, .settings-textarea)[readonly] {
+  background: var(--secondary);
+  color: var(--text-secondary);
+}
+
+.org-settings :is(.settings-btn-primary, .settings-btn-secondary) {
+  min-height: 2.5rem;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--ui-button-md-padding);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+  box-shadow: var(--org-settings-shadow-xs);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.org-settings .settings-btn-primary {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--text-primary);
+}
+
+.org-settings .settings-btn-primary:hover:not(:disabled) {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+
+.org-settings .settings-btn-secondary {
+  border: 1px solid var(--org-settings-control-border);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.org-settings .settings-btn-secondary:hover:not(:disabled) {
+  border-color: var(--org-settings-control-border);
+  background: var(--secondary);
+  color: var(--text-primary);
+}
+
+.org-settings
+  :is(.settings-btn-primary, .settings-btn-secondary):focus-visible {
+  outline: none;
+  box-shadow: var(--org-settings-shadow-xs), var(--focus-ring);
+}
+
+.org-settings :is(.settings-btn-primary, .settings-btn-secondary):disabled {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--text-tertiary);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.org-settings .settings-toast {
+  border-radius: var(--ui-radius-panel);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+}
+
+.org-settings .settings-hours-info {
+  gap: var(--space-1);
+}
+
+.org-settings .settings-hours-title {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+}
+
+.org-settings .settings-hours-notice {
+  color: var(--text-tertiary);
+  font-size: var(--ui-text-xs);
+  line-height: var(--ui-text-xs-leading);
+}
+
+.org-settings .settings-hours-edit-panel {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.org-settings .settings-hours-edit-panel .settings-field-group {
+  flex: 1 1 12rem;
+  margin-bottom: 0;
+}
+
+/* Availability: the section heading already names the fieldset. */
+.org-settings .availability-fields > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.org-settings .availability-fields {
+  gap: var(--space-4);
+  justify-items: stretch;
+}
+
+.org-settings .availability-fields > p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+}
+
+.org-settings .availability-window {
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-panel);
+}
+
+.org-settings :is(.availability-window, .availability-pauses) > legend {
+  padding-inline: var(--space-1);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.org-settings .availability-window label {
+  font-size: var(--ui-text-sm);
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.org-settings .availability-pauses {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.org-settings .availability-pauses {
+  gap: var(--space-1);
+}
+
+.org-settings .availability-pauses label {
+  font-size: var(--ui-text-sm);
+  color: var(--text-primary);
+}
+
+@media (min-width: 768px) and (pointer: fine) {
+  .org-settings .availability-pauses label {
+    min-height: 2rem;
+  }
+}
+
+.org-settings .availability-pauses input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary-strong);
+}
+
+.org-settings
+  .availability-fields
+  > :is(.settings-btn-primary, .settings-btn-secondary) {
+  justify-self: start;
+}
+
+@media (max-width: 767px) {
+  .org-settings :is(.settings-btn-primary, .settings-btn-secondary) {
+    min-height: var(--ui-touch-target);
+  }
+
+  .org-settings
+    .availability-fields
+    > :is(.settings-btn-primary, .settings-btn-secondary) {
+    justify-self: stretch;
+  }
+}
+
+.settings-offerings {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.settings-offering {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-height: var(--ui-touch-target);
+}
+
+.settings-offering-name {
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.settings-offering-on {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+  background: var(--secondary);
+  color: var(--text-strong);
+  font-size: var(--ui-text-xs);
+  line-height: var(--ui-text-xs-leading);
+  font-weight: 600;
+}
+
+.settings-offering small {
+  flex-basis: 100%;
+}
+
 /* Devices */
 .settings-devices-grid {
   display: grid;

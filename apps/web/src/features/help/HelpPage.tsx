@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type KeyboardEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useOptionalAuth } from '../../app/AuthProvider';
 import { useLanguage } from '../../app/language';
@@ -24,7 +24,6 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { StandardPageHeader } from '../../components/ui/StandardPage';
 import { merchantGuide } from './help-content';
 import type { CategoryKey } from './faq-content';
 import './help.css';
@@ -90,6 +89,20 @@ export function HelpPage() {
   )
     ? activeCategory
     : 'all';
+
+  function navigateCategories(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = categories.length - 1;
+    const next = event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
+      : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
+      : event.key === 'Home' ? 0
+      : event.key === 'End' ? last
+      : index;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    setActiveCategory(categories[next].key);
+    event.currentTarget.parentElement
+      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  }
 
   const guides: GuideItem[] = useMemo(
     () =>
@@ -312,10 +325,10 @@ export function HelpPage() {
       ]
     : [
         {
-          to: '/pos',
-          icon: ReceiptText,
-          titleKey: 'help.quickPos' as const,
-          descKey: 'help.quickPosDesc' as const,
+          to: '/orders',
+          icon: ShoppingBag,
+          titleKey: 'help.quickOrders' as const,
+          descKey: 'help.quickOrdersDesc' as const,
         },
         {
           to: '/kitchen',
@@ -339,13 +352,14 @@ export function HelpPage() {
 
   return (
     <div className="help-center">
-      <StandardPageHeader
-        icon={<BookOpen size={24} />}
-        eyebrow={t('help.eyebrow')}
-        title={t(isGuest ? 'help.guestTitle' : 'help.title')}
-        description={t(isGuest ? 'help.guestDescription' : 'help.description')}
-        headingTabIndex={-1}
-      />
+      <header className="page-heading sales-page-heading">
+        <div className="sales-heading-main">
+          <div>
+            <h1 tabIndex={-1}>{t(isGuest ? 'help.guestTitle' : 'help.title')}</h1>
+            <p>{t(isGuest ? 'help.guestDescription' : 'help.description')}</p>
+          </div>
+        </div>
+      </header>
 
       {/* Search and Filters */}
       <section className="help-search-section" aria-label={t('help.eyebrow')}>
@@ -388,18 +402,22 @@ export function HelpPage() {
         <div
           className="help-category-bar"
           role="tablist"
-          aria-label={t('help.categoryAll')}
+          aria-label={t('help.eyebrow')}
         >
-          {categories.map((cat) => (
+          {categories.map((cat, index) => (
             <button
               key={cat.key}
               type="button"
               role="tab"
+              id={`help-category-${cat.key}`}
               aria-selected={selectedCategory === cat.key}
+              aria-controls="help-category-content"
+              tabIndex={selectedCategory === cat.key ? 0 : -1}
               className={`help-category-tab ${
                 selectedCategory === cat.key ? 'active' : ''
               }`}
               onClick={() => setActiveCategory(cat.key)}
+              onKeyDown={(event) => navigateCategories(event, index)}
             >
               {cat.label}
             </button>
@@ -407,6 +425,13 @@ export function HelpPage() {
         </div>
       </section>
 
+      <div
+        id="help-category-content"
+        className="help-category-content"
+        role="tabpanel"
+        aria-labelledby={`help-category-${selectedCategory}`}
+        tabIndex={0}
+      >
       {/* Quick Shortcuts (only when not searching and on 'all' tab) */}
       {!normalizedQuery && selectedCategory === 'all' && (
         <section
@@ -430,7 +455,6 @@ export function HelpPage() {
                 <h3>{t(titleKey)}</h3>
                 <p>{t(descKey)}</p>
                 <span className="help-quick-action-link">
-                  <span>{t(titleKey)}</span>
                   <ArrowRight size={15} aria-hidden="true" />
                 </span>
               </Link>
@@ -535,6 +559,8 @@ export function HelpPage() {
           <p>{t('help.noResultsHint')}</p>
         </div>
       )}
+
+      </div>
 
       {/* Support Card */}
       <aside

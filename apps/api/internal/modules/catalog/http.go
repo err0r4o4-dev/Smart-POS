@@ -43,11 +43,14 @@ func respond(writer http.ResponseWriter, request *http.Request, result any, err 
 	httpx.Error(writer, request, status, code, message)
 }
 func decode(writer http.ResponseWriter, request *http.Request, value any) bool {
+	return decodeLimited(writer, request, value, 256<<10)
+}
+func decodeLimited(writer http.ResponseWriter, request *http.Request, value any, limit int64) bool {
 	if !strings.HasPrefix(request.Header.Get("Content-Type"), "application/json") {
 		httpx.Error(writer, request, 415, "UNSUPPORTED_MEDIA_TYPE", "JSON is required")
 		return false
 	}
-	request.Body = http.MaxBytesReader(writer, request.Body, 256<<10)
+	request.Body = http.MaxBytesReader(writer, request.Body, limit)
 	decoder := json.NewDecoder(request.Body)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(value) != nil || decoder.Decode(new(any)) != io.EOF {
@@ -121,9 +124,15 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 		tenant.Get("/products", endpoint(200, func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 			return service.Products(ctx, user, org, filterFrom(request))
 		}))
-		tenant.Post("/products", bodyEndpoint(201, func(ctx context.Context, user, org string, request *http.Request, input CreateInput) (Product, error) {
-			return service.CreateProduct(ctx, user, org, input)
-		}))
+		tenant.Post("/products", func(writer http.ResponseWriter, request *http.Request) {
+			var input CreateInput
+			if !decodeLimited(writer, request, &input, (256<<10)+((maxMenuImageBytes+2)/3)*4) {
+				return
+			}
+			result, err := service.CreateProduct(request.Context(), identity.SessionFromContext(request.Context()).User.ID, chi.URLParam(request, "id"), input)
+			respond(writer, request, result, err, 201)
+		})
+		tenant.Get("/products/{productId}/image", handler.menuImageHTTP)
 		tenant.Get("/products/{productId}", endpoint(200, func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 			return service.Product(ctx, user, org, chi.URLParam(request, "productId"))
 		}))

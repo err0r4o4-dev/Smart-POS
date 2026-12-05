@@ -8,8 +8,6 @@ const directoryLinks = [
   ['landing.navHome', '/'],
   ['landing.navCategories', '/#landing-categories'],
   ['landing.footerFaqShort', paths.faq],
-  ['landing.footerTermsOfUse', paths.help],
-  ['landing.footerPrivacy', paths.help],
 ] as const satisfies readonly [TranslationKey, string][];
 
 export function LandingFooter({ directory = false }: { directory?: boolean }) {
@@ -59,14 +57,6 @@ export function LandingFooter({ directory = false }: { directory?: boolean }) {
         ['landing.footerFaq', paths.faq],
         ['landing.footerContact', paths.help],
         ['landing.footerReport', paths.help],
-      ],
-    },
-    {
-      title: 'landing.footerTerms',
-      links: [
-        ['landing.footerTermsOfUse', paths.help],
-        ['landing.footerPrivacy', paths.help],
-        ['landing.footerCookies', paths.help],
       ],
     },
   ];

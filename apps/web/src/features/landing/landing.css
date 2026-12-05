@@ -564,16 +564,14 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  border-radius: var(--radius-control);
+  border-radius: var(--ui-radius-panel);
   background: var(--surface);
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 2px 8px rgb(40 30 10 / 7%);
+  box-shadow: 0 0 0 1px var(--border);
 }
 .landing-shop-cover {
   position: relative;
   min-block-size: var(--discovery-shop-cover-height);
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-radius: var(--ui-radius-panel) var(--ui-radius-panel) 0 0;
   background: var(--primary-subtle);
 }
 .landing-shop-cover img {
@@ -861,7 +859,7 @@
 }
 .landing-footer-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2.15fr) repeat(5, minmax(0, 1.25fr));
+  grid-template-columns: minmax(0, 2.15fr) repeat(4, minmax(0, 1.25fr));
   column-gap: clamp(20px, 2.5vw, 48px);
   row-gap: 24px;
 }

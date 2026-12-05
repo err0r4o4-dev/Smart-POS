@@ -5,6 +5,7 @@ export const paths = {
   shop: '/shop',
   dashboard: '/dashboard',
   pos: '/pos',
+  posRecovery: '/pos/recovery',
   orders: '/orders',
   kitchen: '/kitchen',
   menu: '/menu',
@@ -37,22 +38,20 @@ export const diningTablesSetupPath = `${paths.setup}?${new URLSearchParams({
   returnTo: paths.diningTables,
 })}`;
 
-export interface NavigationItem {
+interface NavigationDestination {
   to: string;
   label: string;
+}
+
+export interface NavigationItem extends NavigationDestination {
   icon: 'dashboard' | 'pos' | 'auth' | 'help';
   permission?: string;
   roles?: Role[];
+  submenu?: { label: string; destinations: NavigationDestination[] };
 }
 
 const managementItems: NavigationItem[] = [
   { to: paths.dashboard, label: 'ภาพรวม', icon: 'dashboard' },
-  {
-    to: paths.pos,
-    label: 'รับออเดอร์หน้าร้าน',
-    icon: 'pos',
-    permission: 'pos.access',
-  },
   {
     to: paths.orders,
     label: 'ออเดอร์และคิว',
@@ -70,6 +69,12 @@ const managementItems: NavigationItem[] = [
     label: 'เมนูอาหาร',
     icon: 'dashboard',
     permission: 'catalog.read',
+    submenu: {
+      label: 'จัดการเมนู',
+      destinations: [
+        { to: paths.menuCategories, label: 'หมวดหมู่' },
+      ],
+    },
   },
   {
     to: paths.diningTables,
@@ -118,7 +123,7 @@ export const navigationGroups: NavigationGroup[] = [
   {
     id: 'operations',
     label: 'การขายและหน้าร้าน',
-    paths: [paths.pos, paths.orders, paths.kitchen],
+    paths: [paths.orders, paths.kitchen],
   },
   {
     id: 'management',

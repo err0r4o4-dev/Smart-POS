@@ -26,6 +26,8 @@
     "phase": 3,
     "routes": [
       "/pos",
+      "/pos/recovery",
+      "/pos/recovery/online-order/:orderId",
       "/pos/held-carts",
       "/pos/checkout",
       "/pos/returns",

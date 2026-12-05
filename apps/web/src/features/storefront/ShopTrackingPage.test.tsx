@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderInEnglish } from '../../test/render';
 import { ShopTrackingPage } from './ShopTrackingPage';
+import { rememberShopOrder, savedOrderPath } from './shop-saved-orders';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/storefront-api', async (original) => ({
@@ -59,6 +60,7 @@ function view(
   );
 }
 beforeEach(() => {
+  localStorage.clear();
   sessionStorage.clear();
   request.mockReset();
   request.mockImplementation(async (path: string) =>
@@ -66,6 +68,73 @@ beforeEach(() => {
       ? order
       : { attempt, url: 'https://checkout.stripe.com/c/pay/cs_test_123' },
   );
+});
+
+const savedOrderId = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+const savedOrderUrl = savedOrderPath({
+  slug: 'test-shop',
+  orderId: savedOrderId,
+});
+
+it.each([
+  ['OPEN', 'Awaiting payment'],
+  ['PROCESSING', 'Processing payment'],
+  ['PAID', 'Payment verified'],
+  ['EXPIRED', 'Payment session expired'],
+] as const)(
+  'reopens a saved order without a payment return and handles %s',
+  async (state, label) => {
+    rememberShopOrder('test-shop', savedOrderId, token, true);
+    let resolvePayment: (value: unknown) => void = () => {};
+    const pendingPayment = new Promise((resolve) => {
+      resolvePayment = resolve;
+    });
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track') ? order : pendingPayment,
+    );
+    view(savedOrderUrl, true);
+    await screen.findByText('WEB-TEST');
+    expect(
+      screen.queryByRole('link', { name: 'Continue payment' }),
+    ).not.toBeInTheDocument();
+    resolvePayment({
+      attempt: { ...attempt, state },
+      ...(state === 'OPEN' && {
+        url: 'https://checkout.stripe.com/c/pay/cs_test_123',
+      }),
+    });
+    expect(await screen.findByText(label, { exact: true })).toBeVisible();
+    if (state === 'OPEN') {
+      expect(
+        await screen.findByRole('link', { name: 'Continue payment' }),
+      ).toHaveAttribute(
+        'href',
+        'https://checkout.stripe.com/c/pay/cs_test_123',
+      );
+    } else {
+      expect(
+        screen.queryByRole('link', { name: 'Continue payment' }),
+      ).not.toBeInTheDocument();
+    }
+    expect(
+      screen.queryByRole('button', { name: 'Open payment' }),
+    ).not.toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/test-shop/payment/recover', {
+      body: { order_id: savedOrderId, access_token: token },
+      signal: expect.any(AbortSignal),
+    });
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      '/test-shop/track',
+      '/test-shop/payment/recover',
+    ]);
+  },
+);
+
+it('never reads a saved proof for a different storefront', async () => {
+  rememberShopOrder('other-shop', savedOrderId, token, true);
+  view(savedOrderUrl, true);
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(request).not.toHaveBeenCalled();
 });
 
 it('submits a rating with the existing tracking proof and displays the saved rating', async () => {
@@ -304,7 +373,7 @@ it('blocks provider navigation if session storage cannot save the tracking token
   write.mockRestore();
 });
 
-it.each(['/c/pay/', '/pay/c/'])(
+it.each(['/c/pay/', '/pay/c/', '/g/pay/'])(
   'rejects a %s provider link containing the private tracking token',
   async (pathPrefix) => {
     request.mockImplementation(async (path: string) =>
@@ -325,7 +394,7 @@ it.each(['/c/pay/', '/pay/c/'])(
     ).not.toBeInTheDocument();
   },
 );
-it.each(['/c/pay/', '/pay/c/'])(
+it.each(['/c/pay/', '/pay/c/', '/g/pay/'])(
   'starts checkout only on request and offers a validated %s provider link',
   async (pathPrefix) => {
     const url = `https://checkout.stripe.com${pathPrefix}cs_test_123#provider%2Ffragment`;
@@ -578,7 +647,9 @@ describe('order tracking reference layout', () => {
     view();
     await screen.findByRole('region', { name: 'กะเพราพี่ต้น' });
     expect(screen.queryByRole('region', { name: 'ชำระเงิน' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'อัปเดตสถานะ' })).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'อัปเดตสถานะ' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText(
         'เก็บลิงก์นี้เป็นส่วนตัว ผู้ที่มีลิงก์สามารถดูออเดอร์ได้',
@@ -601,4 +672,184 @@ it('accepts the current server DTO when the hold flag is omitted', async () => {
   expect(
     await screen.findByRole('link', { name: 'ไปหน้าชำระเงิน' }),
   ).toBeVisible();
+});
+
+describe('connected PromptPay status', () => {
+  it('counts down to pay_by while the QR is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.setSystemTime(new Date('2026-12-04T03:05:00Z'));
+      request.mockImplementation(async (path: string) =>
+        path.endsWith('/track')
+          ? order
+          : {
+              attempt: { ...attempt, pay_by: '2026-12-04T03:15:00Z' },
+              url: 'https://checkout.stripe.com/x/pay/cs_test_123',
+            },
+      );
+      view();
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }),
+      );
+      expect(await screen.findByText('เหลือเวลา 10:00')).toBeVisible();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await screen.findByText('เหลือเวลา 09:59')).toBeVisible();
+      expect(
+        screen.getByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+      ).toHaveAttribute(
+        'href',
+        'https://checkout.stripe.com/x/pay/cs_test_123',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows CHECKING without a new payment action and with support help', async () => {
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track')
+        ? order
+        : { ...attempt, state: 'CHECKING', pay_by: '2026-12-04T03:15:00Z' },
+    );
+    view();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'ตรวจสอบสถานะชำระเงิน' }),
+    );
+    expect(
+      await screen.findByText('สถานะชำระเงิน: กำลังตรวจสอบการชำระเงิน'),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        'ถ้าถูกตัดเงินแล้วแต่สถานะยังไม่ยืนยัน กรุณาติดต่อร้านพร้อมเลขออเดอร์',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'เริ่มชำระเงิน' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'กู้คืนหน้าชำระเงิน' }),
+    ).toBeDisabled();
+    expect(screen.queryByText(/เหลือเวลา/)).toBeNull();
+  });
+
+  it('shows the restaurant-unavailable message for PAYMENTS_UNAVAILABLE', async () => {
+    const { StorefrontError } = await import('../../lib/storefront-api');
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/track')) return order;
+      throw new StorefrontError(
+        409,
+        'PAYMENTS_UNAVAILABLE',
+        'restaurant payments are not ready',
+      );
+    });
+    view();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'ร้านนี้ยังไม่พร้อมรับชำระเงินออนไลน์',
+    );
+  });
+
+  it('never offers a live checkout URL to a test-mode attempt', async () => {
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track')
+        ? order
+        : { attempt, url: 'https://checkout.stripe.com/c/pay/cs_live_123' },
+    );
+    view();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }),
+    );
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('payment mode wording on tracking', () => {
+  // Tracking reuses the storefront settings already in the query cache.
+  function respondMode(mode: 'test' | 'live', url: string) {
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/track') ? order : { attempt, url },
+    );
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
+    client.setQueryData(['storefront', 'shop', 'settings'], {
+      accepting_orders: true,
+      payment_mode: mode,
+    });
+    return render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter
+          initialEntries={[`/shop/shop/orders/order#access=${token}`]}
+        >
+          <Routes>
+            <Route
+              path="/shop/:slug/orders/:orderId"
+              element={<ShopTrackingPage />}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('drops the test badge and accepts a live checkout URL in live mode', async () => {
+    respondMode('live', 'https://checkout.stripe.com/c/pay/cs_live_123');
+    const payment = await screen.findByRole('region', { name: 'ชำระเงิน' });
+    await waitFor(() =>
+      expect(within(payment).queryByText('โหมดทดสอบ')).toBeNull(),
+    );
+    expect(
+      within(payment).queryByText(
+        'ระบบนี้ใช้การชำระเงินทดสอบ ยังไม่ใช่ PromptPay จริง และจะไม่มีการตัดเงินจริง',
+      ),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'เริ่มชำระเงิน' }));
+    expect(
+      await screen.findByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+    ).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/cs_live_123');
+  });
+
+  it('loads live settings before trusting a live URL from a direct tracking link', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/track')) return order;
+      if (path === '/shop')
+        return { accepting_orders: true, payment_mode: 'live' };
+      return {
+        attempt,
+        url: 'https://checkout.stripe.com/c/pay/cs_live_123',
+      };
+    });
+    view();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }),
+    );
+    expect(
+      await screen.findByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+    ).toHaveAttribute('href', 'https://checkout.stripe.com/c/pay/cs_live_123');
+  });
+
+  it('never offers a test checkout URL to a live storefront', async () => {
+    respondMode('live', 'https://checkout.stripe.com/c/pay/cs_test_123');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }),
+    );
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(
+      screen.queryByRole('link', { name: 'ไปหน้าชำระเงิน' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the test badge in test mode', async () => {
+    respondMode('test', 'https://checkout.stripe.com/c/pay/cs_test_123');
+    const payment = await screen.findByRole('region', { name: 'ชำระเงิน' });
+    expect(await within(payment).findByText('โหมดทดสอบ')).toBeVisible();
+  });
 });

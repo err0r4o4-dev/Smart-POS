@@ -7,34 +7,31 @@ import { organizationRequest } from '../../lib/organization-api';
 import { useCatalog, useCatalogQuery } from './catalog-hooks';
 import './menu-modifier-editor.css';
 
-interface Option {
-  id?: string;
-  label: string;
-  extra_price: string;
-  saleable: boolean;
-}
-interface Group {
-  id?: string;
-  label: string;
-  min_choices: number;
-  max_choices: number;
-  options: Option[];
-}
+import {
+  validModifierGroups,
+  type ModifierGroup,
+  type ModifierOption,
+} from './menu-modifier-fields';
+
 interface Settings {
   revision: number;
   variant_id: string;
-  groups: Group[];
+  groups: ModifierGroup[];
 }
 
-export function MenuModifierEditor({ variant }: { variant: string }) {
+export function MenuModifierEditor({
+  variant,
+  initiallyOpen = false,
+}: {
+  variant: string;
+  initiallyOpen?: boolean;
+}) {
   const { language } = useLanguage();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   return (
     <Card>
       <Button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {language === 'th'
-          ? 'จัดการท็อปปิ้งและตัวเลือก'
-          : 'Manage toppings and options'}
+        {language === 'th' ? 'เพิ่มพิเศษ' : 'Extras'}
       </Button>
       {open && <ModifierSettings variant={variant} />}
     </Card>
@@ -100,26 +97,11 @@ function ModifierSettings({ variant }: { variant: string }) {
         </button>
       </p>
     );
-  const update = (groups: Group[]) => {
+  const update = (groups: ModifierGroup[]) => {
     save.reset();
     setDraft({ ...current, groups });
   };
-  const changeGroup = (index: number, group: Group) =>
-    update(current.groups.map((value, i) => (i === index ? group : value)));
-  const valid = current.groups.every(
-    (group) =>
-      group.label.trim() &&
-      group.options.length > 0 &&
-      group.min_choices >= 0 &&
-      group.max_choices >= group.min_choices &&
-      group.min_choices <=
-        group.options.filter((option) => option.saleable).length &&
-      group.options.every(
-        (option) =>
-          option.label.trim() &&
-          /^\d{1,16}(?:\.\d{1,2})?$/.test(option.extra_price),
-      ),
-  );
+  const valid = validModifierGroups(current.groups);
   return (
     <form
       className="menu-modifier-editor"
@@ -130,14 +112,97 @@ function ModifierSettings({ variant }: { variant: string }) {
       }}
     >
       <fieldset disabled={save.isPending}>
-        {current.groups.map((group, i) => (
-          <fieldset key={group.id ?? i} className="menu-modifier-editor-group">
-            <legend>
-              {text('กลุ่มตัวเลือก', 'Option group')} {i + 1}
-            </legend>
+        <ModifierFields groups={current.groups} update={update} />
+        <div className="catalog-actions">
+          <Button
+            type="submit"
+            disabled={!draft || !valid || !current.groups.length}
+          >
+            {save.isPending
+              ? text('กำลังบันทึก', 'Saving')
+              : text('บันทึกรายการพิเศษ', 'Save extras')}
+          </Button>
+        </div>
+      </fieldset>
+      {save.isSuccess && (
+        <p role="status">{text('บันทึกรายการพิเศษแล้ว', 'Extras saved')}</p>
+      )}
+      {save.isError && (
+        <p role="alert">
+          {save.error instanceof ApiError && save.error.status === 409 ? (
+            <>
+              {text(
+                'เมนูเปลี่ยนหลังจากที่เปิดหน้านี้',
+                'The menu changed while you were editing.',
+              )}{' '}
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => {
+                  setDraft(null);
+                  save.reset();
+                  void query.refetch();
+                }}
+              >
+                {text('โหลดข้อมูลใหม่', 'Reload')}
+              </button>
+            </>
+          ) : (
+            text(
+              'บันทึกตัวเลือกไม่สำเร็จ กรุณาตรวจสอบข้อมูลแล้วลองอีกครั้ง',
+              'Could not save options. Check the fields and try again.',
+            )
+          )}
+        </p>
+      )}
+    </form>
+  );
+}
+
+export function ModifierFields({
+  groups,
+  update,
+}: {
+  groups: ModifierGroup[];
+  update: (groups: ModifierGroup[]) => void;
+}) {
+  const { language } = useLanguage();
+  const text = (thai: string, english: string) =>
+    language === 'th' ? thai : english;
+  const changeGroup = (index: number, group: ModifierGroup) =>
+    update(groups.map((value, i) => (i === index ? group : value)));
+  const defaultGroupName = text('เพิ่มพิเศษ', 'Extras');
+  return (
+    <>
+      {!groups.length && (
+        <p>
+          {text(
+            'เพิ่มของที่ลูกค้าเลือกได้ เช่น ไข่ดาว หรือชีส',
+            'Add something customers can choose, such as a fried egg or cheese.',
+          )}
+        </p>
+      )}
+      {groups.map((group, i) => (
+        <fieldset key={group.id ?? i} className="menu-modifier-editor-group">
+          <legend>{group.label.trim() || defaultGroupName}</legend>
+          <p className="menu-modifier-editor-rule">
+            {group.min_choices === 0
+              ? text('ไม่บังคับ', 'Optional')
+              : text(
+                  `ต้องเลือกอย่างน้อย ${group.min_choices} อย่าง`,
+                  `Choose at least ${group.min_choices}`,
+                )}
+            {' • '}
+            {text(
+              `เลือกได้สูงสุด ${group.max_choices} อย่าง`,
+              `Up to ${group.max_choices} choices`,
+            )}
+          </p>
+          <details className="menu-modifier-editor-settings">
+            <summary>{text('ตั้งค่าการเลือก', 'Choice settings')}</summary>
             <div className="menu-modifier-editor-fields">
               <label>
-                {text('ชื่อกลุ่ม', 'Group name')}
+                {text('ชื่อหัวข้อที่ลูกค้าเห็น', 'Heading customers see')}
                 <input
                   required
                   maxLength={200}
@@ -180,160 +245,122 @@ function ModifierSettings({ variant }: { variant: string }) {
                 />
               </label>
             </div>
-            {group.options.map((option, j) => {
-              const change = (next: Option) =>
-                changeGroup(i, {
-                  ...group,
-                  options: group.options.map((value, index) =>
-                    index === j ? next : value,
-                  ),
-                });
-              return (
-                <div
-                  key={option.id ?? j}
-                  className="menu-modifier-editor-fields"
-                >
-                  <label>
-                    {text('ชื่อตัวเลือก', 'Option name')}
-                    <input
-                      required
-                      maxLength={200}
-                      value={option.label}
-                      onChange={(e) =>
-                        change({ ...option, label: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label>
-                    {text('ราคาเพิ่ม (฿)', 'Extra price (฿)')}
-                    <input
-                      required
-                      inputMode="decimal"
-                      maxLength={19}
-                      value={option.extra_price}
-                      onChange={(e) =>
-                        change({ ...option, extra_price: e.target.value })
-                      }
-                    />
-                  </label>
-                  <label className="menu-modifier-editor-check">
-                    <input
-                      type="checkbox"
-                      checked={option.saleable}
-                      onChange={(e) =>
-                        change({ ...option, saleable: e.target.checked })
-                      }
-                    />
-                    {text('เปิดขาย', 'Available')}
-                  </label>
-                  {!option.id && (
-                    <button
-                      type="button"
-                      className="button button-secondary"
-                      onClick={() =>
-                        changeGroup(i, {
-                          ...group,
-                          options: group.options.filter(
-                            (_, index) => index !== j,
-                          ),
-                        })
-                      }
-                    >
-                      {text('เอาตัวเลือกออก', 'Remove option')}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={group.options.length >= 30}
-              onClick={() =>
-                changeGroup(i, {
-                  ...group,
-                  options: [
-                    ...group.options,
-                    { label: '', extra_price: '0.00', saleable: true },
-                  ],
-                })
-              }
-            >
-              {text('เพิ่มตัวเลือก', 'Add option')}
-            </button>{' '}
-            {!group.id && (
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() =>
-                  update(current.groups.filter((_, index) => index !== i))
-                }
+          </details>
+          {group.options.map((option, j) => {
+            const change = (next: ModifierOption) =>
+              changeGroup(i, {
+                ...group,
+                options: group.options.map((value, index) =>
+                  index === j ? next : value,
+                ),
+              });
+            return (
+              <div
+                key={option.id ?? j}
+                className="menu-modifier-editor-fields menu-modifier-editor-option"
               >
-                {text('เอากลุ่มออก', 'Remove group')}
-              </button>
-            )}
-          </fieldset>
-        ))}
-        <div className="catalog-actions">
+                <label>
+                  {text('ชื่อของเพิ่ม', 'Extra name')}
+                  <input
+                    required
+                    maxLength={200}
+                    placeholder={text('เช่น ไข่ดาว', 'e.g. Fried egg')}
+                    value={option.label}
+                    onChange={(e) =>
+                      change({ ...option, label: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  {text('ราคาเพิ่ม (฿)', 'Extra price (฿)')}
+                  <input
+                    required
+                    inputMode="decimal"
+                    maxLength={19}
+                    value={option.extra_price}
+                    onChange={(e) =>
+                      change({ ...option, extra_price: e.target.value })
+                    }
+                  />
+                </label>
+                <label className="menu-modifier-editor-check">
+                  <input
+                    type="checkbox"
+                    checked={option.saleable}
+                    onChange={(e) =>
+                      change({ ...option, saleable: e.target.checked })
+                    }
+                  />
+                  {text('ลูกค้าเลือกได้', 'Customers can choose this')}
+                </label>
+                {!option.id && (
+                  <button
+                    type="button"
+                    className="button button-secondary"
+                    onClick={() =>
+                      changeGroup(i, {
+                        ...group,
+                        options: group.options.filter(
+                          (_, index) => index !== j,
+                        ),
+                      })
+                    }
+                  >
+                    {text('เอารายการนี้ออก', 'Remove this extra')}
+                  </button>
+                )}
+              </div>
+            );
+          })}
           <button
             type="button"
             className="button button-secondary"
-            disabled={current.groups.length >= 20}
+            disabled={group.options.length >= 30}
             onClick={() =>
-              update([
-                ...current.groups,
-                {
-                  label: '',
-                  min_choices: 0,
-                  max_choices: 1,
-                  options: [{ label: '', extra_price: '0.00', saleable: true }],
-                },
-              ])
+              changeGroup(i, {
+                ...group,
+                options: [
+                  ...group.options,
+                  { label: '', extra_price: '0.00', saleable: true },
+                ],
+              })
             }
           >
-            {text('เพิ่มกลุ่มตัวเลือก', 'Add option group')}
-          </button>
-          <Button
-            type="submit"
-            disabled={!draft || !valid || !current.groups.length}
-          >
-            {save.isPending
-              ? text('กำลังบันทึก', 'Saving')
-              : text('บันทึกตัวเลือก', 'Save options')}
-          </Button>
-        </div>
-      </fieldset>
-      {save.isSuccess && (
-        <p role="status">{text('บันทึกตัวเลือกแล้ว', 'Options saved')}</p>
-      )}
-      {save.isError && (
-        <p role="alert">
-          {save.error instanceof ApiError && save.error.status === 409 ? (
-            <>
-              {text(
-                'เมนูเปลี่ยนหลังจากที่เปิดหน้านี้',
-                'The menu changed while you were editing.',
-              )}{' '}
-              <button
-                type="button"
-                className="button button-secondary"
-                onClick={() => {
-                  setDraft(null);
-                  save.reset();
-                  void query.refetch();
-                }}
-              >
-                {text('โหลดข้อมูลใหม่', 'Reload')}
-              </button>
-            </>
-          ) : (
-            text(
-              'บันทึกตัวเลือกไม่สำเร็จ กรุณาตรวจสอบข้อมูลแล้วลองอีกครั้ง',
-              'Could not save options. Check the fields and try again.',
-            )
+            {text('เพิ่มอีกอย่าง', 'Add another extra')}
+          </button>{' '}
+          {!group.id && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => update(groups.filter((_, index) => index !== i))}
+            >
+              {text('เอาชุดนี้ออก', 'Remove this set')}
+            </button>
           )}
-        </p>
-      )}
-    </form>
+        </fieldset>
+      ))}
+      <div className="catalog-actions">
+        <button
+          type="button"
+          className="button button-secondary"
+          disabled={groups.length >= 20}
+          onClick={() =>
+            update([
+              ...groups,
+              {
+                label: defaultGroupName,
+                min_choices: 0,
+                max_choices: 1,
+                options: [{ label: '', extra_price: '0.00', saleable: true }],
+              },
+            ])
+          }
+        >
+          {groups.length
+            ? text('เพิ่มอีกชุด', 'Add another set')
+            : text('เพิ่มรายการพิเศษ', 'Add an extra')}
+        </button>
+      </div>
+    </>
   );
 }

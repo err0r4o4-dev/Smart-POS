@@ -7,6 +7,8 @@ export interface ShopSummary {
   name: string;
   accepting_orders: boolean;
   customer_checkout_enabled?: boolean;
+  payment_mode?: 'off' | 'test' | 'live';
+  promptpay_available?: boolean;
   cover_image_url?: string;
 }
 export interface ShopDirectoryEntry extends ShopSummary {
@@ -149,6 +151,7 @@ export interface OnlineOrder {
   review?: CustomerReview;
   readonly stock_policy: StockPolicy;
   table_code?: string;
+  fulfillment?: 'PICKUP' | 'DELIVERY';
   id: string;
   number: string;
   status: OrderStatus;
@@ -175,6 +178,9 @@ export interface OnlineOrder {
 export interface ShopOrderInput {
   fulfillment?: 'PICKUP' | 'DELIVERY';
   delivery_address?: string;
+  /** Required map pin for DELIVERY; omit for pickup and dine-in. */
+  delivery_latitude?: number;
+  delivery_longitude?: number;
   table_token?: string;
   items: ShopItemInput[];
   quote_id: string;

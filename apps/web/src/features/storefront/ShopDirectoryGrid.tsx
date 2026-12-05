@@ -25,6 +25,13 @@ import type { ShopDirectoryEntry } from '../../lib/storefront-api';
 import { foodCategories, foodCategory } from './food-categories';
 import { ShopCard } from './ShopCard';
 import { LandingShopCard } from '../landing/LandingShopCard';
+import {
+  inferCategoriesFromText,
+  recordCategoryInterest,
+  recordSearchInterest,
+  recordStoreFavoriteToggle,
+  useInterestScope,
+} from './customer-interests';
 import { useShopFavorites } from './shop-favorites';
 import { DiscoveryHero } from './DiscoveryHero';
 import { CatalogViewToggle, type CatalogView } from './CatalogViewToggle';
@@ -76,6 +83,7 @@ export function ShopDirectoryGrid({
   directoryMode?: boolean;
 }) {
   const { t, language } = useLanguage();
+  const scope = useInterestScope();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<CatalogView>('grid');
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -102,6 +110,9 @@ export function ShopDirectoryGrid({
       else next.set(key, value);
     }
     setParams(next, { replace: true, preventScrollReset: true });
+    if ('category' in updates && updates.category) {
+      recordCategoryInterest(updates.category, { scope });
+    }
   }
 
   function clearFilters() {
@@ -119,9 +130,17 @@ export function ShopDirectoryGrid({
 
   const visible = (() => {
     const needle = query.trim().toLocaleLowerCase();
+    const inferredCategories = needle ? inferCategoriesFromText(needle) : [];
     const filtered = enrichedShops.filter(
       (shop) =>
-        (!needle || shop.name.toLocaleLowerCase().includes(needle)) &&
+        (!needle ||
+          shop.name.toLocaleLowerCase().includes(needle) ||
+          Boolean(
+            inferredCategories.length &&
+            shop.category_codes?.some((code) =>
+              inferredCategories.includes(code),
+            ),
+          )) &&
         (category === null || shop.category_codes?.includes(category)) &&
         (!(directoryMode ? activeFilters.includes('open') : chip === 'open') ||
           shop.accepting_orders) &&
@@ -266,7 +285,11 @@ export function ShopDirectoryGrid({
               role="search"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (query !== query.trim()) updateSearch(query.trim());
+                const trimmed = query.trim();
+                if (query !== trimmed) updateSearch(trimmed);
+                if (trimmed && visible.length > 0) {
+                  recordSearchInterest(trimmed, { scope });
+                }
                 resultsHeading.current?.focus();
               }}
             >
@@ -320,6 +343,16 @@ export function ShopDirectoryGrid({
                   data-layout={view}
                   aria-label={t('storefront.publishedStores')}
                   aria-live="polite"
+                  onClickCapture={(event) => {
+                    const trimmed = query.trim();
+                    if (
+                      trimmed &&
+                      event.target instanceof Element &&
+                      event.target.closest('a[href]')
+                    ) {
+                      recordSearchInterest(trimmed, { scope });
+                    }
+                  }}
                 >
                   {visible.slice((page - 1) * 8, page * 8).map((shop) => (
                     <li key={shop.slug}>
@@ -333,7 +366,10 @@ export function ShopDirectoryGrid({
                             : 'storefront.notAcceptingOrders',
                         )}
                         favorite={saved.isFavorite(shop.slug)}
-                        onToggleFavorite={() => saved.toggle(shop.slug)}
+                        onToggleFavorite={() => {
+                          const nowFavorite = saved.toggle(shop.slug);
+                          recordStoreFavoriteToggle(shop, nowFavorite, scope);
+                        }}
                       />
                     </li>
                   ))}
@@ -529,6 +565,16 @@ export function ShopDirectoryGrid({
                 className="customer-shop-grid"
                 aria-label={t('storefront.publishedStores')}
                 aria-live="polite"
+                onClickCapture={(event) => {
+                  const trimmed = query.trim();
+                  if (
+                    trimmed &&
+                    event.target instanceof Element &&
+                    event.target.closest('a[href]')
+                  ) {
+                    recordSearchInterest(trimmed, { scope });
+                  }
+                }}
               >
                 {visible.map((shop) => (
                   <li key={shop.slug}>
@@ -537,7 +583,10 @@ export function ShopDirectoryGrid({
                       action={action}
                       directorySearch={hero ? directorySearch : undefined}
                       favorite={saved.isFavorite(shop.slug)}
-                      onToggleFavorite={() => saved.toggle(shop.slug)}
+                      onToggleFavorite={() => {
+                        const nowFavorite = saved.toggle(shop.slug);
+                        recordStoreFavoriteToggle(shop, nowFavorite, scope);
+                      }}
                     />
                   </li>
                 ))}

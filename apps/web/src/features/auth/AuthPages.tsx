@@ -308,10 +308,14 @@ export function RegisterPage() {
           <p className="auth-status-banner">{t('auth.checkInbox')}</p>
           <ResendVerification initialEmail={email} />
         </div>
-        <div className="auth-links auth-links-single">
-          <Link to={authLink(paths.login, destination)}>
-            {t('auth.alreadyHaveAnAccountSignIn')}
-          </Link>
+        <div className="auth-links auth-links-stacked">
+          <div className="auth-link-register-prompt">
+            <span>{t('auth.alreadyHaveAccountPrompt')}</span>
+            <Link to={authLink(paths.login, destination)}>
+              {t('auth.signIn')}
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </LoginLayout>
     );
@@ -399,13 +403,21 @@ export function RegisterPage() {
         </fieldset>
       </form>
       <GoogleAuth mode="register" disabled={pending} returnTo={destination} />
-      <div className="auth-links auth-links-single">
-        <Link to={authLink(paths.login, destination)}>
-          {t('auth.alreadyHaveAnAccountSignIn')}
-        </Link>
-        <Link to={authLink(paths.verifyEmail, destination)}>
-          {t('auth.verificationRecovery')}
-        </Link>
+      <div className="auth-links auth-links-stacked">
+        <div className="auth-link-register-prompt">
+          <span>{t('auth.alreadyHaveAccountPrompt')}</span>
+          <Link to={authLink(paths.login, destination)}>
+            {t('auth.signIn')}
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="auth-link-register-prompt">
+          <span>{t('auth.verificationRecoveryPrompt')}</span>
+          <Link to={authLink(paths.verifyEmail, destination)}>
+            {t('auth.verificationRecoveryAction')}
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </LoginLayout>
   );

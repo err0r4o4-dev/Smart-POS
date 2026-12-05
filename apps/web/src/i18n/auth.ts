@@ -11,7 +11,8 @@ export const auth = defineMessages({
       'ยืนยันอีเมลแล้ว กรุณาเข้าสู่ระบบหากยังไม่ได้เข้าสู่ระบบ',
     verificationContinue: 'ดำเนินการต่อ',
     verificationCheck: 'ยืนยันอีเมลแล้ว ตรวจสอบอีกครั้ง',
-    verificationRecovery: 'สมัครแล้วแต่ยังไม่ได้ยืนยันอีเมล? ส่งอีเมลอีกครั้ง',
+    verificationRecoveryPrompt: 'ยังไม่ได้ยืนยันอีเมล?',
+    verificationRecoveryAction: 'ส่งลิงก์ยืนยันอีกครั้ง',
     verificationDeliveryFailed:
       'สร้างบัญชีแล้ว แต่ส่งอีเมลยืนยันไม่สำเร็จ กรุณากดส่งอีเมลอีกครั้ง ไม่ต้องสมัครใหม่',
     registerStoryTitle: 'เริ่มต้นร้านของคุณ',
@@ -93,7 +94,7 @@ export const auth = defineMessages({
       'ใช้อย่างน้อย 12 ตัวอักษร สูงสุด 128 ไบต์',
     confirmPassword: 'ยืนยันรหัสผ่าน',
     creatingAccount: 'กำลังสร้างบัญชี…',
-    alreadyHaveAnAccountSignIn: 'มีบัญชีแล้ว? เข้าสู่ระบบ',
+    alreadyHaveAccountPrompt: 'มีบัญชีอยู่แล้ว?',
     resetRequestUnavailable: 'ขอลิงก์ตั้งรหัสผ่านใหม่ไม่สำเร็จ โปรดลองอีกครั้ง',
     forgotPasswordTitle: 'ลืมรหัสผ่าน',
     forgotPasswordInstructions:
@@ -139,7 +140,8 @@ export const auth = defineMessages({
       'Email verified. Sign in if you are not already signed in.',
     verificationContinue: 'Continue',
     verificationCheck: "I've verified my email. Check again",
-    verificationRecovery: 'Already registered? Resend verification email',
+    verificationRecoveryPrompt: 'Need to confirm your email?',
+    verificationRecoveryAction: 'Resend verification email',
     verificationDeliveryFailed:
       'Your account was created, but we could not send the verification email. Request another email; do not register again.',
     registerStoryTitle: 'A fresh start for your store.',
@@ -223,7 +225,7 @@ export const auth = defineMessages({
       'Use at least 12 characters; maximum 128 bytes.',
     confirmPassword: 'Confirm password',
     creatingAccount: 'Creating account…',
-    alreadyHaveAnAccountSignIn: 'Already have an account? Sign in',
+    alreadyHaveAccountPrompt: 'Already have an account?',
     resetRequestUnavailable:
       'We couldn’t request a reset link. Please try again.',
     forgotPasswordTitle: 'Forgot password',

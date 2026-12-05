@@ -1,6 +1,8 @@
 import { Suspense, useEffect } from 'react';
 import {
   LandingPage,
+  MerchantRegisterPage,
+  MerchantPricingPage,
   StorefrontPage,
   ShopCartPage,
   ShopTrackingPage,
@@ -112,6 +114,17 @@ const routes: RouteObject[] = [
       </>
     ),
   },
+  {
+    path: paths.merchants,
+    element: (
+      <>
+        <MerchantRegisterPage />
+        <ScrollToPublicSection id="guide" />
+        <ScrollToPublicSection id="pricing" />
+      </>
+    ),
+  },
+  { path: paths.merchantPricing, element: <MerchantPricingPage /> },
   { path: paths.faq, element: <FaqPage /> },
   { path: tableQRRoute, element: <TableQRPage /> },
   { path: '/areas', element: <LegacyAreaRedirect /> },

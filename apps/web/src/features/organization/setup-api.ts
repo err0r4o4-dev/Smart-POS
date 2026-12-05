@@ -6,6 +6,8 @@ import {
   type OrganizationContext,
 } from '../../lib/organization-api';
 
+export const restaurantBusinessType = 'RESTAURANT';
+
 export const setupStepKeys = [
   'profile',
   'services',
@@ -40,7 +42,7 @@ export interface SetupProfileInput {
   location?: SetupLocation;
   organization: Pick<
     OrganizationInput,
-    'name' | 'business_type' | 'contact_email' | 'contact_phone' | 'address'
+    'name' | 'contact_email' | 'contact_phone' | 'address'
   >;
   service_modes: {
     dine_in: boolean;
@@ -67,7 +69,7 @@ export interface SetupLocation {
 
 interface SetupProfileState extends SetupProfileInput {
   organization: SetupProfileInput['organization'] &
-    Pick<OrganizationInput, 'code'>;
+    Pick<OrganizationInput, 'code' | 'business_type'>;
   branch?: Pick<BranchInput, 'name' | 'code' | 'address' | 'phone' | 'email'>;
 }
 
@@ -310,11 +312,10 @@ function toBackendPayload(
 ) {
   if (step === 'profile') {
     const input = body as SetupProfileInput;
-    const { name, business_type, contact_email, contact_phone, address } =
-      input.organization;
+    const { name, contact_email, contact_phone, address } = input.organization;
     const organization = {
       name,
-      business_type,
+      business_type: restaurantBusinessType,
       contact_email,
       contact_phone,
       address,

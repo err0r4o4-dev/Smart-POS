@@ -84,6 +84,9 @@ func (service *Service) DiningTables(ctx context.Context, user, org string) ([]D
 func validateDiningTableInput(input *DiningTableInput) error {
 	input.Code = strings.ToUpper(strings.TrimSpace(input.Code))
 	input.Name = strings.TrimSpace(input.Name)
+	if input.Seats == 0 {
+		input.Seats = 2
+	}
 	if (input.Code != "" && !codePattern.MatchString(input.Code)) || (input.Revision != nil && input.Code == "") ||
 		input.Name == "" || utf8.RuneCountInString(input.Name) > 100 ||
 		input.Seats < 1 || input.Seats > 100 || (input.RotateQR && input.Revision == nil) {
@@ -92,6 +95,51 @@ func validateDiningTableInput(input *DiningTableInput) error {
 	return nil
 }
 
+
+type DeleteDiningTableInput struct {
+	Code     string     `json:"code"`
+	Revision *time.Time `json:"revision"`
+}
+
+func (service *Service) DeleteDiningTable(ctx context.Context, user, org string, input DeleteDiningTableInput) error {
+	input.Code = strings.ToUpper(strings.TrimSpace(input.Code))
+	if input.Code == "" || !codePattern.MatchString(input.Code) || input.Revision == nil {
+		return ErrInput
+	}
+	auth, _, err := service.beginDiningTables(ctx, user, org)
+	if err != nil {
+		return err
+	}
+	tx := auth.Tx
+	defer tx.Rollback(ctx)
+	
+	var id string
+	err = tx.QueryRow(ctx, `UPDATE restaurant_dining_tables SET status='INACTIVE',
+		updated_by=$3,updated_at=GREATEST(clock_timestamp(),updated_at+interval '1 microsecond')
+		WHERE organization_id=$1 AND code=$2 AND status='ACTIVE' AND updated_at=$4
+		RETURNING id::text`, org, input.Code, user, *input.Revision).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrConflict
+	}
+	if err != nil {
+		return dbError(err)
+	}
+	
+	if err = auth.Recheck(ctx); err != nil {
+		return err
+	}
+	
+	// End active sessions for deleted table
+	if err = endChangedTableSessions(ctx, tx, org, true, []string{id}); err != nil {
+		return err
+	}
+	
+	if err = auth.Recheck(ctx); err != nil {
+		return err
+	}
+	
+	return tx.Commit(ctx)
+}
 func (service *Service) SaveDiningTable(ctx context.Context, user, org string, input DiningTableInput) (SavedDiningTable, error) {
 	if err := validateDiningTableInput(&input); err != nil {
 		return SavedDiningTable{}, err

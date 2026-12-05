@@ -81,6 +81,8 @@ for (const path of ['/setup', '/help']) {
               service_modes: { dine_in: true, takeaway: true, delivery: false },
             },
           };
+        } else if (url.pathname.endsWith('/storefront')) {
+          data = null;
         } else {
           violations.push(`Unmocked GET ${url.pathname}`);
           return route.fulfill({

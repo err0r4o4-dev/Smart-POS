@@ -112,9 +112,7 @@ for (const width of [390, 1440]) {
     await expect(page.getByLabel('Display name')).toBeVisible();
     await expect(visual).toBeVisible();
     await expect.poll(snapshot).toEqual(signIn);
-    await page
-      .getByRole('link', { name: 'Already have an account? Sign in' })
-      .click();
+    await page.getByRole('link', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/\/login$/);
     await expect.poll(snapshot).toEqual(signIn);
   });
@@ -138,12 +136,14 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         const cardBounds = await card.boundingBox();
         if (account.path === '/register' && (width === 390 || width === 768)) {
           const signIn = card.getByRole('link', {
-            name: 'มีบัญชีแล้ว? เข้าสู่ระบบ',
+            name: 'เข้าสู่ระบบ',
           });
-          const resend = card.getByRole('link', { name: /ส่งอีเมลอีกครั้ง/ });
+          const resend = card.getByRole('link', {
+            name: /ส่งลิงก์ยืนยันอีกครั้ง/,
+          });
           const signInBox = (await signIn.boundingBox())!;
           const resendBox = (await resend.boundingBox())!;
-          expect(signInBox.width).toBeGreaterThan(100);
+          expect(signInBox.width).toBeGreaterThan(60);
           expect(resendBox.y).toBeGreaterThanOrEqual(
             signInBox.y + signInBox.height,
           );
@@ -415,12 +415,8 @@ for (const width of [320, 768, 901, 1024, 1440, 1920]) {
       path: testInfo.outputPath('register-tall-form.png'),
       fullPage: true,
     });
-    await page
-      .getByRole('link', { name: 'Already have an account? Sign in' })
-      .scrollIntoViewIfNeeded();
-    await expect(
-      page.getByRole('link', { name: 'Already have an account? Sign in' }),
-    ).toBeInViewport();
+    await page.getByRole('link', { name: 'Sign in' }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeInViewport();
   });
 }
 

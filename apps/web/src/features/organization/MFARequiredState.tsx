@@ -1,14 +1,20 @@
 import { Link, Navigate } from 'react-router-dom';
 import { useLanguage } from '../../app/language';
 import { paths } from '../../app/routes';
+import { authLink } from '../auth/auth-destination';
 import './mfa-required.css';
 
-export function MFARequiredState({ newTab = false }: { newTab?: boolean }) {
+export function MFARequiredState({
+  newTab = false,
+  returnTo,
+}: {
+  newTab?: boolean;
+  returnTo?: string;
+}) {
   const { t } = useLanguage();
+  const target = returnTo ? authLink(paths.security, returnTo) : paths.security;
   if (!newTab)
-    return (
-      <Navigate to={paths.security} state={{ mfaRequired: true }} replace />
-    );
+    return <Navigate to={target} state={{ mfaRequired: true }} replace />;
 
   return (
     <section
@@ -19,7 +25,7 @@ export function MFARequiredState({ newTab = false }: { newTab?: boolean }) {
       <p role="alert">{t('mfa.requiredHelp')}</p>
       <Link
         className="button"
-        to={paths.security}
+        to={target}
         target="_blank"
         rel="noopener noreferrer"
       >

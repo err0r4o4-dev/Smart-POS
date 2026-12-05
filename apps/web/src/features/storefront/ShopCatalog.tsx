@@ -39,6 +39,15 @@ import {
   type ShopProduct,
   type ShopSettings,
 } from '../../lib/storefront-api';
+import {
+  recordMenuCategoryClick,
+  recordMenuItemFavoriteToggle,
+  recordMenuItemInterest,
+  recordSearchInterest,
+  recordStoreInterest,
+  useInterestScope,
+  useInterestScopeSettled,
+} from './customer-interests';
 import { useShopCart } from './shop-cart';
 import { useShopFavorites } from './shop-favorites';
 import { tableCatalogPage, type TableCatalog } from './table-catalog';
@@ -112,6 +121,10 @@ export function ShopCatalog({
   table,
 }: { slug: string; table?: never } | { table: TableCatalog; slug?: never }) {
   const { t, language } = useLanguage();
+  const scope = useInterestScope();
+  const scopeSettled = useInterestScopeSettled();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q')?.trim() ?? '';
 
   const cart = useShopCart(slug, table !== undefined);
   const savedFavorites = useShopFavorites(slug);
@@ -119,20 +132,8 @@ export function ShopCatalog({
     () => new Set(),
   );
   const favoriteIds = table ? tableFavorites : savedFavorites.favorites;
-  const toggleFavorite = (id: string) => {
-    if (!table) {
-      savedFavorites.toggle(id);
-      return;
-    }
-    setTableFavorites((previous) => {
-      const next = new Set(previous);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-  const [search, setSearch] = useState('');
-  const [submitted, setSubmitted] = useState('');
+  const [search, setSearch] = useState(initialQuery);
+  const [submitted, setSubmitted] = useState(initialQuery);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState(initialFilters);
   const [view, setView] = useState<CatalogView>('grid');
@@ -158,7 +159,6 @@ export function ShopCatalog({
     sequence: number;
   } | null>(null);
 
-  const [searchParams] = useSearchParams();
   const tableToken = table ? null : readTableToken(searchParams.toString());
 
   const cartTotal = cart.items.reduce(
@@ -184,6 +184,18 @@ export function ShopCatalog({
     choices?: ShopModifierChoice[],
   ) => {
     const succeeded = cart.add(product, quantity, choices);
+    if (succeeded) {
+      recordMenuItemInterest(
+        {
+          productName: product.product_name,
+          shopSlug: slug ?? table?.slug,
+          shopName: shop.data?.name ?? table?.name,
+          categoryCodes: shop.data?.category_codes,
+          menuCategoryName: product.category_name,
+        },
+        { scope, weight: 4 },
+      );
+    }
     setAddResult((previous) => ({
       productName: product.product_name,
       succeeded,
@@ -209,6 +221,55 @@ export function ShopCatalog({
             ),
     retry: false,
   });
+  const recordedVisitKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!scopeSettled || !slug || !shop.data) return;
+    const visitKey = `${scope}:${slug}`;
+    if (recordedVisitKey.current === visitKey) return;
+    recordedVisitKey.current = visitKey;
+    recordStoreInterest(
+      {
+        slug,
+        name: shop.data.name,
+        category_codes: shop.data.category_codes,
+      },
+      { scope, weight: 2.5 },
+    );
+  }, [scopeSettled, slug, shop.data, scope]);
+  const toggleFavorite = (product: ShopProduct) => {
+    if (!table) {
+      const nowFavorite = savedFavorites.toggle(product.variant_id);
+      recordMenuItemFavoriteToggle(
+        {
+          productName: product.product_name,
+          shopSlug: slug,
+          shopName: shop.data?.name,
+          categoryCodes: shop.data?.category_codes,
+          menuCategoryName: product.category_name,
+        },
+        nowFavorite,
+        scope,
+      );
+      return;
+    }
+    const nowFavorite = !tableFavorites.has(product.variant_id);
+    setTableFavorites((previous) => {
+      const next = new Set(previous);
+      if (next.has(product.variant_id)) next.delete(product.variant_id);
+      else next.add(product.variant_id);
+      return next;
+    });
+    recordMenuItemFavoriteToggle(
+      {
+        productName: product.product_name,
+        shopSlug: table.slug,
+        shopName: table.name,
+        menuCategoryName: product.category_name,
+      },
+      nowFavorite,
+      scope,
+    );
+  };
   const parameters = new URLSearchParams({
     search: submitted,
     page: String(page),
@@ -246,6 +307,11 @@ export function ShopCatalog({
     setSearch('');
     setSubmitted('');
     setPage(1);
+    if (searchParams.has('q')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('q');
+      setSearchParams(next, { replace: true, preventScrollReset: true });
+    }
   };
   // Keep category choices in place while the next result page loads.
   const tablePage = useMemo(
@@ -294,7 +360,13 @@ export function ShopCatalog({
       })),
     ],
     selected: filters.category,
-    onSelect: (category: string) => changeFilters({ category }),
+    onSelect: (category: string) => {
+      changeFilters({ category });
+      if (category) {
+        const matched = categories.find((item) => item.id === category);
+        if (matched?.name) recordMenuCategoryClick(matched.name, { scope });
+      }
+    },
   };
   const filtered = !!(submitted || filters.category || filters.sort !== 'name');
   const viewCartLabel =
@@ -330,8 +402,12 @@ export function ShopCatalog({
         menuOnly={table !== undefined}
       />
       {tab === 'info' && store && <StoreInfoPanel store={store} />}
-      {tab === 'reviews' && slug !== undefined && (
-        <StoreReviewsPanel slug={slug} />
+      {tab === 'reviews' && store && (
+        <StoreReviewsPanel
+          summary={store.rating_summary}
+          recentReviews={store.recent_reviews}
+          showSampleReviews={searchParams.get('previewReviews') === '1'}
+        />
       )}
       <div
         className="catalog-layout customer-catalog-layout"
@@ -387,8 +463,16 @@ export function ShopCatalog({
             className="catalog-search"
             onSubmit={(event) => {
               event.preventDefault();
-              setSubmitted(search.trim());
+              const nextSearch = search.trim();
+              setSubmitted(nextSearch);
               setPage(1);
+              if (nextSearch) {
+                recordSearchInterest(nextSearch, {
+                  scope,
+                  shopSlug: slug ?? table?.slug,
+                  shopName: store?.name ?? table?.name,
+                });
+              }
             }}
           >
             <label htmlFor="shop-search" className="catalog-search-field">
@@ -503,7 +587,7 @@ export function ShopCatalog({
                 product={product}
                 cartQuantity={cart.quantityFor(product.variant_id)}
                 isFavorite={favoriteIds.has(product.variant_id)}
-                onToggleFavorite={() => toggleFavorite(product.variant_id)}
+                onToggleFavorite={() => toggleFavorite(product)}
                 showStock={table === undefined}
                 disabled={
                   !canAdd ||
@@ -518,6 +602,16 @@ export function ShopCatalog({
                 onShowDetails={(opener) => {
                   detailOpener.current = opener;
                   setSelected(product);
+                  recordMenuItemInterest(
+                    {
+                      productName: product.product_name,
+                      shopSlug: slug ?? table?.slug,
+                      shopName: store?.name ?? table?.name,
+                      categoryCodes: store?.category_codes,
+                      menuCategoryName: product.category_name,
+                    },
+                    { scope, weight: 2 },
+                  );
                 }}
               />
             ))}

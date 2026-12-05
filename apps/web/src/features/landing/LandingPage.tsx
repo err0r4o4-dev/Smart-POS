@@ -9,6 +9,7 @@ import {
   QrCode,
   Search,
   ShoppingBag,
+  Sparkles,
   Star,
   UtensilsCrossed,
   type LucideIcon,
@@ -19,6 +20,15 @@ import { useAuth } from '../../app/AuthProvider';
 import { paths } from '../../app/routes';
 import { useStoreStatus } from '../../app/useStoreStatus';
 import type { TranslationKey } from '../../i18n';
+import type { ShopDirectoryEntry } from '../../lib/storefront-api';
+import {
+  recordCategoryInterest,
+  recordPopularSuggestionClick,
+  recordSearchInterest,
+  recordStoreFavoriteToggle,
+  useInterestScope,
+  usePopularSuggestions,
+} from '../storefront/customer-interests';
 import { foodCategories } from '../storefront/food-categories';
 import { ShopError } from '../storefront/shop-feedback';
 import { useShopFavorites } from '../storefront/shop-favorites';
@@ -31,11 +41,6 @@ import { LandingShopCard } from './LandingShopCard';
 import './landing.css';
 
 const referenceArt = '/images/home/reference';
-
-const popularSearches: Record<'th' | 'en', string[]> = {
-  th: ['ข้าวกะเพรา', 'ก๋วยเตี๋ยว', 'ชาไข่มุก', 'ของทอด', 'ส้มตำ'],
-  en: ['Krapao', 'Noodles', 'Bubble tea', 'Fried food', 'Som tam'],
-};
 
 const steps: {
   title: TranslationKey;
@@ -71,13 +76,18 @@ function shopSearch(query: string) {
 }
 
 export function LandingPage() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
+  const { state } = useAuth();
+  const scope = useInterestScope();
+  const isAuthenticated = state.status === 'authenticated';
+  const publicDirectory = useShopDirectory(!isAuthenticated);
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = query.trim();
+    if (value) recordSearchInterest(value, { scope });
     void navigate(value ? shopSearch(value) : paths.shop);
   }
 
@@ -127,19 +137,7 @@ export function LandingPage() {
                   <ArrowRight size={17} aria-hidden="true" />
                 </button>
               </form>
-              <div className="landing-popular">
-                <span>
-                  <Flame size={15} aria-hidden="true" />
-                  {t('landing.trySearching')}
-                </span>
-                <ul>
-                  {popularSearches[language].map((term) => (
-                    <li key={term}>
-                      <Link to={shopSearch(term)}>{term}</Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <LandingPopular shops={publicDirectory.data} scope={scope} />
             </div>
           </div>
         </section>
@@ -163,6 +161,7 @@ export function LandingPage() {
                   <Link
                     className="landing-category"
                     to={`${paths.shop}?category=${code}`}
+                    onClick={() => recordCategoryInterest(code, { scope })}
                   >
                     <img
                       src={`${referenceArt}/category-${code}.webp`}
@@ -367,10 +366,55 @@ function SectionHeading({
   );
 }
 
+function LandingPopular({
+  shops,
+  scope,
+}: {
+  shops?: ShopDirectoryEntry[];
+  scope: string;
+}) {
+  const { t, language } = useLanguage();
+  const { personalized, items } = usePopularSuggestions(language, shops);
+  const Icon = personalized ? Sparkles : Flame;
+
+  return (
+    <div className="landing-popular">
+      <span>
+        <Icon size={15} aria-hidden="true" />
+        {t(
+          personalized
+            ? 'landing.interestedSuggestions'
+            : 'landing.trySearching',
+        )}
+      </span>
+      <ul>
+        {items.map((item) => (
+          <li key={item.id}>
+            <Link
+              to={item.to}
+              onClick={() => recordPopularSuggestionClick(item, scope)}
+            >
+              {item.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function RecommendedShops() {
   const { t } = useLanguage();
-  const sectionTitle = t('landing.recommendedShopsTitle');
-  const directory = useShopDirectory();
+  const { state } = useAuth();
+  const scope = useInterestScope();
+  const isAuthenticated = state.status === 'authenticated';
+  const userID = isAuthenticated ? state.session?.user.id : undefined;
+  const sectionTitle = t(
+    isAuthenticated ? 'landing.myStoresTitle' : 'landing.nearbyTitle',
+  );
+  const publicDirectory = useShopDirectory(!isAuthenticated);
+  const myDirectory = useMyShopDirectory(userID);
+  const directory = isAuthenticated ? myDirectory : publicDirectory;
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
   const shops = [...(directory.data ?? [])]
@@ -411,7 +455,10 @@ function RecommendedShops() {
                     <LandingShopCard
                       shop={shop}
                       favorite={saved.isFavorite(shop.slug)}
-                      onToggleFavorite={() => saved.toggle(shop.slug)}
+                      onToggleFavorite={() => {
+                        const nowFavorite = saved.toggle(shop.slug);
+                        recordStoreFavoriteToggle(shop, nowFavorite, scope);
+                      }}
                     />
                   </li>
                 ))}

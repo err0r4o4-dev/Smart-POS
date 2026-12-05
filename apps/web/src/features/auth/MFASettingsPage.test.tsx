@@ -514,3 +514,65 @@ it('aborts a pending confirmation only after an explicit decision to leave', asy
   ).toBeVisible();
   expect(screen.queryByText(codes[0])).toBeNull();
 });
+
+it('returns to the validated merchant onboarding returnTo destination after verification', async () => {
+  mocks.getMFAStatus.mockResolvedValue({
+    enabled: true,
+    session_verified: false,
+  });
+  mocks.verifyMFA.mockResolvedValue({ verified: true });
+  const router = createMemoryRouter(
+    [
+      { path: '/security', element: <MFASettingsPage /> },
+      { path: '/merchants', element: <h1>Merchant Gateway</h1> },
+      { path: '/workspace', element: <h1>Workspace</h1> },
+    ],
+    {
+      initialEntries: [
+        '/security?returnTo=%2Fmerchants%3Fplan%3Dpro%26billing%3Dyearly',
+      ],
+    },
+  );
+  render(<RouterProvider router={router} />);
+
+  fireEvent.change(await screen.findByLabelText('Six-digit code'), {
+    target: { value: '123456' },
+  });
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Verify code' }).closest('form')!,
+  );
+
+  expect(
+    await screen.findByRole('heading', { name: 'Merchant Gateway' }),
+  ).toBeVisible();
+  expect(router.state.location.pathname).toBe('/merchants');
+  expect(router.state.location.search).toBe('?plan=pro&billing=yearly');
+});
+
+it('falls back to workspace when security returnTo is unsafe', async () => {
+  mocks.getMFAStatus.mockResolvedValue({
+    enabled: true,
+    session_verified: false,
+  });
+  mocks.verifyMFA.mockResolvedValue({ verified: true });
+  const router = createMemoryRouter(
+    [
+      { path: '/security', element: <MFASettingsPage /> },
+      { path: '/workspace', element: <h1>Workspace</h1> },
+    ],
+    { initialEntries: ['/security?returnTo=%2F%2Fexample.test'] },
+  );
+  render(<RouterProvider router={router} />);
+
+  fireEvent.change(await screen.findByLabelText('Six-digit code'), {
+    target: { value: '123456' },
+  });
+  fireEvent.submit(
+    screen.getByRole('button', { name: 'Verify code' }).closest('form')!,
+  );
+
+  expect(
+    await screen.findByRole('heading', { name: 'Workspace' }),
+  ).toBeVisible();
+  expect(router.state.location.pathname).toBe('/workspace');
+});

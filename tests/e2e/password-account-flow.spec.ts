@@ -104,7 +104,7 @@ for (const width of [390, 1440]) {
       const state = await mockAuth(page);
       await openEnglish(page, '/register');
       await expect(
-        page.getByRole('link', { name: /already registered.*verification/i }),
+        page.getByRole('link', { name: /resend verification email/i }),
       ).toHaveAttribute('href', '/verify-email');
       await page.getByLabel('Display name').fill(user.display_name);
       await page.getByLabel('Email address', { exact: true }).fill(user.email);

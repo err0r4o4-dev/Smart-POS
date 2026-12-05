@@ -184,10 +184,12 @@ export const organization = defineMessages({
     setupNameInvalid: 'ชื่อร้านมีอักขระที่ไม่อนุญาต',
     setupPhoneRequired: 'กรุณากรอกหมายเลขโทรศัพท์ร้าน',
     setupAddressRequired: 'กรอกบ้านเลขที่ / เลขที่ตั้งร้าน',
-    setupPhoneInvalid:
-      'กรุณากรอกหมายเลขโทรศัพท์ร้านให้ถูกต้อง เช่น 081-234-5678',
-    setupTypeRequired: 'กรอกประเภทร้านให้ครบ',
-    setupRestaurantOnly: 'การตั้งค่านี้รองรับเฉพาะร้านอาหาร',
+    setupPhoneInvalid: 'กรุณากรอกเบอร์โทรศัพท์ให้ถูกต้อง เช่น 0812345678',
+    setupRestaurantOnly:
+      'ร้านที่เลือกไม่ได้ลงทะเบียนเป็นร้านอาหาร กรุณาเลือกร้านอาหารจากหน้าบัญชี',
+    setupFoodCategoriesPlaceholder: 'เลือกหมวดอาหาร',
+    setupFoodCategoriesSelected: 'เลือกแล้ว {count} หมวด',
+    setupFoodCategoriesLoadFailed: 'โหลดหมวดอาหารที่บันทึกไว้ไม่ได้',
     setupManageMenu: 'จัดการเมนู',
     setupAddMenu: 'เพิ่มเมนู',
     setupRecheckReadiness: 'ตรวจสอบความพร้อมอีกครั้ง',
@@ -593,10 +595,12 @@ export const organization = defineMessages({
     setupNameInvalid: 'Store name contains unsupported characters',
     setupPhoneRequired: 'Enter the store phone number',
     setupAddressRequired: 'Enter the house number / store address',
-    setupPhoneInvalid:
-      'Enter a valid store phone number, for example 081-234-5678',
-    setupTypeRequired: 'Enter a store type',
-    setupRestaurantOnly: 'Only restaurant setup is supported',
+    setupPhoneInvalid: 'Enter a valid phone number, for example 0812345678',
+    setupRestaurantOnly:
+      'The selected store is not registered as a restaurant. Choose a restaurant from your account.',
+    setupFoodCategoriesPlaceholder: 'Select food categories',
+    setupFoodCategoriesSelected: '{count} selected',
+    setupFoodCategoriesLoadFailed: 'Could not load saved food categories.',
     setupManageMenu: 'Manage menu',
     setupAddMenu: 'Add menu item',
     setupRecheckReadiness: 'Recheck readiness',

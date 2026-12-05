@@ -15,7 +15,10 @@ import { ShopOrderSteps } from './ShopOrderSteps';
 import { CustomerOrderCard } from './CustomerOrderCard';
 import { myOrdersPath, readSavedOrder } from './shop-saved-orders';
 import { moneyText } from '../../lib/pos-api';
-import { ArrowLeft, FlaskConical } from 'lucide-react';
+import { ReviewStars } from './ReviewStars';
+import { ReviewRatingInput } from './ReviewRatingInput';
+import './shop-reviews.css';
+import { ArrowLeft, FlaskConical, PencilLine, Send } from 'lucide-react';
 
 import {
   countdownText,
@@ -93,6 +96,8 @@ function PaymentCheckingHelp() {
   );
 }
 
+const reviewCommentLimit = 1000;
+
 function OrderReview({
   slug,
   orderId,
@@ -106,11 +111,19 @@ function OrderReview({
 }) {
   const { t } = useLanguage();
   const client = useQueryClient();
-  const [rating, setRating] = useState('');
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const commentLength = Array.from(comment).length;
+  const writtenComment = comment.trim();
   const submission = useMutation({
-    mutationFn: (score: number) =>
+    mutationFn: ({ score, text }: { score: number; text: string }) =>
       storefrontRequest<CustomerReview>(`/${encodeURIComponent(slug)}/review`, {
-        body: { order_id: orderId, access_token: token, rating: score },
+        body: {
+          order_id: orderId,
+          access_token: token,
+          rating: score,
+          ...(text ? { comment: text } : {}),
+        },
       }),
     onSuccess: (review) => {
       client.setQueryData<OnlineOrder>(
@@ -118,54 +131,92 @@ function OrderReview({
         (order) => (order ? { ...order, review } : order),
       );
       void client.invalidateQueries({ queryKey: ['storefront-directory'] });
+      void client.invalidateQueries({
+        queryKey: ['storefront', slug, 'settings'],
+        exact: true,
+      });
     },
   });
   const current = submission.data ?? saved;
+  const canSubmit =
+    rating > 0 && commentLength <= reviewCommentLimit && !submission.isPending;
   return (
     <section
       className="shop-review-panel"
       aria-labelledby="shop-review-heading"
     >
-      <h2 id="shop-review-heading">{t('storefront.rateOrder')}</h2>
+      <header className="shop-review-heading">
+        <PencilLine size={22} aria-hidden="true" />
+        <div>
+          <h2 id="shop-review-heading">{t('storefront.writeOrderReview')}</h2>
+          <p>
+            {t(current ? 'storefront.ratingThanks' : 'storefront.ratingIntro')}
+          </p>
+        </div>
+      </header>
       {current ? (
-        <p role="status">
-          {t('storefront.savedRating', { rating: String(current.rating) })}
-        </p>
+        <div className="shop-review-saved" role="status">
+          <ReviewStars rating={current.rating} />
+          <p>
+            {t('storefront.savedRating', { rating: String(current.rating) })}
+          </p>
+          {current.comment && (
+            <p className="shop-review-comment">{current.comment}</p>
+          )}
+        </div>
       ) : (
         <form
+          className="shop-written-review-form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (/^[1-5]$/.test(rating) && !submission.isPending)
-              submission.mutate(Number(rating));
+            if (canSubmit)
+              submission.mutate({ score: rating, text: writtenComment });
           }}
         >
-          <label>
-            {t('storefront.ratingScale')}
-            <select
-              value={rating}
-              required
+          <ReviewRatingInput
+            name="order-rating"
+            rating={rating}
+            onChange={setRating}
+            disabled={submission.isPending}
+          />
+          <div className="shop-review-field">
+            <label htmlFor="order-review-comment">
+              {t('storefront.reviewCommentLabel')}
+            </label>
+            <textarea
+              id="order-review-comment"
+              aria-describedby="order-review-privacy order-review-comment-count"
+              aria-invalid={commentLength > reviewCommentLimit || undefined}
+              value={comment}
+              onChange={(event) => setComment(event.target.value)}
               disabled={submission.isPending}
-              onChange={(event) => setRating(event.target.value)}
-            >
-              <option value="">{t('storefront.chooseRating')}</option>
-              {[1, 2, 3, 4, 5].map((score) => (
-                <option key={score} value={score}>
-                  {score} / 5
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="submit" disabled={!rating || submission.isPending}>
+              rows={4}
+              maxLength={reviewCommentLimit * 2}
+            />
+            <p id="order-review-privacy">{t('storefront.reviewPrivacy')}</p>
+            <p id="order-review-comment-count">
+              {t('storefront.reviewCommentCount', {
+                count: commentLength,
+                max: reviewCommentLimit,
+              })}
+            </p>
+          </div>
+          <Button type="submit" disabled={!canSubmit}>
+            <Send size={16} aria-hidden="true" />
             {t(
               submission.isPending
-                ? 'storefront.savingRating'
-                : 'storefront.submitRating',
+                ? 'storefront.savingReview'
+                : writtenComment
+                  ? 'storefront.submitReview'
+                  : 'storefront.submitRating',
             )}
           </Button>
         </form>
       )}
       {submission.isError && (
-        <p role="alert">{t('storefront.ratingSaveError')}</p>
+        <p className="shop-review-error" role="alert">
+          {t('storefront.reviewSaveError')}
+        </p>
       )}
     </section>
   );

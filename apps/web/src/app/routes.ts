@@ -27,6 +27,8 @@ export const paths = {
   storefrontSettings: '/settings/storefront',
   paymentSettings: '/settings/payments',
   help: '/help',
+  merchants: '/merchants',
+  merchantPricing: '/merchants/pricing',
   faq: '/faq',
   forbidden: '/403',
   notFound: '/404',

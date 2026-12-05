@@ -1,13 +1,14 @@
 import { paths } from '../../app/routes';
 
 const publicRoutes =
-  /^(?:\/|\/areas(?:\/[a-z0-9-]+)?|\/shop(?:\/[a-z0-9-]+(?:\/(?:cart|checkout))?)?)$/i;
+  /^(?:\/|\/merchants(?:\/pricing)?|\/areas(?:\/[a-z0-9-]+)?|\/shop(?:\/[a-z0-9-]+(?:\/(?:cart|checkout))?)?)$/i;
 const accountRoutes = new Set<string>([
   paths.setup,
   paths.security,
   paths.workspace,
   paths.account,
 ]);
+const setupParameters = new Set(['plan', 'billing']);
 const publicParameters = new Set([
   'q',
   'area',
@@ -17,6 +18,8 @@ const publicParameters = new Set([
   'fulfillment',
   'filter',
   'page',
+  'plan',
+  'billing',
 ]);
 
 export function safeReturnTo(
@@ -27,11 +30,20 @@ export function safeReturnTo(
   if (accountRoutes.has(value)) return value;
   const [pathname, query] = value.split('#', 1)[0].split('?', 2);
   if (!publicRoutes.test(pathname)) return fallback;
+  if (pathname === paths.setup) {
+    const source = new URLSearchParams(query);
+    const destination = new URLSearchParams();
+    for (const [key, paramValue] of source) {
+      if (setupParameters.has(key)) destination.append(key, paramValue);
+    }
+    return destination.size ? `${pathname}?${destination}` : pathname;
+  }
+  if (!publicRoutes.test(pathname)) return '/';
   const source = new URLSearchParams(query);
   const destination = new URLSearchParams();
   // Never copy tracking or table-access credentials into an authentication URL.
-  for (const [key, value] of source) {
-    if (publicParameters.has(key)) destination.append(key, value);
+  for (const [key, paramValue] of source) {
+    if (publicParameters.has(key)) destination.append(key, paramValue);
   }
   return destination.size ? `${pathname}?${destination}` : pathname;
 }

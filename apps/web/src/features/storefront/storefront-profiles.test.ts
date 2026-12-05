@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { foodCategories } from './food-categories';
-import { hasValidRating } from './shop-art';
 import {
   STOREFRONT_PROFILES,
   YAM_PUBLISHED_MENU_ITEMS,
@@ -50,7 +49,7 @@ describe('storefront-profiles', () => {
     ).toBeUndefined();
   });
 
-  it('defines complete categories, ratings, phone, hours, and area-free pickup for all 14 stores', () => {
+  it('defines complete categories, phone, hours, and area-free pickup for all 14 stores', () => {
     expect(Object.keys(STOREFRONT_PROFILES).sort()).toEqual(
       [...expectedSlugs].sort(),
     );
@@ -62,12 +61,6 @@ describe('storefront-profiles', () => {
       for (const code of profile.category_codes) {
         expect(validCategoryCodes.has(code)).toBe(true);
       }
-      expect(
-        hasValidRating({
-          average_rating: profile.average_rating,
-          review_count: profile.review_count,
-        }),
-      ).toBe(true);
       expect(profile.contact_phone).toMatch(/^0\d{1,2}-\d{3}-\d{4}$/);
       if (!profile.open24Hours) {
         expect(profile.opening_hours.timezone).toBe('Asia/Bangkok');
@@ -78,7 +71,7 @@ describe('storefront-profiles', () => {
     }
   });
 
-  it('enriches a known directory entry with categories, live schedule status, and rating when 0 reviews', () => {
+  it('enriches a known directory entry with categories, live schedule status, and preserves the database zero-review state', () => {
     const raw = {
       slug: 'market-sen-soi-ha',
       name: 'เส้นซอยห้า',
@@ -92,8 +85,8 @@ describe('storefront-profiles', () => {
     const enriched = enrichDirectoryEntry(raw, openTime);
     expect(enriched.accepting_orders).toBe(true);
     expect(enriched.category_codes).toEqual(['noodles', 'snacks']);
-    expect(enriched.average_rating).toBe(4.7);
-    expect(enriched.review_count).toBe(98);
+    expect(enriched.average_rating).toBeNull();
+    expect(enriched.review_count).toBe(0);
 
     // Tuesday 12:00 Bangkok (weekly holiday for sen-soi-ha)
     const closedTime = new Date('2026-11-24T05:00:00Z');

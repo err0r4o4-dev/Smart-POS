@@ -19,6 +19,13 @@ export interface ShopDirectoryEntry extends ShopSummary {
 }
 export interface CustomerReview {
   rating: number;
+  comment?: string;
+  created_at?: string;
+}
+export interface PublicStoreReview {
+  rating: number;
+  comment: string;
+  created_at: string;
 }
 export interface StorefrontOpeningHours {
   opens: string;
@@ -26,7 +33,13 @@ export interface StorefrontOpeningHours {
   closed_weekday: number;
   timezone: 'Asia/Bangkok';
 }
+export interface ShopRatingSummary {
+  average_rating: number | null;
+  review_count: number;
+}
 export interface ShopSettings extends ShopSummary {
+  rating_summary?: ShopRatingSummary;
+  recent_reviews?: PublicStoreReview[];
   opening_hours?: StorefrontOpeningHours;
   assistant_enabled?: boolean;
   category_codes?: string[];

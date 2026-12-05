@@ -38,8 +38,7 @@ import {
   readTableToken,
 } from '../../lib/storefront-api';
 import { ShopError } from './StorefrontPage';
-import { DeliveryLocationPicker } from './DeliveryLocationPicker';
-import type { DeliveryPoint } from './delivery-point';
+import { recordOrderPlaced, useInterestScope } from './customer-interests';
 import {
   cartLineInput,
   cartLineKey,
@@ -294,6 +293,7 @@ export function ShopCartPage() {
 
 function CartContents({ slug }: { slug: string }) {
   const { t, language } = useLanguage();
+  const scope = useInterestScope();
   const ui = copy[language];
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -473,16 +473,19 @@ function CartContents({ slug }: { slug: string }) {
     const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
     if (!chosenMode && settings?.status !== 'success') return;
 
-    const mode = chosenMode ?? shopPaymentMode(settings?.data);
-    const onlinePayment =
-      mode !== 'off' && order.payment_status !== 'PAID_AT_STORE';
-    if (!tableToken && order.id === identity.key) {
-      try {
-        rememberShopOrder(slug, identity.key, identity.token, onlinePayment);
-      } catch {
-        // Pay-at-store customers can still use the original tracking link.
-      }
-    }
+    recordOrderPlaced(
+      {
+        shopSlug: slug,
+        shopName: settings.data?.name ?? order.store_name,
+        categoryCodes: settings.data?.category_codes,
+        items:
+          Array.isArray(order.items) && order.items.length
+            ? order.items
+            : cart.items,
+      },
+      scope,
+    );
+
     cart.update([]);
     setRetryInput(null);
     setError(null);

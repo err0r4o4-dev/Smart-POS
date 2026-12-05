@@ -130,14 +130,15 @@ it('adds a table without a manual code input and displays the server-generated c
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  expect(await screen.findByText('Add table')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Add table' })).toBeVisible();
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+  expect(screen.getByLabelText('Name')).toBeVisible();
   expect(screen.queryByLabelText('Table code')).toBeNull();
   fireEvent.change(screen.getByLabelText('Name'), {
     target: { value: 'Garden' },
   });
-  fireEvent.change(screen.getByLabelText('Seats'), {
-    target: { value: '4' },
-  });
+
   fireEvent.click(screen.getByRole('button', { name: 'Save table' }));
   expect(await screen.findByText('Garden')).toBeVisible();
   expect(mocks.request).toHaveBeenNthCalledWith(
@@ -146,7 +147,7 @@ it('adds a table without a manual code input and displays the server-generated c
     expect.objectContaining({
       method: 'PUT',
       csrf: 'test',
-      body: { name: 'Garden', seats: 4 },
+      body: { name: 'Garden' },
     }),
   );
   const createdRow = screen.getByText('Garden').closest('li');

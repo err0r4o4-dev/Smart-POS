@@ -15,6 +15,15 @@
 
 .dining-table-card-header {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.dining-table-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-inline-start: auto;
 }
 
 .dining-table-card-heading {
@@ -28,11 +37,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 12px;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 6px 14px;
   border-radius: var(--radius-pill);
   background: var(--secondary);
   color: var(--text-strong);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -240,4 +251,23 @@
   .dining-table-actions .button {
     min-height: 44px;
   }
+}
+
+.dining-tables-layout.is-form-closed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dining-table-btn.button-danger {
+  background: #dc2626;
+  color: white;
+  border-color: #dc2626;
+}
+
+.dining-table-btn.button-danger:hover:not(:disabled) {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
+
+.dining-table-btn.button-danger:disabled {
+  opacity: 0.5;
 }

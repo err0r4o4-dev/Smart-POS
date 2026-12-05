@@ -11,6 +11,7 @@ import {
   useBlocker,
   useLocation,
   useNavigate,
+  useSearchParams,
 } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../app/AuthProvider';
@@ -20,6 +21,7 @@ import { Button, Loading } from '../../components/ui/primitives';
 import { LoginLayout } from '../../layouts/LoginLayout';
 import { ApiError } from '../../lib/api';
 import { QRCodeSVG } from '../../lib/qr-code';
+import { safeReturnTo } from './auth-destination';
 import { otpauthUri } from './otpauth';
 import {
   beginMFAEnrollment,
@@ -66,6 +68,13 @@ function MFAFlow({
   const { t, formatDateTime } = useLanguage();
   const required = useLocation().state?.mfaRequired === true;
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawReturnTo = searchParams.get('returnTo');
+  const validatedReturnTo = rawReturnTo ? safeReturnTo(rawReturnTo) : null;
+  const afterMfa =
+    validatedReturnTo && validatedReturnTo !== '/'
+      ? validatedReturnTo
+      : paths.workspace;
   const [flow, setFlow] = useState<Flow>({ kind: 'loading' });
   const [enterWorkspace, setEnterWorkspace] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -126,8 +135,8 @@ function MFAFlow({
   // Navigate only after the one-time-code guard has been released.
   useEffect(() => {
     if (enterWorkspace && !protectNavigation)
-      navigate(paths.workspace, { replace: true });
-  }, [enterWorkspace, protectNavigation, navigate]);
+      navigate(afterMfa, { replace: true });
+  }, [enterWorkspace, protectNavigation, navigate, afterMfa]);
 
   async function perform<T>(
     work: (signal: AbortSignal) => Promise<T>,

@@ -82,6 +82,7 @@ func verifyDraftSetupWithoutMFA(t *testing.T, ctx context.Context, pool, admin *
 	if state, problem := service.SaveProfile(primary, user, org, "e1000000-0000-4000-8000-000000000002", profile); problem != nil || state.OrganizationID != org {
 		t.Fatalf("primary session must save its draft setup: %v", problem)
 	}
+	verifyDraftTableReplacement(t, primary, service, user, org)
 	before := setupBusinessSnapshot(t, ctx, pool, user, org)
 	if url, problem := service.StartPaymentAccountOnboarding(primary, user, org); !errors.Is(problem, identity.ErrMFARequired) || url != "" {
 		t.Fatalf("Stripe onboarding must require MFA: %v", problem)
@@ -117,6 +118,48 @@ func verifyDraftSetupWithoutMFA(t *testing.T, ctx context.Context, pool, admin *
 		t.Fatalf("MFA Context for launched store failed: %v", problem)
 	}
 	verifyRetainedDraftAndCompletedLaunch(t, ctx, admin, auth, template)
+}
+
+func verifyDraftTableReplacement(t *testing.T, ctx context.Context, service *restaurant.Service, user, org string) {
+	t.Helper()
+	input := restaurant.SetupTablesInput{
+		QREnabled: true,
+		Zones:     []restaurant.SetupZoneInput{{Code: "MAIN", Name: "Main"}},
+		Tables: []restaurant.SetupTableInput{
+			{Code: "TABLE_1", Name: "Remove", ZoneCode: "MAIN", Seats: 2},
+			{Code: "TABLE_2", Name: "Keep", ZoneCode: "MAIN", Seats: 2},
+		},
+	}
+	initial, err := service.SaveTables(ctx, user, org, "e1000000-0000-4000-8000-000000000010", input)
+	if err != nil || len(initial.IssuedTableQRTokens) != 2 {
+		t.Fatalf("expected two initial tables with QR codes: %v", err)
+	}
+	input.Tables = []restaurant.SetupTableInput{input.Tables[1]}
+	if _, err = service.SaveTables(ctx, user, org, "e1000000-0000-4000-8000-000000000011", input); err != nil {
+		t.Fatal(err)
+	}
+	input.Tables = append(input.Tables, restaurant.SetupTableInput{Name: "New", ZoneCode: "MAIN", Seats: 2})
+	const key = "e1000000-0000-4000-8000-000000000012"
+	saved, err := service.SaveTables(ctx, user, org, key, input)
+	if err != nil || len(saved.IssuedTableQRTokens) != 1 {
+		t.Fatalf("only the new table should receive a QR code: %v", err)
+	}
+	newTable := saved.IssuedTableQRTokens[0]
+	if newTable.Code != "TABLE_3" || newTable.TableID == initial.IssuedTableQRTokens[0].TableID {
+		t.Fatal("new table reused the removed table's identity")
+	}
+	tables, ok := saved.Tables.(map[string]any)
+	if !ok {
+		t.Fatal("expected organization setup table settings")
+	}
+	active, _ := tables["tables"].([]map[string]any)
+	if len(active) != 2 || active[0]["code"] != "TABLE_2" || active[0]["id"] != initial.IssuedTableQRTokens[1].TableID || active[1]["code"] != "TABLE_3" {
+		t.Fatal("expected the same retained table and the new table in active setup")
+	}
+	replay, err := service.SaveTables(ctx, user, org, key, input)
+	if err != nil || !reflect.DeepEqual(replay.IssuedTableQRTokens, saved.IssuedTableQRTokens) {
+		t.Fatalf("replaying the save changed the allocated table identity: %v", err)
+	}
 }
 
 // verifyRetainedDraftAndCompletedLaunch covers the legacy branch path: a

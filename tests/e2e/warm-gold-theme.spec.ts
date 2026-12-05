@@ -321,7 +321,7 @@ for (const width of [360, 390, 768, 1280]) {
   });
 }
 
-for (const width of [320, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
+for (const width of [320, 360, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
   for (const path of ['/', '/shop', '/login', '/setup', '/dashboard']) {
     test(`shell edges independent of content ${path} at ${width}px`, async ({
       page,
@@ -332,8 +332,10 @@ for (const width of [320, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
         page,
         baseURL!,
         ['/dashboard', '/setup'].includes(path),
+        path === '/dashboard',
       );
       await page.goto(path);
+      await expect(page).toHaveURL(new URL(path, baseURL).href);
       const header = page
         .locator('header')
         .filter({
@@ -350,7 +352,7 @@ for (const width of [320, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
       const shellInset =
         path === '/dashboard' ? gutter : (gutter + contentInset) / 2;
       const inner = header.locator(
-        '.landing-header-inner, .storefront-header-inner',
+        '.landing-header-inner, .customer-header-inner',
       );
       const frame = await ((await inner.count()) ? inner : header).evaluate(
         (element) => {
@@ -367,28 +369,29 @@ for (const width of [320, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
         hostBox.x + hostBox.width - shellInset,
         0,
       );
-      expect((await header.boundingBox())!.height).toBe(66);
-      const footer = page.locator(
-        '.footer, .landing-footer-inner, .shop-directory-footer',
-      );
-      if (await footer.count()) {
-        const footerFrame = await footer.evaluate((element) => {
-          const box = element.getBoundingClientRect();
-          const style = getComputedStyle(element);
-          return {
-            left: box.left + parseFloat(style.paddingLeft),
-            right: box.right - parseFloat(style.paddingRight),
-          };
-        });
-        expect(footerFrame.left).toBeCloseTo(hostBox.x + shellInset, 0);
-        const footerEndInset =
-          path === '/shop' && width >= 768
-            ? Math.max(shellInset, gutter + 70)
-            : shellInset;
-        expect(footerFrame.right).toBeCloseTo(
-          hostBox.x + hostBox.width - footerEndInset,
-          0,
-        );
+      const customer = path === '/' || path === '/shop';
+      if (customer && width <= 1024) {
+        const tools = (await header.locator('.marketplace-header-tools').boundingBox())!;
+        const nav = (await header.locator('.marketplace-primary-nav').boundingBox())!;
+        expect(nav.y).toBeGreaterThanOrEqual(tools.y + tools.height);
+      } else {
+        expect((await header.boundingBox())!.height).toBe(66);
+      }
+      const footer = page.getByRole('contentinfo');
+      if (customer || path === '/dashboard') {
+        const content = customer
+          ? footer.locator('.landing-footer-grid, .landing-footer-compact-inner')
+          : footer;
+        await expect(content).toBeVisible();
+        const box = (await content.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(hostBox.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(hostBox.x + hostBox.width + 1);
+        if (customer) {
+          await expect(footer.locator('a[href="/faq"]')).toHaveCount(1);
+          await expect(footer.getByRole('link', { name: /ความเป็นส่วนตัว|privacy policy/i })).toHaveCount(0);
+        }
+      } else if (path === '/setup') {
+        await expect(footer).toHaveCount(0);
       }
       await expectNoOverflow(page);
       if ([320, 1440, 1920].includes(width)) {
@@ -398,6 +401,50 @@ for (const width of [320, 390, 767, 768, 1023, 1024, 1279, 1280, 1440, 1920]) {
           `shell-${path.replaceAll('/', '') || 'landing'}-${width}.png`,
         );
       }
+    });
+  }
+}
+
+for (const width of [360, 390, 768, 1280]) {
+  for (const owner of [false, true]) {
+    test(`help categories stay within the viewport for ${owner ? 'owners' : 'guests'} at ${width}px`, async ({ page, baseURL }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await mockNetwork(page, baseURL!, owner, true);
+      await page.goto('/help');
+      const header = page.locator(owner ? '.topbar' : '.landing-header');
+      await expect(header).toBeVisible();
+      const categories = page.getByRole('tablist');
+      const first = categories.getByRole('tab').first();
+      const next = categories.getByRole('tab').nth(1);
+      for (const language of ['ไทย', 'English']) {
+        const switcher = header.getByRole('button', { name: language, exact: true }).filter({ visible: true }).first();
+        const mobileMenu = header.locator('.landing-mobile-menu summary');
+        const openMobileMenu = !owner && width < 600;
+        if (openMobileMenu) await mobileMenu.press('Enter');
+        await switcher.click();
+        if (openMobileMenu) await mobileMenu.press('Enter');
+        await page.evaluate(() => document.fonts.ready);
+        await expectNoOverflow(page);
+        await expectNoOverflowAt125PercentText(page);
+        await first.focus();
+        await first.press('ArrowRight');
+        await expect(next).toBeFocused();
+        await expect(next).toHaveAttribute('aria-selected', 'true');
+        await next.press('Home');
+        await expect(first).toBeFocused();
+        await screenshot(page, info, `help-${language === 'ไทย' ? 'th' : 'en'}-${width}.png`);
+      }
+      const search = page.locator('.help-search-input');
+      await search.fill('ui-fixture-no-such-category');
+      await expect(page.locator('.help-empty-state')).toBeVisible();
+      await page.locator('.help-search-clear').click();
+      await expect(search).toHaveValue('');
+      const faq = page.locator('.help-faq-trigger').first();
+      await faq.press('Enter');
+      await expect(faq).toHaveAttribute('aria-expanded', 'true');
+      await faq.press('Enter');
+      await expect(faq).toHaveAttribute('aria-expanded', 'false');
+      expect(networkViolations.get(page)).toEqual([]);
     });
   }
 }

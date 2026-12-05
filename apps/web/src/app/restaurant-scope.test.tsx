@@ -168,7 +168,6 @@ it('maps canonical restaurant routes directly to their pages', () => {
     ['/menu/item-1', ProductDetailsPage],
     ['/menu/item-1/edit', ProductEditorPage],
     ['/menu/categories', TaxonomyPage],
-    ['/menu/units', TaxonomyPage],
     ['/sales', SalesPage],
     ['/sales/sale-1', SaleDetailsPage],
     ['/receipts', SalesPage],

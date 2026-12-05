@@ -350,6 +350,35 @@
   min-height: 108px;
 }
 
+.shop-payment-method {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.shop-payment-method legend {
+  margin-block-end: 8px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.shop-payment-method > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.shop-payment-method input {
+  flex: none;
+  accent-color: var(--primary-strong);
+}
+
 .shop-checkout-submit {
   box-shadow: 0 8px 18px rgb(15 23 42 / 12%);
 }

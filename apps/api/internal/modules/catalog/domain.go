@@ -142,7 +142,7 @@ func (input *VariantInput) validate() error {
 	if input.Attributes == nil {
 		input.Attributes = map[string]string{}
 	}
-	if !skuPattern.MatchString(input.SKU) || !text(input.Name, 200, true) || strings.Contains(input.Name, "\n") || !uuidPattern.MatchString(input.UnitID) || !positiveDecimal(input.CostPrice, moneyPattern, true) || !positiveDecimal(input.SellingPrice, moneyPattern, false) || !status(input.Status) || len(input.Attributes) > 12 {
+	if !skuPattern.MatchString(input.SKU) || !text(input.Name, 200, true) || strings.Contains(input.Name, "\n") || (input.UnitID != "" && !uuidPattern.MatchString(input.UnitID)) || !positiveDecimal(input.CostPrice, moneyPattern, true) || !positiveDecimal(input.SellingPrice, moneyPattern, false) || !status(input.Status) || len(input.Attributes) > 12 {
 		return ErrInput
 	}
 	for key, value := range input.Attributes {

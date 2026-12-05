@@ -168,12 +168,13 @@ function MFAFlow({
         setFlow({ kind: 'expired' });
         invalidate();
       } else if (
-        staleProof &&
         failure instanceof ApiError &&
-        failure.status === 400
+        failure.status === 400 &&
+        (staleProof || failure.code === 'MFA_REAUTH_REQUIRED')
       ) {
         // Enrollment requires a sign-in from the last five minutes; repeating
         // the request cannot succeed and only consumes rate-limit attempts.
+        setCode('');
         setFlow({ kind: 'stale' });
       } else if (
         failure instanceof ApiError &&
@@ -261,6 +262,15 @@ function MFAFlow({
     flow.kind === 'enrollment' ||
     flow.kind === 'replacement' ||
     needsVerification;
+  // Offer a fresh sign-in only when it can help, not during a normal step.
+  const offerSignin =
+    error !== null ||
+    flow.kind === 'expired' ||
+    flow.kind === 'unavailable' ||
+    flow.kind === 'uncertain';
+  // A required visit still needs a way back once this session is verified.
+  const showWorkspace =
+    !required || (flow.kind === 'status' && flow.value.session_verified);
 
   return (
     <LoginLayout titleId="mfa-title" story="security">
@@ -525,19 +535,19 @@ function MFAFlow({
             </Link>
           </div>
         )}
-        {flow.kind !== 'codes' &&
-          flow.kind !== 'relogin' &&
-          flow.kind !== 'stale' && (
-            <p className="mfa-signin-help">{t('mfa.signinHelp')}</p>
-          )}
-        {flow.kind !== 'relogin' && flow.kind !== 'stale' && (
-          <div className="auth-links auth-links-single">
-            <Link to={paths.login}>{t('mfa.signin')}</Link>
-            {!required && (
-              <Link to={paths.workspace}>{t('mfa.workspace')}</Link>
-            )}
-          </div>
+        {offerSignin && flow.kind !== 'codes' && (
+          <p className="mfa-signin-help">{t('mfa.signinHelp')}</p>
         )}
+        {flow.kind !== 'relogin' &&
+          flow.kind !== 'stale' &&
+          (offerSignin || showWorkspace) && (
+            <div className="auth-links auth-links-single">
+              {offerSignin && <Link to={paths.login}>{t('mfa.signin')}</Link>}
+              {showWorkspace && (
+                <Link to={paths.workspace}>{t('mfa.workspace')}</Link>
+              )}
+            </div>
+          )}
       </div>
     </LoginLayout>
   );

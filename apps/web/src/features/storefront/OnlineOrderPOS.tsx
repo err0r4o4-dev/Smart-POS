@@ -58,7 +58,7 @@ export function OnlineOrderPOS() {
         {value.customer_name} {t('storefront.estimatedOrderTotal')}
         {moneyText(value.estimated_total)}
       </p>
-      <p>{t('storefront.reviewItemsLotsStockAndTheLatest')}</p>
+      <p>{t('storefront.reviewItemsAndTotalBeforePayment')}</p>
       {value.status !== 'READY' && (
         <p role="alert">{t('storefront.thisOrderIsNotReadyForPickup')}</p>
       )}

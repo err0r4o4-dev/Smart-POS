@@ -119,7 +119,7 @@ function SettingsContent() {
   }
 
   return (
-    <div className="settings-page standard-settings">
+    <div className="settings-page standard-settings org-settings">
       <StandardPageHeader
         icon={<Settings size={26} />}
         title={t('organization.settingsTitle')}

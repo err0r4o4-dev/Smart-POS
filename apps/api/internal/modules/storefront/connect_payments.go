@@ -11,6 +11,12 @@ import (
 )
 
 const (
+	readyPromptPayAccount = `FROM restaurant_payment_accounts account
+	 JOIN restaurant_profiles profile ON profile.organization_id=account.organization_id
+	 WHERE account.organization_id=$1 AND account.livemode=$2 AND account.disconnected_at IS NULL
+	 AND account.charges_enabled AND account.payouts_enabled AND account.details_submitted AND account.promptpay_status='active'
+	 AND profile.promptpay_enabled`
+
 	// connectProviderWindow is the frozen Stripe Checkout expiry: Stripe's
 	// 30-minute minimum plus one minute of dispatch margin (spec 2026-12-04).
 	connectProviderWindow = 31 * time.Minute
@@ -41,11 +47,7 @@ func (service *Service) beginConnectedPayment(ctx context.Context, slug string, 
 	}
 	live := service.Connect.Live()
 	var account string
-	err = tx.QueryRow(ctx, `SELECT account.account_id FROM restaurant_payment_accounts account
-	 JOIN restaurant_profiles profile ON profile.organization_id=account.organization_id
-	 WHERE account.organization_id=$1 AND account.livemode=$2 AND account.disconnected_at IS NULL
-	 AND account.charges_enabled AND account.payouts_enabled AND account.details_submitted AND account.promptpay_status='active'
-	 AND profile.promptpay_enabled FOR SHARE OF account`, org, live).Scan(&account)
+	err = tx.QueryRow(ctx, "SELECT account.account_id "+readyPromptPayAccount+" FOR SHARE OF account", org, live).Scan(&account)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return PaymentAttempt{}, ErrPaymentsUnavailable
 	}

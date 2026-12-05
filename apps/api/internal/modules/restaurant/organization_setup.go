@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -393,6 +394,27 @@ func saveOrganizationTables(ctx context.Context, authorization *organization.Aut
 	if err := authorization.Recheck(ctx); err != nil {
 		return nil, err
 	}
+	reservedCodes := make(map[string]bool, len(input.Tables))
+	allocateCodes := false
+	for _, table := range input.Tables {
+		if table.Code == "" {
+			allocateCodes = true
+		} else {
+			reservedCodes[table.Code] = true
+		}
+	}
+	var nextCode int64
+	if allocateCodes {
+		// The organization lock covers both allocation and the table update.
+		// Include inactive tables so adding a new table cannot revive old history.
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(substring(code FROM '^TABLE_([0-9]+)$')::bigint),0)+1
+			FROM restaurant_dining_tables WHERE organization_id=$1 AND code ~ '^TABLE_[0-9]{1,18}$'`, org).Scan(&nextCode); err != nil {
+			return nil, dbError(err)
+		}
+		if err := authorization.Recheck(ctx); err != nil {
+			return nil, err
+		}
+	}
 	preserveQR := map[string]bool{}
 	if input.QREnabled && !input.GenerateQR {
 		rows, err := tx.Query(ctx, `SELECT t.code FROM restaurant_dining_tables t
@@ -436,6 +458,16 @@ func saveOrganizationTables(ctx context.Context, authorization *organization.Aut
 		for _, table := range input.Tables {
 			if table.ZoneCode != zone.Code {
 				continue
+			}
+			for table.Code == "" {
+				if nextCode >= 1e18 {
+					return nil, ErrConflict
+				}
+				code := fmt.Sprintf("TABLE_%d", nextCode)
+				nextCode++
+				if !reservedCodes[code] {
+					table.Code = code
+				}
 			}
 			if err := authorization.Recheck(ctx); err != nil {
 				return nil, err

@@ -38,6 +38,8 @@ import {
   readTableToken,
 } from '../../lib/storefront-api';
 import { ShopError } from './StorefrontPage';
+import { DeliveryLocationPicker } from './DeliveryLocationPicker';
+import type { DeliveryPoint } from './delivery-point';
 import {
   cartLineInput,
   cartLineKey,
@@ -50,6 +52,7 @@ import {
   requestShopPayment,
   savePaymentReturn,
   shopPaymentMode,
+  type PaymentMode,
 } from './shop-payment';
 import { rememberShopOrder } from './shop-saved-orders';
 
@@ -79,6 +82,10 @@ const copy = {
     tableDemo: 'ทานที่ร้านต้องเปิดหน้านี้จาก QR ที่โต๊ะ',
     tableSelected: 'โต๊ะที่เลือก',
     payment: 'สถานะการชำระเงิน',
+    paymentMethod: 'ช่องทางชำระเงิน',
+    promptPay: 'พร้อมเพย์',
+    promptPayTest: 'พร้อมเพย์ (ทดสอบ ไม่ตัดเงินจริง)',
+    payAtStore: 'ชำระเงินที่ร้าน',
     dineInPayment: 'ยังไม่ชำระเงิน ร้านจะตรวจสอบยอดหลังส่งออเดอร์',
     summary: 'สรุปคำสั่งซื้อ',
     items: 'รายการสินค้า',
@@ -113,6 +120,10 @@ const copy = {
     tableDemo: 'Dine-in ordering must start from a table QR code',
     tableSelected: 'Selected table',
     payment: 'Payment status',
+    paymentMethod: 'Payment method',
+    promptPay: 'PromptPay',
+    promptPayTest: 'PromptPay (test, no real charge)',
+    payAtStore: 'Pay at the store',
     dineInPayment: 'Unpaid. The store will confirm the total after submission.',
     summary: 'Order summary',
     items: 'Products',
@@ -217,6 +228,7 @@ const secondary: CSSProperties = {
 interface RequestIdentity {
   key: string;
   token: string;
+  paymentMode?: PaymentMode;
 }
 
 type DiningType = 'takeaway' | 'dine-in' | 'delivery';
@@ -236,7 +248,16 @@ function pendingIdentity(slug: string): RequestIdentity | null {
     return value &&
       /^[a-f0-9-]{36}$/.test(value.key) &&
       /^[a-f0-9]{64}$/.test(value.token)
-      ? value
+      ? {
+          key: value.key,
+          token: value.token,
+          paymentMode:
+            value.paymentMode === 'off' ||
+            value.paymentMode === 'test' ||
+            value.paymentMode === 'live'
+              ? value.paymentMode
+              : undefined,
+        }
       : null;
   } catch {
     return null;
@@ -295,6 +316,9 @@ function CartContents({ slug }: { slug: string }) {
           : 'takeaway'),
   );
   const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [deliveryPoint, setDeliveryPoint] = useState<DeliveryPoint | null>(
+    null,
+  );
   const [reviewedQuote, setReviewedQuote] =
     useState<ShopQuoteWithShipping | null>(navigationState?.quote ?? null);
 
@@ -319,6 +343,9 @@ function CartContents({ slug }: { slug: string }) {
   const [pending, setPending] = useState(() => pendingIdentity(slug) !== null);
 
   const [retryInput, setRetryInput] = useState<ShopOrderInput | null>(null);
+  const [selectedPayment, setSelectedPayment] = useState<PaymentMode | null>(
+    null,
+  );
 
   const [customer, setCustomer] = useState({
     customer_name: '',
@@ -339,6 +366,14 @@ function CartContents({ slug }: { slug: string }) {
       ),
     retry: false,
   });
+  const paymentMode = shopPaymentMode(shop.data);
+  const availablePayment =
+    shop.isSuccess &&
+    (paymentMode === 'off' || shop.data.promptpay_available === true)
+      ? paymentMode
+      : null;
+  const selectedAvailablePayment =
+    selectedPayment === availablePayment ? availablePayment : null;
 
   const quote = useMutation({
     mutationFn: () =>
@@ -370,7 +405,7 @@ function CartContents({ slug }: { slug: string }) {
       // The confirmed order can still be recovered with its original identity.
     }
   };
-  const [savedOrder, setSavedOrder] = useState(false);
+  const [savedOrder, setSavedOrder] = useState<'test' | 'live' | null>(null);
   const [paymentRetryAt, setPaymentRetryAt] = useState(0);
   const [paymentWait, setPaymentWait] = useState(0);
   useEffect(() => {
@@ -397,7 +432,7 @@ function CartContents({ slug }: { slug: string }) {
         setPaymentRetryAt(Date.now() + seconds * 1000);
       }
     },
-    mutationFn: async () => {
+    mutationFn: async (mode: 'test' | 'live') => {
       if (!tableToken) {
         try {
           rememberShopOrder(slug, identity.key, identity.token, true);
@@ -411,9 +446,7 @@ function CartContents({ slug }: { slug: string }) {
         identity.token,
         'checkout',
         undefined,
-        shopPaymentMode(
-          queryClient.getQueryData<ShopSettings>(shopSettingsKey),
-        ),
+        mode,
       );
       if (attempt.state === 'PAID') {
         finishOrder();
@@ -435,14 +468,14 @@ function CartContents({ slug }: { slug: string }) {
     },
   });
 
-  const continueAfterOrder = (order: OnlineOrder) => {
+  const continueAfterOrder = (order: OnlineOrder, chosenMode?: PaymentMode) => {
     // Settings can fail to refresh while the order request is in flight.
     const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
-    if (settings?.status !== 'success') return;
+    if (!chosenMode && settings?.status !== 'success') return;
 
+    const mode = chosenMode ?? shopPaymentMode(settings?.data);
     const onlinePayment =
-      shopPaymentMode(settings.data) !== 'off' &&
-      order.payment_status !== 'PAID_AT_STORE';
+      mode !== 'off' && order.payment_status !== 'PAID_AT_STORE';
     if (!tableToken && order.id === identity.key) {
       try {
         rememberShopOrder(slug, identity.key, identity.token, onlinePayment);
@@ -454,8 +487,8 @@ function CartContents({ slug }: { slug: string }) {
     setRetryInput(null);
     setError(null);
     if (onlinePayment) {
-      setSavedOrder(true);
-      payment.mutate();
+      setSavedOrder(mode);
+      payment.mutate(mode);
       return;
     }
     finishOrder();
@@ -463,13 +496,13 @@ function CartContents({ slug }: { slug: string }) {
   };
 
   const submission = useMutation({
-    mutationFn: (input: ShopOrderInput) =>
+    mutationFn: ({ input }: { input: ShopOrderInput; mode?: PaymentMode }) =>
       storefrontRequest<OnlineOrder>(`/${slug}/orders`, {
         body: input,
         key: identity.key,
       }),
 
-    onSuccess: continueAfterOrder,
+    onSuccess: (order, { mode }) => continueAfterOrder(order, mode),
 
     onError: (problem) => {
       setError(problem);
@@ -500,16 +533,23 @@ function CartContents({ slug }: { slug: string }) {
         },
       }),
 
-    onSuccess: continueAfterOrder,
+    onSuccess: (order) =>
+      continueAfterOrder(order, pendingIdentity(slug)?.paymentMode),
 
     onError: (problem) => setError(problem),
   });
 
-  const send = (input: ShopOrderInput) => {
+  const send = (
+    input: ShopOrderInput,
+    mode = pendingIdentity(slug)?.paymentMode,
+  ) => {
     if (submission.isPending || !shop.isSuccess) return;
 
     try {
-      sessionStorage.setItem(`shop-pending:${slug}`, JSON.stringify(identity));
+      sessionStorage.setItem(
+        `shop-pending:${slug}`,
+        JSON.stringify({ ...identity, paymentMode: mode }),
+      );
     } catch {
       setError(new Error(t('storefront.theBrowserCouldNotSaveTheTracking')));
       return;
@@ -518,7 +558,7 @@ function CartContents({ slug }: { slug: string }) {
     setPending(true);
     setRetryInput(input);
     setError(null);
-    submission.mutate(input);
+    submission.mutate({ input, mode });
   };
 
   const resetReview = () => {
@@ -616,7 +656,7 @@ function CartContents({ slug }: { slug: string }) {
             disabled={payment.isPending || paymentWait > 0}
             onClick={() => {
               if (payment.isPending || Date.now() < paymentRetryAt) return;
-              payment.mutate();
+              payment.mutate(savedOrder);
             }}
           >
             {t('storefront.customer.retryOpeningPayment')}
@@ -707,9 +747,10 @@ function CartContents({ slug }: { slug: string }) {
     !shop.data?.accepting_orders;
   const submitDisabled =
     busy ||
+    selectedAvailablePayment === null ||
     !shop.isSuccess ||
     !shop.data?.accepting_orders ||
-    (diningType === 'delivery' && !deliveryAddress.trim());
+    (diningType === 'delivery' && (!deliveryAddress.trim() || !deliveryPoint));
 
   const submitOrder = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -718,9 +759,11 @@ function CartContents({ slug }: { slug: string }) {
       !reviewedQuote ||
       !isCheckout ||
       busy ||
+      selectedAvailablePayment === null ||
       (diningType === 'dine-in' && !tableToken) ||
       tableToken === null ||
-      (diningType === 'delivery' && !deliveryAddress.trim()) ||
+      (diningType === 'delivery' &&
+        (!deliveryAddress.trim() || !deliveryPoint)) ||
       !valid ||
       !shop.isSuccess ||
       !shop.data?.accepting_orders
@@ -728,20 +771,26 @@ function CartContents({ slug }: { slug: string }) {
       return;
     }
 
-    send({
-      ...customer,
-      items: cart.items.map(cartLineInput),
-      quote_id: reviewedQuote.quote_id,
-      ...(tableToken
-        ? { fulfillment: 'PICKUP', table_token: tableToken }
-        : diningType === 'delivery'
-          ? {
-              fulfillment: 'DELIVERY',
-              delivery_address: deliveryAddress.trim(),
-            }
-          : {}),
-      access_token: identity.token,
-    });
+    send(
+      {
+        ...customer,
+        items: cart.items.map(cartLineInput),
+        quote_id: reviewedQuote.quote_id,
+        ...(tableToken
+          ? { fulfillment: 'PICKUP', table_token: tableToken }
+          : diningType === 'delivery'
+            ? {
+                fulfillment: 'DELIVERY',
+                delivery_address: deliveryAddress.trim(),
+                // Guarded above; the API rejects delivery without a pin.
+                delivery_latitude: deliveryPoint?.latitude,
+                delivery_longitude: deliveryPoint?.longitude,
+              }
+            : {}),
+        access_token: identity.token,
+      },
+      selectedAvailablePayment,
+    );
   };
 
   // PAGE 2: CHECKOUT
@@ -1011,7 +1060,7 @@ function CartContents({ slug }: { slug: string }) {
                 <textarea
                   rows={4}
                   required
-                  maxLength={2000}
+                  maxLength={1900}
                   autoComplete="street-address"
                   placeholder={
                     language === 'th'
@@ -1023,6 +1072,13 @@ function CartContents({ slug }: { slug: string }) {
                   onChange={(event) => setDeliveryAddress(event.target.value)}
                 />
               </label>
+            )}
+
+            {diningType === 'delivery' && (
+              <DeliveryLocationPicker
+                value={deliveryPoint}
+                onChange={setDeliveryPoint}
+              />
             )}
 
             <label style={{ fontSize: 14, fontWeight: 600 }}>
@@ -1044,31 +1100,60 @@ function CartContents({ slug }: { slug: string }) {
               />
             </label>
 
-            <label
-              className="shop-consent"
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 10,
-                fontSize: 13,
-                fontWeight: 400,
-                lineHeight: 1.65,
-              }}
-            >
-              <input
-                type="checkbox"
-                required
+            <fieldset className="shop-payment-method">
+              <legend>{ui.paymentMethod}</legend>
+              {availablePayment ? (
+                <label>
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    required
+                    checked={selectedAvailablePayment !== null}
+                    onChange={() => setSelectedPayment(availablePayment)}
+                  />
+                  <span>
+                    {availablePayment === 'off'
+                      ? ui.payAtStore
+                      : availablePayment === 'test'
+                        ? ui.promptPayTest
+                        : ui.promptPay}
+                  </span>
+                </label>
+              ) : shop.isSuccess ? (
+                <p role="status">
+                  {t('storefront.customer.paymentsUnavailable')}
+                </p>
+              ) : !shop.error ? (
+                <Loading>{t('storefront.loadingSettings')}</Loading>
+              ) : null}
+            </fieldset>
+
+            {availablePayment && availablePayment !== 'test' && (
+              <label
+                key={`payment-consent:${availablePayment}`}
+                className="shop-consent"
                 style={{
-                  marginTop: 4,
-                  flexShrink: 0,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 10,
+                  fontSize: 13,
+                  fontWeight: 400,
+                  lineHeight: 1.65,
                 }}
-              />
-              {shopPaymentMode(shop.data) === 'live'
-                ? t('storefront.customer.confirmRealOrder')
-                : shopPaymentMode(shop.data) === 'test'
-                  ? t('storefront.customer.confirmTestOrder')
-                  : t('storefront.iUnderstandStockIsReservedAfterSuccessful')}
-            </label>
+              >
+                <input
+                  type="checkbox"
+                  required
+                  style={{
+                    marginTop: 4,
+                    flexShrink: 0,
+                  }}
+                />
+                {availablePayment === 'live'
+                  ? t('storefront.customer.confirmRealOrder')
+                  : t('storefront.confirmPayAtStore')}
+              </label>
+            )}
 
             <p
               style={{
@@ -1252,33 +1337,37 @@ function CartContents({ slug }: { slug: string }) {
                       />
                     )}
                   </button>
-                  <button
-                    type="button"
-                    className="customer-fulfillment-option"
-                    aria-pressed={diningType === 'dine-in'}
-                    // Dine-in starts only from a table QR; never invent a table.
-                    disabled={busy || !tableToken}
-                    aria-describedby={
-                      tableToken ? undefined : 'shop-fulfillment-dinein-hint'
-                    }
-                    onClick={() => selectDining('dine-in')}
-                  >
-                    <UtensilsCrossed size={20} aria-hidden="true" />
-                    <span>{t('storefront.customer.fulfillmentDineIn')}</span>
-                    {diningType === 'dine-in' && (
-                      <Check
-                        className="customer-fulfillment-check"
-                        size={18}
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                  {!tableToken && shop.data?.delivery_enabled && (
+                  {/* Dine-in starts only from a table QR; never invent a table. */}
+                  {tableToken && (
+                    <button
+                      type="button"
+                      className="customer-fulfillment-option"
+                      aria-pressed={diningType === 'dine-in'}
+                      disabled={busy}
+                      onClick={() => selectDining('dine-in')}
+                    >
+                      <UtensilsCrossed size={20} aria-hidden="true" />
+                      <span>{t('storefront.customer.fulfillmentDineIn')}</span>
+                      {diningType === 'dine-in' && (
+                        <Check
+                          className="customer-fulfillment-check"
+                          size={18}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  )}
+                  {!tableToken && (
                     <button
                       type="button"
                       className="customer-fulfillment-option"
                       aria-pressed={diningType === 'delivery'}
-                      disabled={busy}
+                      disabled={busy || !shop.data?.delivery_enabled}
+                      aria-describedby={
+                        shop.data?.delivery_enabled
+                          ? undefined
+                          : 'shop-fulfillment-delivery-hint'
+                      }
                       onClick={() => selectDining('delivery')}
                     >
                       <Truck size={20} aria-hidden="true" />
@@ -1295,14 +1384,16 @@ function CartContents({ slug }: { slug: string }) {
                     </button>
                   )}
                 </div>
-                {!tableToken && (
-                  <p
-                    id="shop-fulfillment-dinein-hint"
-                    className="customer-fulfillment-hint"
-                  >
-                    {t('storefront.customer.fulfillmentDineInHint')}
-                  </p>
-                )}
+                {!tableToken &&
+                  shop.isSuccess &&
+                  !shop.data?.delivery_enabled && (
+                    <p
+                      id="shop-fulfillment-delivery-hint"
+                      className="customer-fulfillment-hint"
+                    >
+                      {t('storefront.customer.fulfillmentDeliveryOff')}
+                    </p>
+                  )}
               </section>
 
               {/* TABLE CONTEXT */}

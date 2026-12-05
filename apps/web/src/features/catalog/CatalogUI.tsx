@@ -5,7 +5,6 @@ import {
   ChevronRight,
   Layers,
   Package,
-  Ruler,
 } from 'lucide-react';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { Button, Loading } from '../../components/ui/primitives';
@@ -48,10 +47,6 @@ export function CatalogNav() {
       <Link to="/menu/categories">
         <Layers size={15} aria-hidden="true" />
         <span>{t('catalog.categories')}</span>
-      </Link>
-      <Link to="/menu/units">
-        <Ruler size={15} aria-hidden="true" />
-        <span>{t('catalog.units')}</span>
       </Link>
     </nav>
   );

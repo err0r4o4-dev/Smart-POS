@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/features/auth/mfa.css"
+        ],
+        "createdAt": "2026-12-05T09:17:57.296Z",
+        "reason": "user confirmed 2026-12-05: keep existing warning accent border on .mfa-navigation-warning"
+      }
+    ]
+  }
+}

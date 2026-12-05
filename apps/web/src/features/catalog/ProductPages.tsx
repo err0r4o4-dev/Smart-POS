@@ -27,7 +27,11 @@ import {
   CatalogStatusFilter,
   Pagination,
 } from './CatalogUI';
-import { ProductFields, VariantFields, VariantEditor } from './ProductForm';
+import {
+  ProductFields,
+  VariantFields,
+  VariantEditor,
+} from './ProductForm';
 import { MenuModifierEditor } from './MenuModifierEditor';
 import './menu-list.css';
 
@@ -318,10 +322,8 @@ export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
   const { id = '' } = useParams();
   const query = useCatalogQuery<Product>(`/products/${id}`, edit);
   const categories = useTaxonomyOptions('categories');
-  const units = useTaxonomyOptions('units');
-  const error = (edit ? query.error : null) ?? categories.error ?? units.error;
-  const pending =
-    (edit && query.isPending) || categories.isPending || units.isPending;
+  const error = (edit ? query.error : null) ?? categories.error;
+  const pending = (edit && query.isPending) || categories.isPending;
   if (pending || error) {
     return (
       <div className="catalog-page menu-content-page">
@@ -331,15 +333,12 @@ export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
         />
         <QueryFeedback
           loading={
-            (edit && query.isFetching) ||
-            categories.isFetching ||
-            units.isFetching
+            (edit && query.isFetching) || categories.isFetching
           }
           error={error}
           retry={() => {
             if (edit && query.error) void query.refetch();
             if (categories.error) void categories.refetch();
-            if (units.error) void units.refetch();
           }}
         />
       </div>
@@ -350,18 +349,15 @@ export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
       key={edit ? id : 'new'}
       initial={edit ? query.data : undefined}
       categories={categories.data ?? []}
-      units={units.data ?? []}
     />
   );
 }
 function ProductEditor({
   initial,
   categories,
-  units,
 }: {
   initial?: Product;
   categories: Parameters<typeof ProductFields>[0]['categories'];
-  units: Parameters<typeof VariantFields>[0]['units'];
 }) {
   const { t } = useLanguage();
 
@@ -393,7 +389,9 @@ function ProductEditor({
       const product = await catalog.request<Product>(
         `/products${initial ? `/${initial.id}` : ''}`,
         initial ? 'PATCH' : 'POST',
-        initial ? value : { ...value, variants },
+        initial
+          ? value
+          : { ...value, variants: variants.map((variant) => ({ ...variant, unit_id: undefined })) },
       );
       await catalog.refresh();
       if (initial) {
@@ -455,7 +453,6 @@ function ProductEditor({
                         ),
                       )
                     }
-                    units={units}
                   />
                   {variants.length > 1 && (
                     <Button
@@ -487,16 +484,9 @@ function ProductEditor({
           </p>
           <CatalogError error={error} />
           {saved && <p role="status">{t('catalog.productSaved')}</p>}
-          <Button type="submit" disabled={busy || !units.length}>
+          <Button type="submit" disabled={busy}>
             {busy ? t('catalog.saving') : t('catalog.saveProduct')}
           </Button>
-          {!units.length && (
-            <p role="alert">
-              {t('catalog.create')}{' '}
-              <Link to="/menu/units">{t('catalog.units')}</Link>{' '}
-              {t('catalog.beforeAddingProducts')}
-            </p>
-          )}
         </form>
       </Card>
       {initial && initial.status !== 'ARCHIVED' && (
@@ -505,12 +495,11 @@ function ProductEditor({
             <VariantEditor
               key={variant.id}
               variant={variant}
-              units={units}
               productID={initial.id}
             />
           ))}
           {catalog.tenant.can('catalog.create') && (
-            <VariantEditor units={units} productID={initial.id} />
+            <VariantEditor productID={initial.id} />
           )}
         </>
       )}

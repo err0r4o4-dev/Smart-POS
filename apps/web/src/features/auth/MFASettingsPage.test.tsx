@@ -239,6 +239,58 @@ it('asks for a fresh sign-in instead of repeating setup when enrollment proof is
   expect(mocks.beginMFAEnrollment).toHaveBeenCalledTimes(1);
 });
 
+it('explains an expired sign-in window when confirmation is stale instead of calling the code invalid', async () => {
+  mocks.confirmMFAEnrollment.mockRejectedValueOnce(
+    new ApiError(400, 'stale', undefined, 'MFA_REAUTH_REQUIRED'),
+  );
+  page();
+  await enroll();
+  expect(
+    await screen.findByText(/Setup must start within 5 minutes of signing in/),
+  ).toBeVisible();
+  expect(screen.queryByText(/code is invalid or expired/)).toBeNull();
+  expect(screen.queryByLabelText('Authenticator setup key')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute(
+    'href',
+    '/login?returnTo=%2Fsecurity',
+  );
+});
+
+it.each([
+  ['setup', { enabled: false, session_verified: false }],
+  ['challenge', { enabled: true, session_verified: false }],
+])(
+  'does not suggest signing in again during a normal %s step',
+  async (_, status) => {
+    mocks.getMFAStatus.mockResolvedValue(status);
+    page();
+    await screen.findByText(
+      status.enabled
+        ? 'Two-step verification is on'
+        : 'Two-step verification is off',
+    );
+    expect(screen.queryByRole('link', { name: 'Sign in again' })).toBeNull();
+    expect(screen.queryByText(/After signing in, open/)).toBeNull();
+  },
+);
+
+it('offers the workspace when a required visit finds the session already verified', async () => {
+  mocks.getMFAStatus.mockResolvedValue({
+    enabled: true,
+    session_verified: true,
+  });
+  const router = createMemoryRouter(
+    [{ path: '/security', element: <MFASettingsPage /> }],
+    {
+      initialEntries: [{ pathname: '/security', state: { mfaRequired: true } }],
+    },
+  );
+  render(<RouterProvider router={router} />);
+  expect(
+    await screen.findByRole('link', { name: 'Back to workspace' }),
+  ).toHaveAttribute('href', '/workspace');
+});
+
 it('keeps loading and dependency failure recoverable without automatic mutation', async () => {
   const pending = deferred<{ enabled: boolean; session_verified: boolean }>();
   mocks.getMFAStatus.mockReturnValueOnce(pending.promise);

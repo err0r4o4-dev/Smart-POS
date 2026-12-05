@@ -128,7 +128,7 @@ it.each([
   ['/orders/ord-1', '/orders'],
   ['/kitchen', '/kitchen'],
   ['/menu/categories', '/menu/categories'],
-  ['/menu/units', '/menu/units'],
+  ['/menu/units', '/menu'],
   ['/settings/tables', '/settings/tables'],
 ])(
   'highlights exactly one active destination link for %s -> %s',
@@ -199,7 +199,7 @@ it('toggles menu destinations without navigating, then navigates when a child is
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(onNavigate).not.toHaveBeenCalled();
   expect(screen.getByRole('link', { name: 'เมนูอาหาร' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'หน่วยนับ' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'หน่วยนับ' })).toBeNull();
   fireEvent.click(toggle);
   expect(screen.queryByRole('link', { name: 'หมวดหมู่' })).toBeNull();
   fireEvent.click(toggle);
@@ -234,7 +234,7 @@ it('localizes menu links in English without rendering group titles in sidebar', 
     'page',
   );
   expect(screen.getByRole('link', { name: 'Categories' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Units' })).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Units' })).toBeNull();
 });
 
 it('keeps online orders and removes the counter and preview links', () => {

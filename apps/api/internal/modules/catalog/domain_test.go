@@ -64,6 +64,17 @@ func TestUnitsAndPagination(t *testing.T) {
 		}
 	}
 }
+
+func TestVariantInputAllowsServerManagedUnit(t *testing.T) {
+	input := VariantInput{SKU: "MENU-1", Name: "Regular", CostPrice: "0", SellingPrice: "18.00"}
+	if err := input.validate(); err != nil {
+		t.Fatalf("omitted unit should be set by the service: %v", err)
+	}
+	input.UnitID = "invalid"
+	if err := input.validate(); err == nil {
+		t.Fatal("malformed explicit unit must still be rejected")
+	}
+}
 func TestBarcodeStandards(t *testing.T) {
 	for _, item := range [][2]string{{"4006381333931", "EAN13"}, {"96385074", "EAN8"}, {"036000291452", "UPCA"}, {"SP-ABC", "CODE128"}} {
 		if !validBarcode(item[0], item[1]) {

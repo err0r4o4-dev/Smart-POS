@@ -69,13 +69,11 @@ export function ProductFields({
 export function VariantFields({
   value,
   change,
-  units,
   existing = false,
   archive = false,
 }: {
   value: VariantInput;
   change: (value: VariantInput) => void;
-  units: Taxonomy[];
   existing?: boolean;
   archive?: boolean;
 }) {
@@ -98,13 +96,6 @@ export function VariantFields({
         value={value.name}
         required
         change={(name) => change({ ...value, name })}
-      />
-      <TaxonomySelect
-        label={t('catalog.variantUnit')}
-        value={value.unit_id}
-        required
-        items={units}
-        change={(unit_id) => change({ ...value, unit_id: unit_id ?? '' })}
       />
       <StatusSelect
         label={t('catalog.variantStatus')}
@@ -152,11 +143,9 @@ export function VariantFields({
 }
 export function VariantEditor({
   variant,
-  units,
   productID,
 }: {
   variant?: Variant;
-  units: Taxonomy[];
   productID: string;
 }) {
   const { t } = useLanguage();
@@ -182,7 +171,7 @@ export function VariantEditor({
       const result = await catalog.request<Variant>(
         `/products/${productID}/variants${variant ? `/${variant.id}` : ''}`,
         variant ? 'PATCH' : 'POST',
-        value,
+        { ...value, unit_id: undefined },
       );
       if (variant) setValue(variantInput(result));
       else setValue({ ...blankVariant });
@@ -207,7 +196,6 @@ export function VariantEditor({
         <VariantFields
           value={value}
           change={setValue}
-          units={units}
           existing={!!variant}
           archive={catalog.tenant.can('catalog.archive')}
         />

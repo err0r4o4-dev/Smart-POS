@@ -283,7 +283,7 @@ func (input *SetupTablesInput) normalize(branch string) error {
 	for index := range input.Tables {
 		table := &input.Tables[index]
 		table.Code = strings.ToUpper(strings.TrimSpace(table.Code))
-		if table.Code == "" {
+		if table.Code == "" && input.BranchID != "" {
 			table.Code = fmt.Sprintf("T%d", index+1)
 		}
 		if table.ZoneCode == "" {
@@ -293,16 +293,18 @@ func (input *SetupTablesInput) normalize(branch string) error {
 		if table.Seats == 0 {
 			table.Seats = 2
 		}
-		if !codePattern.MatchString(table.Code) || strings.TrimSpace(table.Name) == "" || table.Seats < 1 || table.Seats > 100 {
+		if (table.Code != "" && !codePattern.MatchString(table.Code)) || strings.TrimSpace(table.Name) == "" || table.Seats < 1 || table.Seats > 100 {
 			return ErrInput
 		}
 		if _, ok := zones[table.ZoneCode]; !ok {
 			return ErrInput
 		}
-		if _, ok := seen[table.Code]; ok {
-			return ErrInput
+		if table.Code != "" {
+			if _, ok := seen[table.Code]; ok {
+				return ErrInput
+			}
+			seen[table.Code] = struct{}{}
 		}
-		seen[table.Code] = struct{}{}
 	}
 	return nil
 }

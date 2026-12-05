@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   can: vi.fn(),
   query: vi.fn(),
+  units: vi.fn(),
 }));
 vi.mock('./catalog-hooks', () => ({
   useCatalog: () => ({
@@ -32,8 +33,8 @@ vi.mock('./catalog-hooks', () => ({
     refresh: mocks.refresh,
   }),
   useCatalogQuery: mocks.query,
-  useTaxonomyOptions: () => ({
-    data: [{ id: 'unit-a', name: 'Can', status: 'ACTIVE' }],
+  useTaxonomyOptions: (kind: string) => ({
+    data: kind === 'units' ? mocks.units() : [],
     isPending: false,
   }),
 }));
@@ -48,6 +49,7 @@ function mount(element: React.ReactNode, path = '/') {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.can.mockReturnValue(true);
+  mocks.units.mockReturnValue([unit]);
   mocks.refresh.mockResolvedValue(undefined);
   mocks.query.mockReturnValue({
     data: { items: [], total: 0 },
@@ -118,6 +120,27 @@ it('does not require retail brands when editing restaurant menu data', () => {
   mount(<ProductEditorPage />);
   expect(screen.queryByLabelText('แบรนด์สินค้า')).not.toBeInTheDocument();
 });
+it('creates a menu item without loading or submitting a unit', async () => {
+  mocks.request.mockResolvedValueOnce({ id: 'new-product' });
+  mount(<ProductEditorPage />);
+
+  expect(screen.queryByLabelText('หน่วยนับของตัวเลือกสินค้า')).toBeNull();
+  const form = screen.getByRole('button', { name: 'บันทึกสินค้า' }).closest('form')!;
+  fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'RICE' } });
+  const variantName = screen.getByLabelText(/ชื่อตัวเลือก/);
+  fireEvent.change(variantName, { target: { value: 'ข้าว' } });
+  fireEvent.change(screen.getByLabelText('ราคาขาย'), { target: { value: '35.00' } });
+  fireEvent.submit(form);
+
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/products',
+      'POST',
+      expect.objectContaining({ variants: [expect.objectContaining({ unit_id: undefined })] }),
+    ),
+  );
+  expect(mocks.units).not.toHaveBeenCalled();
+});
 it('omits the ingredient shortcut without stock read permission', () => {
   mocks.can.mockImplementation(
     (permission: string) => permission !== 'inventory.read',
@@ -154,11 +177,8 @@ it('allows exact maximum prices, normalized SKU and bounded attributes', () => {
   ).toBe('');
 });
 it('blocks zero selling price and incomplete attributes before a variant request', async () => {
-  mount(<VariantEditor productID="product-a" units={[unit]} />);
+  mount(<VariantEditor productID="product-a" />);
   fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'CAN' } });
-  fireEvent.change(screen.getByLabelText('หน่วยนับของตัวเลือกสินค้า'), {
-    target: { value: unit.id },
-  });
   fireEvent.change(screen.getByLabelText('ราคาขาย'), {
     target: { value: '0.00' },
   });
@@ -250,11 +270,8 @@ it('renders back / return link pointing to products list in ProductEditorPage', 
 
 it('creates a saleable variant with string prices and refreshes only after success', async () => {
   mocks.request.mockResolvedValue({});
-  mount(<VariantEditor productID="product-a" units={[unit]} />);
+  mount(<VariantEditor productID="product-a" />);
   fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'CAN' } });
-  fireEvent.change(screen.getByLabelText('หน่วยนับของตัวเลือกสินค้า'), {
-    target: { value: unit.id },
-  });
   fireEvent.change(screen.getByLabelText('ราคาขาย'), {
     target: { value: '18.00' },
   });
@@ -272,7 +289,7 @@ it('creates a saleable variant with string prices and refreshes only after succe
     expect.objectContaining({
       selling_price: '18.00',
       cost_price: '0.00',
-      unit_id: unit.id,
+      unit_id: undefined,
     }),
   );
   expect(mocks.refresh).toHaveBeenCalledOnce();

@@ -170,17 +170,30 @@ func connectPaymentsAcceptance(test *testing.T, ctx context.Context, organizatio
 	}
 
 	first := newOrder("c5a00000-0000-4000-8000-000000000001", strings.Repeat("a", 64))
+	assertPromptPayAvailability := func(test *testing.T, want bool) {
+		test.Helper()
+		settings, problem := service.PublicSettings(ctx, shop.Slug)
+		if problem != nil {
+			test.Fatal(problem)
+		}
+		if settings.PromptPayAvailable != want {
+			test.Fatalf("public PromptPay availability = %t, want %t", settings.PromptPayAvailable, want)
+		}
+	}
 	test.Run("no ready connected account refuses online payment", func(test *testing.T) {
+		assertPromptPayAvailability(test, false)
 		if _, problem := service.CreateCustomerCheckout(ctx, shop.Slug, first); !errors.Is(problem, storefront.ErrPaymentsUnavailable) {
 			test.Fatalf("unready restaurant: %v", problem)
 		}
 		setAccount("INSERT INTO restaurant_payment_accounts(organization_id,livemode,account_id,charges_enabled,payouts_enabled,details_submitted,promptpay_status) VALUES($1,false,'acct_shop',true,true,true,'pending')", org)
 		setAccount("INSERT INTO restaurant_profiles(organization_id,created_by,updated_by,promptpay_enabled) VALUES($1,$2,$2,true) ON CONFLICT(organization_id) DO UPDATE SET promptpay_enabled=true", org, owner)
+		assertPromptPayAvailability(test, false)
 		if _, problem := service.CreateCustomerCheckout(ctx, shop.Slug, first); !errors.Is(problem, storefront.ErrPaymentsUnavailable) {
 			test.Fatalf("PromptPay capability pending: %v", problem)
 		}
 		setAccount("UPDATE restaurant_payment_accounts SET promptpay_status='active' WHERE organization_id=$1", org)
 		setAccount("UPDATE restaurant_profiles SET promptpay_enabled=false WHERE organization_id=$1", org)
+		assertPromptPayAvailability(test, false)
 		if _, problem := service.CreateCustomerCheckout(ctx, shop.Slug, first); !errors.Is(problem, storefront.ErrPaymentsUnavailable) {
 			test.Fatalf("PromptPay switched off: %v", problem)
 		}
@@ -192,6 +205,7 @@ func connectPaymentsAcceptance(test *testing.T, ctx context.Context, organizatio
 
 	var session stripe.CustomerSession
 	test.Run("ready account freezes binding and connected window", func(test *testing.T) {
+		assertPromptPayAvailability(test, true)
 		result, problem := service.CreateCustomerCheckout(ctx, shop.Slug, first)
 		if problem != nil || result.Attempt.State != "OPEN" || result.URL == "" {
 			test.Fatalf("connected checkout: state=%q url=%v err=%v", result.Attempt.State, result.URL != "", problem)

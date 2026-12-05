@@ -71,7 +71,6 @@ const managementItems: NavigationItem[] = [
       label: 'จัดการเมนู',
       destinations: [
         { to: paths.menuCategories, label: 'หมวดหมู่' },
-        { to: paths.menuUnits, label: 'หน่วยนับ' },
       ],
     },
   },

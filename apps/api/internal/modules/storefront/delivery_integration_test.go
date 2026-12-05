@@ -45,7 +45,7 @@ func deliveryAcceptance(test *testing.T, ctx, unauthorizedContext context.Contex
 		if problem != nil || pickup.Total != "10.00" || pickup.ShippingFee != "0.00" {
 			test.Fatalf("pickup changed: %+v error %v", pickup, problem)
 		}
-		order, problem := service.CreateOrder(ctx, shop.Slug, "5a222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic address 123 Bangkok 10100", CustomerName: "Synthetic delivery buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("5", 64)})
+		order, problem := service.CreateOrder(ctx, shop.Slug, "5a222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic address 123 Bangkok 10100", DeliveryLat: syntheticPinLat(), DeliveryLon: syntheticPinLon(), CustomerName: "Synthetic delivery buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("5", 64)})
 		if problem != nil || order.EstimatedTotal != "40.00" || order.ShippingFee != "30.00" || order.Subtotal != "10.00" {
 			test.Fatalf("delivery snapshot: %+v error %v", order, problem)
 		}
@@ -202,7 +202,7 @@ func deliveryAcceptance(test *testing.T, ctx, unauthorizedContext context.Contex
 		if problem != nil {
 			test.Fatal(problem)
 		}
-		order, problem := service.CreateOrder(ctx, shop.Slug, "5b222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic refund address", CustomerName: "Synthetic refund buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("b", 64)})
+		order, problem := service.CreateOrder(ctx, shop.Slug, "5b222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic refund address", DeliveryLat: syntheticPinLat(), DeliveryLon: syntheticPinLon(), CustomerName: "Synthetic refund buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("b", 64)})
 		if problem != nil {
 			test.Fatal(problem)
 		}
@@ -256,7 +256,7 @@ func deliveryAcceptance(test *testing.T, ctx, unauthorizedContext context.Contex
 		if problem != nil {
 			test.Fatal(problem)
 		}
-		order, problem := service.CreateOrder(ctx, shop.Slug, "5d222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic concurrent address", CustomerName: "Synthetic concurrent buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("d", 64)})
+		order, problem := service.CreateOrder(ctx, shop.Slug, "5d222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic concurrent address", DeliveryLat: syntheticPinLat(), DeliveryLon: syntheticPinLon(), CustomerName: "Synthetic concurrent buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("d", 64)})
 		if problem != nil {
 			test.Fatal(problem)
 		}
@@ -353,7 +353,7 @@ func deliveryAcceptance(test *testing.T, ctx, unauthorizedContext context.Contex
 		if problem != nil {
 			test.Fatal(problem)
 		}
-		order, problem := service.CreateOrder(ctx, shop.Slug, "5c222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic recovery address", CustomerName: "Synthetic recovery buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("c", 64)})
+		order, problem := service.CreateOrder(ctx, shop.Slug, "5c222222-2222-4222-8222-222222222222", storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic recovery address", DeliveryLat: syntheticPinLat(), DeliveryLon: syntheticPinLon(), CustomerName: "Synthetic recovery buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("c", 64)})
 		if problem != nil {
 			test.Fatal(problem)
 		}
@@ -398,3 +398,7 @@ func deliveryAcceptance(test *testing.T, ctx, unauthorizedContext context.Contex
 		}
 	})
 }
+
+// Synthetic, non-personal coordinates for required delivery pins.
+func syntheticPinLat() *float64 { value := 13.7563; return &value }
+func syntheticPinLon() *float64 { value := 100.5018; return &value }

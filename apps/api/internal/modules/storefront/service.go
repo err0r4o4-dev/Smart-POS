@@ -292,6 +292,13 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	result.BranchID = ""
 	result.LocationID = ""
 	result.PaymentMode, result.CustomerCheckoutEnabled = service.paymentMode()
+	if service.connectEnabled() {
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 "+readyPromptPayAccount+")", org, service.Connect.Live()).Scan(&result.PromptPayAvailable); err != nil {
+			return Settings{}, dbError(err)
+		}
+	} else {
+		result.PromptPayAvailable = result.PaymentMode == "test"
+	}
 	return result, nil
 }
 func (service *Service) Settings(ctx context.Context, user, org string) (*Settings, error) {

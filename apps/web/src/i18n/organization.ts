@@ -138,7 +138,7 @@ export const organization = defineMessages({
     setupTablesEmpty:
       'ยังไม่มีโต๊ะ เพิ่มอย่างน้อยหนึ่งโต๊ะสำหรับบริการทานที่ร้าน',
     setupSavedTablesHint:
-      'ลบได้เฉพาะโต๊ะที่เพิ่มใหม่และยังไม่บันทึก โต๊ะที่บันทึกแล้วจะไม่ถูกลบในหน้านี้',
+      'เมื่อบันทึก โต๊ะที่ลบจะหยุดใช้งานและสแกน QR เดิมไม่ได้',
     setupZoneNamesInvalid:
       'ชื่อโซนต้องไม่ว่างหรือซ้ำกัน และยาวไม่เกิน 100 ตัวอักษร',
     setupDineIn: 'ทานที่ร้าน',
@@ -524,7 +524,7 @@ export const organization = defineMessages({
     setupTablesEmpty:
       'No tables yet. Add at least one table for dine-in service.',
     setupSavedTablesHint:
-      'Only new, unsaved tables can be removed here. Saved tables are kept.',
+      'Saving removes those tables from service and disables their existing QR codes.',
     setupZoneNamesInvalid:
       'Zone names must be unique, non-empty and no longer than 100 characters',
     setupDineIn: 'Dine in',

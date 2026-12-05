@@ -251,17 +251,11 @@ for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
         await openDrawer.click();
       }
       await expect(category).toHaveAttribute('aria-current', 'page');
-      await navigation.getByRole('link', { name: 'หน่วยนับ' }).click();
-      await expect(page).toHaveURL(/\/menu\/units$/);
-      await expect(main.getByRole('heading', { level: 1, name: 'หน่วยนับ' })).toBeVisible();
-      if (mobile) await openDrawer.click();
-      await expect(navigation.getByRole('link', { name: 'หน่วยนับ' }))
-        .toHaveAttribute('aria-current', 'page');
+      await expect(navigation.getByRole('link', { name: 'หน่วยนับ' })).toHaveCount(0);
     }
     if ([360, 390, 768, 1280].includes(width)) {
       for (const [path, title] of [
         ['/menu/categories', 'หมวดหมู่'],
-        ['/menu/units', 'หน่วยนับ'],
         ['/menu/menu-item', 'รายละเอียดสินค้า'],
         ['/menu/new', 'เพิ่มสินค้า'],
         ['/menu/menu-item/edit', 'แก้ไขสินค้า'],
@@ -269,7 +263,7 @@ for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
         await page.goto(path);
         const main = page.getByRole('main');
         await expect(main.getByRole('heading', { level: 1, name: title })).toBeVisible();
-        if (path.endsWith('/categories') || path.endsWith('/units')) {
+        if (path.endsWith('/categories')) {
           const region = main.getByRole('region', { name: title });
           await expect(region.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('1');
           const filter = main.locator('.menu-filter-bar').getByRole('combobox');
@@ -290,6 +284,9 @@ for (const width of [360, 389, 390, 768, 1023, 1024, 1280]) {
           await expect(main.getByText('MENU-001')).toBeVisible();
         } else {
           await expect(main.getByRole('heading', { name: 'ข้อมูลสินค้า' })).toBeVisible();
+          if (path === '/menu/new') {
+            await expect(main.getByLabel('หน่วยนับของตัวเลือกสินค้า')).toHaveCount(0);
+          }
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.screenshot({ path: testInfo.outputPath(`${path.replaceAll('/', '-')}-${width}.png`) });

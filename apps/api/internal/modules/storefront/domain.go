@@ -89,9 +89,11 @@ type Settings struct {
 	CustomerCheckoutEnabled bool          `json:"customer_checkout_enabled,omitempty"`
 	// PaymentMode is "off", "test" or "live" in public settings only.
 	PaymentMode string `json:"payment_mode,omitempty"`
-	Revision    int64  `json:"revision"`
-	BranchID    string `json:"branch_id,omitempty"`
-	LocationID  string `json:"stock_location_id,omitempty"`
+	// PromptPayAvailable is exposed only when public checkout can offer PromptPay.
+	PromptPayAvailable bool   `json:"promptpay_available,omitempty"`
+	Revision           int64  `json:"revision"`
+	BranchID           string `json:"branch_id,omitempty"`
+	LocationID         string `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`
@@ -142,15 +144,18 @@ type QuoteInput struct {
 	TableToken  string      `json:"table_token,omitempty"`
 }
 type OrderInput struct {
-	Fulfillment     string      `json:"fulfillment"`
-	TableToken      string      `json:"table_token,omitempty"`
-	DeliveryAddress string      `json:"delivery_address"`
-	Items           []ItemInput `json:"items"`
-	QuoteID         string      `json:"quote_id"`
-	CustomerName    string      `json:"customer_name"`
-	ContactPhone    string      `json:"contact_phone"`
-	CustomerNote    string      `json:"customer_note"`
-	AccessToken     string      `json:"access_token"`
+	Fulfillment     string `json:"fulfillment"`
+	TableToken      string `json:"table_token,omitempty"`
+	DeliveryAddress string `json:"delivery_address"`
+	// DeliveryLat/DeliveryLon are the customer's required map pin for DELIVERY.
+	DeliveryLat  *float64    `json:"delivery_latitude,omitempty"`
+	DeliveryLon  *float64    `json:"delivery_longitude,omitempty"`
+	Items        []ItemInput `json:"items"`
+	QuoteID      string      `json:"quote_id"`
+	CustomerName string      `json:"customer_name"`
+	ContactPhone string      `json:"contact_phone"`
+	CustomerNote string      `json:"customer_note"`
+	AccessToken  string      `json:"access_token"`
 }
 type Line struct {
 	VariantID       string                          `json:"variant_id"`
@@ -334,7 +339,11 @@ func (shop Settings) orderTerminalID() string {
 func (input *OrderInput) validate() error {
 	input.Fulfillment = fulfillmentMode(input.Fulfillment)
 	input.DeliveryAddress = strings.TrimSpace(input.DeliveryAddress)
-	if input.Fulfillment != "PICKUP" && input.Fulfillment != "DELIVERY" || !text(input.DeliveryAddress, 2000, input.Fulfillment == "DELIVERY") || input.Fulfillment == "PICKUP" && input.DeliveryAddress != "" || input.TableToken != "" && !tokenPattern.MatchString(input.TableToken) || input.TableToken != "" && input.Fulfillment != "PICKUP" {
+	if input.Fulfillment != "PICKUP" && input.Fulfillment != "DELIVERY" || !text(input.DeliveryAddress, maxDeliveryAddress, input.Fulfillment == "DELIVERY") || input.Fulfillment == "PICKUP" && input.DeliveryAddress != "" || input.TableToken != "" && !tokenPattern.MatchString(input.TableToken) || input.TableToken != "" && input.Fulfillment != "PICKUP" {
+		return ErrInput
+	}
+	pinned := input.DeliveryLat != nil && input.DeliveryLon != nil
+	if input.Fulfillment == "DELIVERY" && (!pinned || !(&nativeDeliveryPoint{*input.DeliveryLat, *input.DeliveryLon}).valid()) || input.Fulfillment == "PICKUP" && (input.DeliveryLat != nil || input.DeliveryLon != nil) {
 		return ErrInput
 	}
 	input.CustomerName = strings.TrimSpace(input.CustomerName)
@@ -344,6 +353,18 @@ func (input *OrderInput) validate() error {
 		return ErrInput
 	}
 	return normalizeItems(input.Items)
+}
+
+// maxDeliveryAddress leaves room in the 2000-character column for the map link.
+const maxDeliveryAddress = 1900
+
+// storedDeliveryAddress snapshots the validated address with the customer's pin
+// as a map link so staff can open the exact drop-off point.
+func (input OrderInput) storedDeliveryAddress() string {
+	if input.Fulfillment != "DELIVERY" || input.DeliveryLat == nil || input.DeliveryLon == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s · https://www.google.com/maps?q=%.6f,%.6f", input.DeliveryAddress, *input.DeliveryLat, *input.DeliveryLon)
 }
 
 func (input QuoteInput) validateTableContext() error {

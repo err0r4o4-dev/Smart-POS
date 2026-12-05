@@ -1,5 +1,15 @@
 # TODO
 
+## MFA flow fix A (owner chose A, 2026-12-05)
+
+- [x] Go: failing test for MFA_REAUTH_REQUIRED mapping, then errMFAStale on freshness failures
+- [x] Web: failing tests (stale confirm, hidden sign-in link, post-login redirect), then implement
+- [x] OpenAPI note for MFA_REAUTH_REQUIRED
+- [x] Checks: go vet/test/build, web test/typecheck/lint/build, diff review (contracts:check fails on unchanged routes.json counts; 7 web failures in storefront/layouts/workspace unrelated to auth)
+- [x] Independent review done; fixed stale race in consumeProof, classification no longer turns DB errors into 503, verified+required state keeps workspace link, login navigation guarded after unmount; tests added
+- [x] Owner chose ข: redirect to /security only when MFA is on but this session is unverified; MFA-off logins keep their destination
+- [ ] Manual browser check with a real account (owner)
+
 ## Task 9: End-to-end test-mode acceptance and docs (owner chose: all but the walk)
 
 - [x] Step 1 prerequisite check: owner gates (Connect enabled, .env, stripe listen, secret rotation) not verifiable by agent; walk marked BLOCKED

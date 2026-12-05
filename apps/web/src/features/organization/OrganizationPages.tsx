@@ -46,7 +46,6 @@ import './setup.css';
 import '../../styles/settings-surfaces.css';
 import { SetupAddressFields } from './SetupAddressFields';
 import { SetupTablesEditor } from './SetupTablesEditor';
-import { IssuedTableQRCards } from './IssuedTableQRCards';
 import {
   saveSetupSections,
   seedSavedSetupSection,
@@ -54,7 +53,6 @@ import {
   type SetupSaveCache,
 } from './setup-flow';
 import { SettingsPage } from './SettingsPage';
-import { StorefrontSettingsPage } from './StorefrontSettingsPage';
 import {
   completeSetup,
   createOrganization,
@@ -70,7 +68,6 @@ import {
   type SetupReadinessItem,
   type SetupState,
   type SetupTablesInput,
-  type IssuedTableQRToken,
 } from './setup-api';
 import { validateStoreProfile, type ProfileErrors } from './setup-validation';
 import { ApiError } from '../../lib/api';
@@ -358,7 +355,6 @@ function SetupStepFields({
   promptPayAvailable,
   stripe,
   pickupAvailable,
-  savedTableCount,
   profileErrors,
   onValidateProfile,
 }: {
@@ -371,7 +367,6 @@ function SetupStepFields({
   promptPayAvailable: boolean;
   stripe?: StripeSetupControls;
   pickupAvailable: boolean;
-  savedTableCount: number;
   profileErrors: ProfileErrors;
   onValidateProfile: () => void;
 }) {
@@ -527,7 +522,6 @@ function SetupStepFields({
       <div className="setup-form-section">
         <SetupTablesEditor
           value={form.tables}
-          savedTableCount={savedTableCount}
           onChange={(tables) => update('tables', tables)}
         />
         <p className="setup-hint">
@@ -708,7 +702,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<SetupFormState>(createSetupForm);
-  const [savedTableCount, setSavedTableCount] = useState(0);
   const [step, setStep] = useState<SetupStepIndex>(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -718,7 +711,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   >(null);
   const [rotationUncertain, setRotationUncertain] = useState(false);
   const [serverState, setServerState] = useState<SetupState | null>(null);
-  const [issuedTokens, setIssuedTokens] = useState<IssuedTableQRToken[]>([]);
   const [createdContext, setCreatedContext] = useState<{
     organizationID: string;
     branchID: string;
@@ -892,7 +884,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         setHydratedScope('');
         setIsDirty(false);
         setForm(createSetupForm());
-        setSavedTableCount(0);
         setServerState(null);
         setStep(0);
         setError('');
@@ -919,7 +910,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
     }
     startTransition(() => {
       setServerState(setupQuery.data);
-      setSavedTableCount(data.tables?.tables.length ?? 0);
       if (!isDirty)
         setForm((current) => ({
           ...current,
@@ -1256,7 +1246,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         async (section, key) => {
           if (!activeRef.current)
             throw new Error(t('organization.setupNoContext'));
-          if (section.key === 'tables') setIssuedTokens([]);
           let result: SetupState;
           try {
             result = await saveSetupStep(
@@ -1277,12 +1266,15 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
             throw failure;
           }
           if (!activeRef.current) return;
-          const { issued_table_qr_tokens, ...saved } = result;
-          safeResult = saved;
-          if (section.key === 'tables') {
-            setIssuedTokens(issued_table_qr_tokens ?? []);
-            if (form.services.service_modes.dine_in)
-              setSavedTableCount(form.tables.tables.length);
+          safeResult = { ...result, issued_table_qr_tokens: undefined };
+          if (
+            section.key === 'tables' &&
+            form.services.service_modes.dine_in &&
+            result.tables
+          ) {
+            const tables = result.tables;
+            setForm((current) => ({ ...current, tables }));
+            seedSavedSetupSection(saveCache.current, 'tables', tables);
           }
         },
       );
@@ -1542,7 +1534,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                           )}
                           <SetupStepFields
                             step={section}
-                            savedTableCount={savedTableCount}
                             form={form}
                             update={update}
                             profileErrors={profileErrors}
@@ -1590,12 +1581,6 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                         {t('organization.setupRecheckReadiness')}
                       </Button>
                     </>
-                  )}
-                  {step !== 2 && issuedTokens.length > 0 && (
-                    <IssuedTableQRCards
-                      organizationID={orgID}
-                      tokens={issuedTokens}
-                    />
                   )}
                   {(error || rotationUncertain) && (
                     <ErrorMessage
@@ -1806,7 +1791,7 @@ function ReadinessReview({
     </div>
   );
 }
-export { SettingsPage, StorefrontSettingsPage };
+export { SettingsPage };
 
 export function StorePage() {
   return <SettingsPage />;

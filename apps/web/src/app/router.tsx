@@ -248,7 +248,7 @@ const routes: RouteObject[] = [
                   },
                   {
                     path: paths.menuUnits,
-                    element: <TaxonomyPage key="units" kind="units" />,
+                    element: <Navigate to={paths.menu} replace />,
                   },
                 ],
               },

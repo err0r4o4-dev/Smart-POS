@@ -514,7 +514,7 @@ func ingredientReservationAcceptance(test *testing.T, ctx, unauthorizedCtx conte
 		if problem != nil {
 			current.Fatal(problem)
 		}
-		input := storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic delivery address", CustomerName: "Synthetic recipe buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("a", 64)}
+		input := storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic delivery address", DeliveryLat: syntheticPinLat(), DeliveryLon: syntheticPinLon(), CustomerName: "Synthetic recipe buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("a", 64)}
 		next, problem := createLegacyIngredientFixture(ctx, organizations, owner, org, service, shop, "aecccccc-cccc-4ccc-8ccc-cccccccccccc", input, "")
 		if problem != nil {
 			current.Fatal(problem)

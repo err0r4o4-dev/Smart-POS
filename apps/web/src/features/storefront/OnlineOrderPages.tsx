@@ -1,7 +1,7 @@
 import { useLanguage } from '../../app/language';
 import '../../styles/management-records.css';
 import '../../styles/settings-surfaces.css';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -39,6 +39,8 @@ import { ShopError, ShopPagination } from './StorefrontPage';
 import { OrderDetails } from './OrderDetails';
 import { foodCategories } from './food-categories';
 import './storefront.css';
+import './settings-ui.css';
+import { paths } from '../../app/routes';
 
 function useScope() {
   const tenant = useOrganization();
@@ -135,7 +137,7 @@ export function StorefrontSettingsPage({
     !!settings.data,
   );
   return (
-    <div className="catalog-page online-admin standard-settings">
+    <div className="catalog-page online-admin standard-settings settings-ui">
       {!embedded && (
         <StandardPageHeader
           icon={<Store size={24} />}
@@ -146,12 +148,12 @@ export function StorefrontSettingsPage({
             <>
               <Link
                 className="button button-secondary sales-export-btn"
-                to="/settings/payments"
+                to={paths.paymentSettings}
               >
                 <CreditCard size={15} aria-hidden="true" />
                 <span>{t('storefront.testStripeSandbox')}</span>
               </Link>
-              <Link className="button sales-new-sale-btn" to="/orders">
+              <Link className="button sales-new-sale-btn" to={paths.orders}>
                 <ShoppingBag size={15} aria-hidden="true" />
                 <span>{t('storefront.manageOrders')}</span>
               </Link>
@@ -384,8 +386,47 @@ function SettingsForm({
     );
   };
   return (
-    <Card>
-      <form className="online-settings-form" onSubmit={submit}>
+    <form className="online-settings-form" onSubmit={submit}>
+      <SettingsSection
+        id="storefront-section-store"
+        title={t('storefront.sectionStore')}
+        help={t('storefront.sectionStoreHelp')}
+      >
+        <label>
+          {t('storefront.storeDisplayName')}
+          <input
+            required
+            maxLength={200}
+            value={form.name}
+            onChange={(event) => set('name', event.target.value)}
+          />
+        </label>
+        <label>
+          {t('storefront.urlNameSlug')}
+          <input
+            pattern="[a-z][a-z0-9\-]{2,49}"
+            minLength={3}
+            maxLength={50}
+            value={form.slug}
+            onChange={(event) => set('slug', event.target.value)}
+            placeholder="my-shop"
+            aria-describedby="storefront-slug-help storefront-slug-preview"
+          />
+          <small id="storefront-slug-help">
+            {t('storefront.slugAutoGenerationHelp')}
+          </small>
+          <small id="storefront-slug-preview" className="online-slug-preview">
+            /shop/{form.slug || 'my-shop'}
+          </small>
+        </label>
+        <label className="online-wide">
+          {t('storefront.aboutTheStore')}
+          <input
+            maxLength={1000}
+            value={form.description}
+            onChange={(event) => set('description', event.target.value)}
+          />
+        </label>
         <fieldset className="online-food-categories">
           <legend>{t('storefront.customer.foodCategories')}</legend>
           <p>{t('storefront.customer.foodCategoriesHelp')}</p>
@@ -408,30 +449,12 @@ function SettingsForm({
             </label>
           ))}
         </fieldset>
-        <label>
-          {t('storefront.storeDisplayName')}
-          <input
-            required
-            maxLength={200}
-            value={form.name}
-            onChange={(event) => set('name', event.target.value)}
-          />
-        </label>
-        <label>
-          {t('storefront.urlNameSlug')}
-          <input
-            pattern="[a-z][a-z0-9\-]{2,49}"
-            minLength={3}
-            maxLength={50}
-            value={form.slug}
-            onChange={(event) => set('slug', event.target.value)}
-            placeholder="my-shop"
-          />
-          <small id="storefront-slug-help">
-            {t('storefront.slugAutoGenerationHelp')}
-          </small>
-          <small>/shop/{form.slug || 'my-shop'}</small>
-        </label>
+      </SettingsSection>
+      <SettingsSection
+        id="storefront-section-stock"
+        title={t('storefront.sectionStock')}
+        help={t('storefront.sectionStockHelp')}
+      >
         <label>
           {t('storefront.terminalBranchStockSource')}
           <select
@@ -472,6 +495,24 @@ function SettingsForm({
           </select>
           <small>{t('storefront.selectATerminalLinkedToADifferent')}</small>
         </label>
+        {!draft && !terminals.length && (
+          <p role="status" className="online-wide online-settings-notice">
+            {t('storefront.noActiveTerminalsInThisBranchConfigure')}{' '}
+            {!embedded && (
+              <Link to="/pos/shifts/open" className="online-terminal-link">
+                {language === 'th'
+                  ? 'คลิกที่นี่เพื่อไปตั้งค่าเครื่องขาย (POS) ➔'
+                  : 'Configure POS Terminal ➔'}
+              </Link>
+            )}
+          </p>
+        )}
+      </SettingsSection>
+      <SettingsSection
+        id="storefront-section-fulfillment"
+        title={t('storefront.sectionFulfillment')}
+        help={t('storefront.sectionFulfillmentHelp')}
+      >
         <label>
           {t('storefront.storePhone')}
           <input
@@ -479,14 +520,6 @@ function SettingsForm({
             maxLength={30}
             value={form.contact_phone}
             onChange={(event) => set('contact_phone', event.target.value)}
-          />
-        </label>
-        <label className="online-wide">
-          {t('storefront.aboutTheStore')}
-          <input
-            maxLength={1000}
-            value={form.description}
-            onChange={(event) => set('description', event.target.value)}
           />
         </label>
         <label className="online-wide">
@@ -519,6 +552,12 @@ function SettingsForm({
             {t('storefront.deliveryFeeHelp')}
           </small>
         </label>
+      </SettingsSection>
+      <SettingsSection
+        id="storefront-section-publish"
+        title={t('storefront.sectionPublish')}
+        help={t('storefront.sectionPublishHelp')}
+      >
         <label className="shop-consent">
           <input
             type="checkbox"
@@ -543,40 +582,50 @@ function SettingsForm({
           />
           {t('storefront.acceptOrders')}
         </label>
-        <p className="online-wide">
+        <p className="online-wide online-settings-hint">
           {t('storefront.ifOrdersArePendingPauseNewOrders')}
         </p>
-        {!draft && !terminals.length && (
-          <p role="status">
-            {t('storefront.noActiveTerminalsInThisBranchConfigure')}{' '}
-            {!embedded && (
-              <Link
-                to="/pos/shifts/open"
-                style={{
-                  color: '#D97706',
-                  fontWeight: 600,
-                  textDecoration: 'underline',
-                  marginLeft: 8,
-                }}
-              >
-                {language === 'th'
-                  ? 'คลิกที่นี่เพื่อไปตั้งค่าเครื่องขาย (POS) ➔'
-                  : 'Configure POS Terminal ➔'}
-              </Link>
-            )}
+      </SettingsSection>
+      <div className="online-settings-actions">
+        {saved && (
+          <p role="status" className="online-settings-saved">
+            {t('storefront.settingsSaved')}
           </p>
         )}
         <Button
           type="submit"
+          className="online-settings-save"
           disabled={command.isPending || (!draft && !terminals.length)}
         >
           {command.isPending
             ? t('catalog.saving')
             : t('storefront.saveSettings')}
         </Button>
-        {saved && <p role="status">{t('storefront.settingsSaved')}</p>}
-      </form>
-    </Card>
+      </div>
+    </form>
+  );
+}
+function SettingsSection({
+  id,
+  title,
+  help,
+  children,
+}: {
+  id: string;
+  title: string;
+  help: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="settings-ui-section" aria-labelledby={id}>
+      <header className="settings-ui-section-header">
+        <h2 id={id}>{title}</h2>
+        <p>{help}</p>
+      </header>
+      <div className="settings-ui-section-body online-settings-fields">
+        {children}
+      </div>
+    </section>
   );
 }
 export function OnlineOrdersPage() {

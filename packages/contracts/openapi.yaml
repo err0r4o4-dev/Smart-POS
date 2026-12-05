@@ -4159,7 +4159,7 @@ paths:
     post:
       operationId: beginMFAEnrollment
       security: [{ sessionCookie: [] }]
-      description: Requires allowed Origin, session CSRF and verified primary login within five minutes. Replaces only pending enrollment and binds it to this session. Active factors cannot be replaced. Secret is returned only after encrypted persistence and audit commit; do not log or persist it in browser storage. All responses use no-store. Five durable enrollment attempts per account per ten minutes, shared across sessions.
+      description: Requires allowed Origin, session CSRF and verified primary login within five minutes. Replaces only pending enrollment and binds it to this session. Active factors cannot be replaced. Secret is returned only after encrypted persistence and audit commit; do not log or persist it in browser storage. All responses use no-store. Five durable enrollment attempts per account per ten minutes, shared across sessions. A live session whose primary login is older than five minutes receives 400 MFA_REAUTH_REQUIRED (sign in again); other invalid proof stays 400 INVALID_MFA_PROOF.
       parameters:
         - in: header
           name: X-CSRF-Token
@@ -4187,7 +4187,7 @@ paths:
     post:
       operationId: confirmMFAEnrollment
       security: [{ sessionCookie: [] }]
-      description: Requires allowed Origin, session CSRF and fresh primary login within five minutes on the initiating session. Atomically activates the current pending factor, consumes the OTP step, creates ten recovery-code verifiers, records assurance and audit. Codes are returned once after commit; retries never redisclose them. If a successful response is lost, check status; recovery-code regeneration remains unavailable in this slice. All responses use no-store. Shares the five-per-ten-minute account proof limit with challenge.
+      description: Requires allowed Origin, session CSRF and fresh primary login within five minutes on the initiating session. Atomically activates the current pending factor, consumes the OTP step, creates ten recovery-code verifiers, records assurance and audit. Codes are returned once after commit; retries never redisclose them. If a successful response is lost, check status; recovery-code regeneration remains unavailable in this slice. All responses use no-store. Shares the five-per-ten-minute account proof limit with challenge. A live session whose primary login is older than five minutes receives 400 MFA_REAUTH_REQUIRED instead of INVALID_MFA_PROOF.
       parameters:
         - in: header
           name: X-CSRF-Token
@@ -18465,7 +18465,7 @@ paths:
     put:
       operationId: saveRestaurantSetupTables
       description: Pre-launch drafts (a RESTAURANT with setup not completed and no bound Stripe account, sale or online order) accept a live, email-verified primary session from the active OWNER, so setup details can be saved before MFA; once launched, live session MFA is required (403 MFA_REQUIRED). Organization-scoped and explicit retained-branch writes and matching replays require active OWNER permission and that session check, rechecked after waits, before later effects or private results and before commit. Missing assurance returns 403 MFA_REQUIRED; invalid or expired authentication returns 401 UNAUTHENTICATED, without setup data or QR tokens. Denial rolls back command, profile, menu, table, QR and audit effects together. An explicit branch_id selects retained legacy setup with the same independent MFA authorization and branch isolation. This does not grant five-minute sensitive-action authorization.
-      summary: Save tables and optionally issue QR codes; native edits preserve still-active QR codes unless generation is requested.
+      summary: Save tables and optionally issue QR codes; organization setup deactivates omitted tables and preserves QR codes for retained active tables unless generation is requested.
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
@@ -19448,9 +19448,12 @@ components:
     RestaurantSetupTableInput:
       type: object
       additionalProperties: false
-      required: [code, name, seats, zone_code]
+      required: [name, seats, zone_code]
       properties:
-        code: { type: string, pattern: '^[A-Z0-9][A-Z0-9_-]{0,39}$' }
+        code:
+          type: string
+          pattern: '^[A-Z0-9][A-Z0-9_-]{0,39}$'
+          description: Omit for a new table. Organization setup allocates a fresh code; legacy branch setup defaults to T followed by the row number.
         name: { type: string, minLength: 1, maxLength: 100 }
         seats: { type: integer, minimum: 1, maximum: 100 }
         zone_code: { type: string }
@@ -19824,6 +19827,9 @@ components:
           type: string
           enum: ['off', test, live]
           description: Public storefront settings only. live means real PromptPay payments to the restaurant's own Stripe account; test means Stripe test mode with no real money.
+        promptpay_available:
+          type: boolean
+          description: Present as true in public storefront settings when this shop can offer PromptPay in the current payment mode. Omitted otherwise.
         assistant_enabled:
           type: boolean
           description: Present only when the local storefront assistant pilot is enabled.
@@ -20387,6 +20393,18 @@ components:
             properties:
               fulfillment:
                 const: PICKUP
+        - if:
+            required: [fulfillment]
+            properties:
+              fulfillment:
+                const: DELIVERY
+          then:
+            required: [delivery_address, delivery_latitude, delivery_longitude]
+          else:
+            not:
+              anyOf:
+                - required: [delivery_latitude]
+                - required: [delivery_longitude]
       properties:
         fulfillment:
           type: string
@@ -20394,8 +20412,20 @@ components:
           default: PICKUP
         delivery_address:
           type: string
-          maxLength: 2000
-          description: Required and nonblank for DELIVERY; empty or omitted for PICKUP and dine-in.
+          maxLength: 1900
+          description: Required and nonblank for DELIVERY; empty or omitted for PICKUP and dine-in. The server stores it with a map link built from the required pin.
+        delivery_latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          writeOnly: true
+          description: Required customer map pin for DELIVERY; must be omitted otherwise. Missing or out-of-range pins return 400.
+        delivery_longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          writeOnly: true
+          description: Required customer map pin for DELIVERY; must be omitted otherwise.
         table_token:
           type: string
           pattern: ^[a-f0-9]{64}$
@@ -23271,7 +23301,6 @@ components:
         - sku
         - name
         - attributes
-        - unit_id
         - cost_price
         - selling_price
         - status
@@ -23299,6 +23328,7 @@ components:
         unit_id:
           type: string
           format: uuid
+          description: When omitted, creation uses the organization’s menu count unit and updates keep the current unit.
         cost_price:
           type: string
           pattern: ^(0|[1-9][0-9]{0,15})(\.[0-9]{1,2})?$

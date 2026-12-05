@@ -347,7 +347,7 @@ function toBackendPayload(
       });
     };
     const zoneCodes = assignCodes(input.zones, 'ZONE');
-    const tableCodes = assignCodes(input.tables, 'TABLE');
+    const tableCodes = branchID ? assignCodes(input.tables, 'TABLE') : null;
     return {
       ...setupScope(branchID),
       zones: input.zones.map((zone, index) => ({
@@ -355,7 +355,9 @@ function toBackendPayload(
         name: zone.name,
       })),
       tables: input.tables.map((table, index) => ({
-        code: tableCodes[index],
+        ...(tableCodes || table.code
+          ? { code: tableCodes?.[index] ?? table.code }
+          : {}),
         name: table.name,
         seats: table.seats,
         zone_code:

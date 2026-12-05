@@ -514,6 +514,75 @@ it('adds and removes draft tables while preserving rows when dine-in is toggled'
   expect(screen.getByLabelText('ชื่อ/เลขโต๊ะ 1')).toHaveValue('โต๊ะ 1');
 });
 
+it('removes a saved table and saves a separate replacement without reusing its code', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  const original = {
+    ...setupState,
+    tables: {
+      qr_enabled: true,
+      zones: [{ code: 'MAIN', name: 'โซนหลัก' }],
+      tables: [
+        { code: 'TABLE_1', name: 'A1', zone: 'โซนหลัก', seats: 4 },
+        { code: 'TABLE_2', name: 'A2', zone: 'โซนหลัก', seats: 4 },
+      ],
+    },
+  };
+  const saved = {
+    ...original,
+    tables: {
+      ...original.tables,
+      tables: [
+        original.tables.tables[1],
+        { code: 'TABLE_3', name: 'โต๊ะ 2', zone: 'โซนหลัก', seats: 2 },
+      ],
+    },
+  };
+  mocks.request.mockImplementation(
+    (path: string, options?: { method?: string }) =>
+      Promise.resolve(
+        options?.method === 'PUT' && path.endsWith('/tables') ? saved : original,
+      ),
+  );
+  renderSetup();
+  await screen.findByDisplayValue('A1');
+  fireEvent.click(screen.getByRole('button', { name: 'ลบโต๊ะ 1' }));
+  expect(screen.queryByDisplayValue('A1')).not.toBeInTheDocument();
+  expect(screen.getByDisplayValue('A2')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'เพิ่มโต๊ะ' }));
+  fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
+  await screen.findByText('ขั้นตอนที่ 2 จาก 3');
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/tables',
+    expect.objectContaining({
+      body: {
+        qr_enabled: true,
+        zones: [{ code: 'MAIN', name: 'โซนหลัก' }],
+        tables: [
+          { code: 'TABLE_2', name: 'A2', zone_code: 'MAIN', seats: 4 },
+          { name: 'โต๊ะ 2', zone_code: 'MAIN', seats: 2 },
+        ],
+      },
+    }),
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'ย้อนกลับ' }));
+  await screen.findByDisplayValue('A2');
+  fireEvent.click(screen.getByRole('button', { name: 'ลบโต๊ะ 1' }));
+  fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
+  await screen.findByText('ขั้นตอนที่ 2 จาก 3');
+  expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/tables',
+    expect.objectContaining({
+      body: expect.objectContaining({
+        tables: [{ code: 'TABLE_3', name: 'โต๊ะ 2', zone_code: 'MAIN', seats: 2 }],
+      }),
+    }),
+  );
+});
+
 it('hides ordering and charge inputs without changing hydrated settings on save', async () => {
   mocks.context = {
     organization: { id: 'org-1' },
@@ -569,7 +638,6 @@ it.each(['', 'branch'])(
     await waitFor(() =>
       expect(screen.getByLabelText('ชื่อร้าน')).toHaveValue('ร้านเดิม'),
     );
-    expect(screen.getByRole('button', { name: 'ลบโต๊ะ 1' })).toBeDisabled();
     expect(
       screen.queryByRole('button', { name: 'เพิ่มโซน' }),
     ).not.toBeInTheDocument();
@@ -601,8 +669,8 @@ it.each(['', 'branch'])(
           qr_enabled: true,
           zones: [{ name: 'โซนหลัก', code: 'ZONE_1' }],
           tables: [
-            { name: 'โต๊ะ 1', code: 'TABLE_1', zone_code: 'ZONE_1', seats: 4 },
-            { name: 'โต๊ะ 2', code: 'TABLE_2', zone_code: 'ZONE_1', seats: 2 },
+            { name: 'โต๊ะ 1', zone_code: 'ZONE_1', seats: 4 },
+            { name: 'โต๊ะ 2', zone_code: 'ZONE_1', seats: 2 },
           ],
         }),
       }),
@@ -1165,7 +1233,7 @@ const issuedTokens = [
   { table_id: 'table-1', code: 'T1', qr_token: 'a'.repeat(64) },
 ];
 
-it('shows issued table QR codes without caching them and hides them at readiness review', async () => {
+it('does not display or cache issued table QR codes in setup', async () => {
   mocks.context = {
     organization: { id: '11111111-1111-4111-8111-111111111111' },
     membership: { role: 'OWNER' },
@@ -1183,8 +1251,8 @@ it('shows issued table QR codes without caching them and hides them at readiness
   fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
   await screen.findByRole('heading', { name: 'Payments' });
   expect(
-    screen.getByRole('button', { name: 'Download QR code for table T1' }),
-  ).toBeVisible();
+    screen.queryByRole('region', { name: 'Printable table QR codes' }),
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: /save and continue/i }));
   await screen.findByRole('button', { name: 'Recheck readiness' });
   expect(

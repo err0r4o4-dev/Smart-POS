@@ -2,6 +2,7 @@ package identity
 
 import (
 	"crypto/sha256"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -55,6 +56,25 @@ func TestMFAUnavailableAndValidation(t *testing.T) {
 				t.Fatalf("status=%d want=%d; no-store=%v", response.Code, item.status, response.Header().Get("Cache-Control") == "no-store")
 			}
 		})
+	}
+}
+
+func TestMFAErrorDistinguishesStalePrimaryLogin(t *testing.T) {
+	for _, item := range []struct {
+		err  error
+		code string
+	}{
+		{errMFAStale, `"code":"MFA_REAUTH_REQUIRED"`},
+		{ErrInvalidToken, `"code":"INVALID_MFA_PROOF"`},
+	} {
+		if !errors.Is(item.err, ErrInvalidToken) {
+			t.Fatalf("%v must remain an invalid-token denial", item.err)
+		}
+		response := httptest.NewRecorder()
+		(Handler{}).mfaError(response, httptest.NewRequest(http.MethodPost, "/auth/mfa/enrollment/confirm", nil), item.err)
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), item.code) {
+			t.Errorf("%v: status=%d body=%s, want 400 %s", item.err, response.Code, response.Body.String(), item.code)
+		}
 	}
 }
 

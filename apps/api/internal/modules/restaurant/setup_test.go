@@ -207,6 +207,22 @@ func TestSetupTablesRejectsDuplicateCodesAndInvalidBranch(t *testing.T) {
 	}
 }
 
+func TestOrganizationSetupLeavesNewTableCodesForAllocation(t *testing.T) {
+	tables := SetupTablesInput{
+		Zones: []SetupZoneInput{{Code: "MAIN", Name: "Main"}},
+		Tables: []SetupTableInput{
+			{Code: "TABLE_2", Name: "Kept", ZoneCode: "MAIN"},
+			{Name: "New", ZoneCode: "MAIN"},
+		},
+	}
+	if err := tables.normalize(""); err != nil {
+		t.Fatal(err)
+	}
+	if tables.Tables[0].Code != "TABLE_2" || tables.Tables[1].Code != "" {
+		t.Fatalf("explicit code must survive and new code must remain unset: %+v", tables.Tables)
+	}
+}
+
 func TestSetupMutationRequiresIdempotencyKey(t *testing.T) {
 	if err := validateSetupIdempotencyKey(""); !errors.Is(err, ErrInput) {
 		t.Fatalf("empty key: got %v, want ErrInput", err)

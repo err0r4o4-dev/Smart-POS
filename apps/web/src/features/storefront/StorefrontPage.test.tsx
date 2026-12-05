@@ -489,6 +489,7 @@ it('keeps table QR context through cart review and submission', async () => {
   fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
     target: { value: '0800000000' },
   });
+  fireEvent.click(screen.getByRole('radio', { name: 'ชำระเงินที่ร้าน' }));
   fireEvent.click(screen.getByRole('checkbox'));
   fireEvent.click(
     screen.getByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' }),
@@ -614,15 +615,14 @@ it('retries an uncertain order with the same body, token and idempotency key', a
       target: { value: 'ลูกค้าทดสอบ' },
     },
   );
-  expect(
-    screen.getByRole('checkbox', {
-      name: /ฉันเข้าใจว่ารายการที่ติดตามสต็อกจะถูกกันหลังส่งออเดอร์สำเร็จ/,
-    }),
-  ).toBeRequired();
+  const payment = screen.getByRole('radio', { name: 'ชำระเงินที่ร้าน' });
+  const consent = screen.getByRole('checkbox');
+  expect(consent).toBeRequired();
   fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
     target: { value: '0812345678' },
   });
-  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(payment);
+  fireEvent.click(consent);
   fireEvent.click(
     screen.getByRole('button', { name: 'ยืนยันและส่งคำสั่งซื้อ' }),
   );

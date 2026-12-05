@@ -25,7 +25,7 @@ it('offers verification recovery without repeating an uncertain registration', (
     </BrowserRouter>,
   );
   expect(
-    screen.getByRole('link', { name: /already registered.*verification/i }),
+    screen.getByRole('link', { name: /resend verification email/i }),
   ).toHaveAttribute('href', '/verify-email');
 });
 

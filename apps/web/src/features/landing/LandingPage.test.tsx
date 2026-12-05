@@ -296,8 +296,14 @@ it('provides the reference footer without a duplicate language selector', () => 
     expect(footer.getByRole('heading', { name })).toBeVisible();
   expect(footer.getByRole('link', { name: 'สมัครร้านค้า' })).toHaveAttribute(
     'href',
-    '/#for-merchants',
+    '/merchants',
   );
+  expect(
+    footer.getByRole('link', { name: 'วิธีใช้งานร้านค้า' }),
+  ).toHaveAttribute('href', '/merchants#guide');
+  expect(
+    footer.getByRole('link', { name: 'แพ็กเกจและค่าบริการ' }),
+  ).toHaveAttribute('href', '/merchants/pricing');
   expect(footer.getByRole('link', { name: 'หมวดหมู่อาหาร' })).toHaveAttribute(
     'href',
     '#landing-categories',

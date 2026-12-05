@@ -119,7 +119,9 @@
   min-width: 0;
 }
 
-.setup-page > .setup-existing-card,
+.setup-page > .setup-plan-banner,
+.setup-existing-card,
+.setup-page > .setup-plan-banner,
 .setup-page > .tenant-error,
 .setup-page > .setup-layout {
   width: 100%;
@@ -330,7 +332,8 @@
   stroke-width: 3;
 }
 
-/* Existing Organization Banner */
+/* Selected Plan & Existing Organization Banners */
+.setup-plan-banner,
 .setup-existing-card {
   display: flex;
   align-items: center;
@@ -342,11 +345,14 @@
   border-radius: 16px;
 }
 
+.setup-plan-banner p,
+.setup-plan-banner strong,
 .setup-existing-card p,
 .setup-existing-card strong {
   margin: 0;
 }
 
+.setup-plan-banner p,
 .setup-existing-card p {
   margin-top: 4px;
   color: var(--text-strong);
@@ -359,6 +365,17 @@
   gap: 8px;
 }
 
+.setup-plan-banner-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.setup-plan-banner-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 /* Single-column Layout */
 .setup-layout {
   display: grid;
@@ -1207,6 +1224,7 @@
     display: none;
   }
 
+  .setup-plan-banner,
   .setup-existing-card,
   .setup-card-heading,
   .setup-actions {

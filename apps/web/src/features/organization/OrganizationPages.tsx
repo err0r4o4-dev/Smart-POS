@@ -81,6 +81,14 @@ import { getMFAStatus } from '../auth/mfa-api';
 import { authLink } from '../auth/auth-destination';
 import { MFARequiredState } from './MFARequiredState';
 import {
+  findMerchantPlan,
+  merchantSetupWithPlanPath,
+  parseBillingCycle,
+  parseMerchantPlan,
+  type BillingCycle,
+  type MerchantPlanId,
+} from '../landing/merchant-plans';
+import {
   CreationRecoveryError,
   finishCreation,
   reserveCreationKey,
@@ -727,6 +735,8 @@ export function SetupPage() {
   const tenant = useOrganization();
   const [params] = useSearchParams();
   const fromDiningTables = params.get('returnTo') === paths.diningTables;
+  const selectedPlanId = parseMerchantPlan(params.get('plan'));
+  const billingCycle = parseBillingCycle(params.get('billing'));
   const scope = JSON.stringify([
     state.session?.user.id ?? null,
     tenant.context?.organization?.id ?? null,
@@ -734,10 +744,30 @@ export function SetupPage() {
     tenant.context?.membership.role ?? null,
     fromDiningTables,
   ]);
-  return <ScopedSetupPage key={scope} fromDiningTables={fromDiningTables} />;
+  return (
+    <ScopedSetupPage
+      key={scope}
+      fromDiningTables={fromDiningTables}
+      selectedPlanId={selectedPlanId}
+      billingCycle={billingCycle}
+    />
+  );
 }
 
-function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
+function ScopedSetupPage({
+  fromDiningTables,
+  selectedPlanId,
+  billingCycle,
+}: {
+  fromDiningTables: boolean;
+  selectedPlanId: MerchantPlanId | null;
+  billingCycle: BillingCycle;
+}) {
+  const selectedPlan = selectedPlanId ? findMerchantPlan(selectedPlanId) : null;
+  const setupDestination = merchantSetupWithPlanPath(
+    selectedPlanId,
+    billingCycle,
+  );
   const { t, localize } = useLanguage();
   const { state } = useAuth();
   const tenant = useOrganization();
@@ -884,12 +914,12 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         <Card className="tenant-page">
           <h1>{t('organization.setUpStore')}</h1>
           <p>{t('organization.signInToSetUpStore')}</p>
-          <Link className="button" to="/login?returnTo=%2Fsetup">
+          <Link className="button" to={authLink(paths.login, setupDestination)}>
             {t('auth.signIn')}
           </Link>
           <Link
             className="button button-secondary"
-            to="/register?returnTo=%2Fsetup"
+            to={authLink(paths.register, setupDestination)}
           >
             {t('organization.registerAccount')}
           </Link>
@@ -897,14 +927,21 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
       </main>
     );
   if (state.session.user.email_verified === false)
-    return <Navigate to={authLink(paths.verifyEmail, paths.setup)} replace />;
+    return (
+      <Navigate to={authLink(paths.verifyEmail, setupDestination)} replace />
+    );
   if (tenant.loading)
     return (
       <main className="setup-page-wrapper">
         <Loading>{t('organization.checkingStoreModeAndAccess')}</Loading>
       </main>
     );
-  if (tenant.errorCode === 'MFA_REQUIRED') return <MFARequiredState />;
+  if (tenant.errorCode === 'MFA_REQUIRED')
+    return (
+      <MFARequiredState
+        returnTo={selectedPlanId ? setupDestination : undefined}
+      />
+    );
   if (tenant.error)
     return (
       <main className="setup-page-wrapper">
@@ -1388,6 +1425,36 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           {t('organization.setupHeading')}
         </h1>
 
+        {selectedPlan && (
+          <Card
+            className="setup-plan-banner"
+            aria-label={t('merchants.selectedPlanLabel')}
+          >
+            <div className="setup-plan-banner-copy">
+              <div className="setup-plan-banner-title">
+                <Tag tone="amber">{t('merchants.selectedPlanLabel')}</Tag>
+                <strong>
+                  {t('merchants.selectedPlanValue', {
+                    plan: t(selectedPlan.nameKey),
+                    billing: t(
+                      billingCycle === 'yearly'
+                        ? 'merchants.billingYearly'
+                        : 'merchants.billingMonthly',
+                    ),
+                  })}
+                </strong>
+              </div>
+              <p>{t('merchants.setupSelectedPlanTrialNote')}</p>
+            </div>
+            <Link
+              className="button button-secondary"
+              to={`${paths.merchantPricing}?billing=${billingCycle}`}
+            >
+              {t('merchants.selectedPlanChange')}
+            </Link>
+          </Card>
+        )}
+
         {tenant.organizations.length > 0 && !tenant.context && (
           <Card className="setup-existing-card">
             <div>
@@ -1604,11 +1671,16 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                       message={`${localize(error)}${rotationUncertain ? ` ${t('organization.setupRotationUncertain')}` : ''}`}
                     />
                   )}
-                  {recovery === 'mfa' && <MFARequiredState newTab />}
+                  {recovery === 'mfa' && (
+                    <MFARequiredState
+                      newTab
+                      returnTo={selectedPlanId ? setupDestination : undefined}
+                    />
+                  )}
                   {recovery === 'signin' && (
                     <Link
                       className="button button-secondary"
-                      to="/login?returnTo=%2Fsetup"
+                      to={authLink(paths.login, setupDestination)}
                     >
                       {t('mfa.signin')}
                     </Link>

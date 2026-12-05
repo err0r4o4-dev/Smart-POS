@@ -190,6 +190,7 @@ const mocks = vi.hoisted(() => ({
   storefrontRequest: vi.fn(),
   refresh: vi.fn(),
   select: vi.fn(),
+  authStatus: 'authenticated' as 'authenticated' | 'anonymous',
   storeMode: 'multi' as 'single' | 'multi',
   role: 'OWNER' as string | null,
   userID: 'user',
@@ -205,17 +206,20 @@ const nativeRevokeObjectURL = URL.revokeObjectURL;
 
 vi.mock('../../app/AuthProvider', () => ({
   useAuth: () => ({
-    state: {
-      status: 'authenticated',
-      session: {
-        user: {
-          id: mocks.userID,
-          email: 'owner@example.test',
-          display_name: 'Owner',
-        },
-        csrf_token: 'csrf',
-      },
-    },
+    state:
+      mocks.authStatus === 'authenticated'
+        ? {
+            status: 'authenticated',
+            session: {
+              user: {
+                id: mocks.userID,
+                email: 'owner@example.test',
+                display_name: 'Owner',
+              },
+              csrf_token: 'csrf',
+            },
+          }
+        : { status: 'anonymous', session: null },
   }),
 }));
 
@@ -253,6 +257,7 @@ beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto);
   sessionStorage.clear();
   mocks.mfaStatus.mockResolvedValue({ enabled: true, session_verified: true });
+  mocks.authStatus = 'authenticated';
   mocks.storeMode = 'multi';
   mocks.role = 'OWNER';
   mocks.context = null;
@@ -2383,4 +2388,41 @@ it('blocks legacy review when required profile fields are missing', async () => 
   expect(
     await screen.findByRole('button', { name: 'Open store' }),
   ).toBeDisabled();
+});
+
+it('displays selected plan and 30-day free trial banner in setup when plan parameters are present', () => {
+  const first = renderSetup(['/setup?plan=pro&billing=yearly']);
+
+  const banner = screen.getByRole('region', { name: 'แพ็กเกจที่เลือก' });
+  expect(within(banner).getByText('Pro · รายปี')).toBeVisible();
+  expect(
+    within(banner).getByText(
+      /ช่วง Pilot Program: หลังตั้งค่าร้านครบ 3 ขั้นตอน ระบบจะเปิดสิทธิ์ทดลองใช้งานฟรี 30 วัน/,
+    ),
+  ).toBeVisible();
+  expect(
+    within(banner).getByRole('link', { name: 'เปลี่ยนแพ็กเกจ' }),
+  ).toHaveAttribute('href', '/merchants/pricing?billing=yearly');
+
+  first.unmount();
+  renderSetup(['/setup?plan=unknown&billing=weekly']);
+  expect(
+    screen.queryByRole('region', { name: 'แพ็กเกจที่เลือก' }),
+  ).not.toBeInTheDocument();
+});
+
+it('preserves selected plan parameters in unauthenticated setup auth links', () => {
+  mocks.authStatus = 'anonymous';
+  renderSetup(['/setup?plan=pro&billing=yearly'], true);
+
+  expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    '/login?returnTo=%2Fsetup%3Fplan%3Dpro%26billing%3Dyearly',
+  );
+  expect(
+    screen.getByRole('link', { name: 'Register account' }),
+  ).toHaveAttribute(
+    'href',
+    '/register?returnTo=%2Fsetup%3Fplan%3Dpro%26billing%3Dyearly',
+  );
 });

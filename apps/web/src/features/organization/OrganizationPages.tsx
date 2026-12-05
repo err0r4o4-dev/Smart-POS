@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import {
@@ -14,6 +15,7 @@ import {
   Banknote,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   Coins,
@@ -59,6 +61,7 @@ import {
   completeSetup,
   createOrganization,
   getSetup,
+  restaurantBusinessType,
   saveSetupStep,
   type SetupOrdersInput,
   type SetupPaymentsInput,
@@ -71,6 +74,9 @@ import {
 } from './setup-api';
 import { validateStoreProfile, type ProfileErrors } from './setup-validation';
 import { ApiError } from '../../lib/api';
+import { organizationRequest } from '../../lib/organization-api';
+import type { ShopSettings } from '../../lib/storefront-api';
+import { foodCategories } from '../storefront/food-categories';
 import { getMFAStatus } from '../auth/mfa-api';
 import { authLink } from '../auth/auth-destination';
 import { MFARequiredState } from './MFARequiredState';
@@ -102,11 +108,22 @@ type SetupFormState = {
   orders: SetupOrdersInput;
 };
 
+const maxFoodCategories = 8;
+
+function setupStorefrontPath(orgID: string) {
+  return `/organizations/${encodeURIComponent(orgID)}/storefront`;
+}
+
+function getSetupStorefront(orgID: string, signal?: AbortSignal) {
+  return organizationRequest<ShopSettings | null>(setupStorefrontPath(orgID), {
+    signal,
+  });
+}
+
 const createSetupForm = (): SetupFormState => ({
   profile: {
     organization: {
       name: '',
-      business_type: 'RESTAURANT',
       contact_email: '',
       contact_phone: '',
       address: '',
@@ -282,10 +299,7 @@ function localReadiness(
 ): SetupReadinessItem[] {
   const incomplete: SetupReadinessItem[] = [];
   const profile = form.profile;
-  if (
-    Object.keys(validateStoreProfile(profile.organization)).length > 0 ||
-    profile.organization.business_type !== 'RESTAURANT'
-  )
+  if (Object.keys(validateStoreProfile(profile.organization)).length > 0)
     incomplete.push({
       key: 'profile',
       label: t('organization.metaProfile'),
@@ -326,6 +340,125 @@ function decimalValid(value: string) {
   return /^\d+(?:\.\d{1,2})?$/.test(value);
 }
 
+function SetupFoodCategories({
+  selected,
+  loading,
+  failed,
+  onChange,
+  onRetry,
+}: {
+  selected: string[];
+  loading: boolean;
+  failed: boolean;
+  onChange: (codes: string[]) => void;
+  onRetry: () => void;
+}) {
+  const { t } = useLanguage();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target))
+        setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open]);
+
+  const summary = selected.length
+    ? t('organization.setupFoodCategoriesSelected', { count: selected.length })
+    : t('organization.setupFoodCategoriesPlaceholder');
+
+  return (
+    <div
+      className="setup-food-categories"
+      ref={root}
+      onBlur={(event) => {
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }}
+    >
+      <span id={id + '-label'} className="setup-field-label">
+        {t('storefront.customer.foodCategories')}
+      </span>
+      <button
+        type="button"
+        ref={trigger}
+        className="setup-select-element setup-food-categories-trigger"
+        aria-labelledby={id + '-label ' + id + '-summary'}
+        aria-expanded={open}
+        aria-controls={id + '-options'}
+        onClick={() => setOpen(!open)}
+      >
+        <span id={id + '-summary'}>{summary}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      <div
+        id={id + '-options'}
+        className="setup-food-categories-panel"
+        hidden={!open}
+      >
+        {loading ? (
+          <Loading>{t('storefront.loadingSettings')}</Loading>
+        ) : failed ? (
+          <div className="setup-retry" role="status">
+            <span>{t('organization.setupFoodCategoriesLoadFailed')}</span>
+            <Button
+              type="button"
+              className="button-secondary"
+              onClick={() => {
+                trigger.current?.focus();
+                onRetry();
+              }}
+            >
+              {t('organization.setupRetry')}
+            </Button>
+          </div>
+        ) : (
+          <fieldset
+            aria-labelledby={id + '-label'}
+            className="setup-food-categories-options"
+          >
+            {foodCategories.map(({ code, label }) => {
+              const checked = selected.includes(code);
+              return (
+                <label key={code}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!checked && selected.length >= maxFoodCategories}
+                    onChange={() =>
+                      onChange(
+                        checked
+                          ? selected.filter((value) => value !== code)
+                          : [...selected, code],
+                      )
+                    }
+                  />
+                  {t(label)}
+                </label>
+              );
+            })}
+          </fieldset>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SetupStepFields({
   step,
   form,
@@ -335,6 +468,7 @@ function SetupStepFields({
   savedTableCount,
   profileErrors,
   onValidateProfile,
+  foodCategoryField,
 }: {
   step: number;
   form: SetupFormState;
@@ -347,6 +481,7 @@ function SetupStepFields({
   savedTableCount: number;
   profileErrors: ProfileErrors;
   onValidateProfile: () => void;
+  foodCategoryField?: ReactNode;
 }) {
   const profile = form.profile;
   const { t } = useLanguage();
@@ -375,6 +510,7 @@ function SetupStepFields({
           />
         </div>
         <div className="setup-form-grid">
+          {foodCategoryField}
           <SetupInput
             label={t('organization.setupStorePhone')}
             value={profile.organization.contact_phone}
@@ -609,6 +745,9 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<SetupFormState>(createSetupForm);
   const [savedTableCount, setSavedTableCount] = useState(0);
+  const [foodCategoryDraft, setFoodCategoryDraft] = useState<string[] | null>(
+    null,
+  );
   const [step, setStep] = useState<SetupStepIndex>(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -640,8 +779,9 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
   }, []);
   const [hydratedScope, setHydratedScope] = useState('');
   const [isDirty, setIsDirty] = useState(false);
+  const selectedOrganization = tenant.context?.organization;
   const orgID =
-    tenant.context?.organization?.id ?? createdContext?.organizationID ?? '';
+    selectedOrganization?.id ?? createdContext?.organizationID ?? '';
   const branchID = fromDiningTables
     ? ''
     : tenant.branchID || createdContext?.branchID || '';
@@ -651,6 +791,28 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
       ? paths.dashboard
       : paths.settings;
   const setupContext = orgID ? { organizationID: orgID, branchID } : null;
+  const storefrontQueryKey = [
+    'tenant',
+    state.session?.user.id,
+    orgID,
+    branchID,
+    'setup-storefront',
+  ];
+  const storefrontQuery = useQuery({
+    queryKey: storefrontQueryKey,
+    queryFn: ({ signal }) => getSetupStorefront(orgID, signal),
+    enabled:
+      state.status === 'authenticated' &&
+      state.session.user.email_verified !== false &&
+      !!selectedOrganization?.id &&
+      tenant.context?.membership.role === 'OWNER' &&
+      (!selectedOrganization.business_type ||
+        selectedOrganization.business_type === restaurantBusinessType) &&
+      step === 0,
+    retry: false,
+  });
+  const selectedFoodCategories =
+    foodCategoryDraft ?? storefrontQuery.data?.category_codes ?? [];
   const setupQuery = useQuery({
     queryKey: ['restaurant-setup', state.session?.user.id, orgID, branchID],
     queryFn: ({ signal }) => getSetup(setupContext!, signal),
@@ -824,9 +986,10 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
       if (firstError) return t(`organization.${firstError}`);
       const { organization } = form.profile;
       if (!organization.name.trim()) return t('organization.setupNameRequired');
-      if (!organization.business_type.trim())
-        return t('organization.setupTypeRequired');
-      if (organization.business_type !== 'RESTAURANT')
+      const storeType =
+        selectedOrganization?.business_type ||
+        setupQuery.data?.profile?.organization?.business_type;
+      if (storeType && storeType !== restaurantBusinessType)
         return t('organization.setupRestaurantOnly');
     }
     if (step === 0 && !Object.values(form.services.service_modes).some(Boolean))
@@ -933,11 +1096,11 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           throw new Error(
             t('organization.singleStoreModeDoesNotAllowAdditional'),
           );
-        const { name, business_type, contact_email, contact_phone, address } =
+        const { name, contact_email, contact_phone, address } =
           form.profile.organization;
         const payload = {
           name,
-          business_type,
+          business_type: restaurantBusinessType,
           contact_email,
           contact_phone,
           address,
@@ -993,13 +1156,24 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
           ? { location: form.profile.location }
           : {}),
       };
-      const sections: Array<{
-        key: Parameters<typeof saveSetupStep>[0];
-        payload: Parameters<typeof saveSetupStep>[1];
-      }> =
+      const sections: Array<
+        | {
+            key: Parameters<typeof saveSetupStep>[0];
+            payload: Parameters<typeof saveSetupStep>[1];
+          }
+        | { key: 'food-categories'; payload: string[] }
+      > =
         step === 0
           ? [
               { key: 'profile' as const, payload: profilePayload },
+              ...(foodCategoryDraft === null
+                ? []
+                : [
+                    {
+                      key: 'food-categories' as const,
+                      payload: foodCategoryDraft,
+                    },
+                  ]),
               { key: 'services' as const, payload: form.services },
               ...(form.services.service_modes.dine_in
                 ? [
@@ -1031,6 +1205,61 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         async (section, key) => {
           if (!activeRef.current)
             throw new Error(t('organization.setupNoContext'));
+          if (section.key === 'food-categories') {
+            const { organizationID, branchID } = requestContext;
+            const storefront = await getSetupStorefront(organizationID);
+            if (!activeRef.current) return;
+            const savedCodes = storefront?.category_codes ?? [];
+            const categoryCodes = section.payload;
+            const result =
+              savedCodes.length === categoryCodes.length &&
+              categoryCodes.every((code) => savedCodes.includes(code))
+                ? storefront
+                : await organizationRequest<ShopSettings>(
+                    setupStorefrontPath(organizationID),
+                    {
+                      method: 'PUT',
+                      csrf: state.session.csrf_token,
+                      body: {
+                        slug: storefront?.slug ?? '',
+                        name: storefront?.name ?? cleanOrg.name,
+                        description: storefront?.description ?? '',
+                        contact_phone:
+                          storefront?.contact_phone ?? cleanOrg.contact_phone,
+                        pickup_instructions:
+                          storefront?.pickup_instructions ?? '',
+                        delivery_enabled:
+                          storefront?.delivery_enabled ??
+                          form.services.service_modes.delivery,
+                        shipping_fee: storefront?.shipping_fee ?? '0.00',
+                        terminal_id: storefront?.terminal_id ?? '',
+                        online_terminal_id:
+                          storefront?.online_terminal_id ?? '',
+                        published: storefront?.published ?? false,
+                        accepting_orders: storefront?.accepting_orders ?? false,
+                        revision: storefront?.revision ?? 0,
+                        category_codes: categoryCodes,
+                      },
+                    },
+                  );
+            if (!activeRef.current) return;
+            queryClient.setQueryData(
+              [
+                'tenant',
+                state.session.user.id,
+                organizationID,
+                branchID,
+                'setup-storefront',
+              ],
+              result,
+            );
+            if (result !== storefront)
+              void queryClient.invalidateQueries({
+                queryKey: ['tenant', state.session.user.id, organizationID],
+                refetchType: 'none',
+              });
+            return;
+          }
           if (section.key === 'tables') setIssuedTokens([]);
           let result: SetupState;
           try {
@@ -1062,6 +1291,7 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
         },
       );
       if (!activeRef.current) return;
+      if (step === 0) setFoodCategoryDraft(null);
       if (step === 0 && !tenant.context) {
         await tenant.refresh();
         if (!activeRef.current) return;
@@ -1322,6 +1552,20 @@ function ScopedSetupPage({ fromDiningTables }: { fromDiningTables: boolean }) {
                             promptPayAvailable={Boolean(
                               serverState?.capabilities.promptPay,
                             )}
+                            foodCategoryField={
+                              section === 0 && (
+                                <SetupFoodCategories
+                                  selected={selectedFoodCategories}
+                                  loading={
+                                    storefrontQuery.isFetching &&
+                                    storefrontQuery.data === undefined
+                                  }
+                                  failed={storefrontQuery.isError}
+                                  onChange={setFoodCategoryDraft}
+                                  onRetry={() => void storefrontQuery.refetch()}
+                                />
+                              )
+                            }
                           />
                         </section>
                       ))}

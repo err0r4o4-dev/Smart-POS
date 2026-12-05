@@ -228,6 +228,25 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	if err != nil || !result.Published {
 		return Settings{}, ErrNotFound
 	}
+	var ratings RatingSummary
+	err = tx.QueryRow(ctx, `
+		SELECT round(avg(rating), 1)::double precision, count(*)
+		FROM storefront_ratings WHERE organization_id=$1`, org).Scan(&ratings.AverageRating, &ratings.ReviewCount)
+	if err != nil {
+		return Settings{}, dbError(err)
+	}
+	rows, err := tx.Query(ctx, `
+  SELECT rating,comment,created_at FROM storefront_ratings
+  WHERE organization_id=$1 AND comment <> ''
+  ORDER BY created_at DESC,order_id DESC LIMIT 20`, org)
+	if err != nil {
+		return Settings{}, dbError(err)
+	}
+	result.RecentReviews, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PublicStoreReview])
+	if err != nil {
+		return Settings{}, dbError(err)
+	}
+	result.RatingSummary = &ratings
 	result.TerminalID = ""
 	result.OnlineTerminalID = ""
 	result.BranchID = ""

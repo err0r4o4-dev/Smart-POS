@@ -74,12 +74,11 @@ it('submits a rating with the existing tracking proof and displays the saved rat
     path.endsWith('/review') ? { rating: 4 } : completed,
   );
   view(undefined, true);
-  const score = await screen.findByRole('combobox', {
-    name: 'Rating from 1 to 5',
-  });
+  const score = await screen.findByRole('radio', { name: '4 out of 5' });
   const submit = screen.getByRole('button', { name: 'Submit rating' });
   expect(submit).toBeDisabled();
-  fireEvent.change(score, { target: { value: '4' } });
+  fireEvent.click(score);
+  expect(score).toBeChecked();
   fireEvent.click(submit);
   expect(await screen.findByText('Your rating: 4 / 5')).toBeVisible();
   expect(request).toHaveBeenCalledWith('/shop/review', {
@@ -88,6 +87,42 @@ it('submits a rating with the existing tracking proof and displays the saved rat
   expect(
     screen.queryByRole('button', { name: 'Submit rating' }),
   ).not.toBeInTheDocument();
+});
+
+it('keeps a written review after a failed submit and restores it from tracking after reload', async () => {
+  const completed = { ...order, status: 'COMPLETED', review_eligible: true };
+  const comment = 'อาหารยังอุ่นและรับง่าย';
+  let saved: { rating: number; comment: string } | undefined;
+  let attempts = 0;
+  request.mockImplementation(async (path: string) => {
+    if (path.endsWith('/track')) return { ...completed, review: saved };
+    if (++attempts === 1) throw new Error('Temporarily unavailable');
+    saved = { rating: 5, comment };
+    return saved;
+  });
+  const first = view(undefined, true);
+  const field = await screen.findByRole('textbox', {
+    name: 'Write your review (optional)',
+  });
+  fireEvent.change(field, { target: { value: '  ' + comment + '  ' } });
+  const send = screen.getByRole('button', { name: 'Submit review' });
+  expect(send).toBeDisabled();
+  fireEvent.click(screen.getByRole('radio', { name: '5 out of 5' }));
+  fireEvent.click(send);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Could not submit your review',
+  );
+  expect(field).toHaveValue('  ' + comment + '  ');
+  fireEvent.click(send);
+  const confirmation = await screen.findByText('Your rating: 5 / 5');
+  expect(within(confirmation.parentElement!).getByText(comment)).toBeVisible();
+  expect(request).toHaveBeenLastCalledWith('/shop/review', {
+    body: { order_id: 'order', access_token: token, rating: 5, comment },
+  });
+  first.unmount();
+  view(undefined, true);
+  expect(await screen.findByText(comment)).toBeVisible();
+  expect(screen.queryByRole('textbox')).toBeNull();
 });
 
 it('does not offer a rating before completion and shows an existing rating without an edit action', async () => {

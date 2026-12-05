@@ -1,17 +1,27 @@
 import { useRef, type KeyboardEvent } from 'react';
-import { Clock, Phone, Star, Store, Truck, Utensils } from 'lucide-react';
+import {
+  Clock,
+  MessageSquare,
+  Phone,
+  Star,
+  Store,
+  Truck,
+  Utensils,
+} from 'lucide-react';
 import { foodCategory } from './food-categories';
 import { useLanguage } from '../../app/language';
 import { moneyText } from '../../lib/pos-api';
-import type { ShopSettings } from '../../lib/storefront-api';
+import type {
+  PublicStoreReview,
+  ShopRatingSummary,
+  ShopSettings,
+} from '../../lib/storefront-api';
 import { ShopCoverImage } from './ShopCoverImage';
 import { hasValidRating, shopCoverImage } from './shop-art';
-import {
-  STOREFRONT_PROFILES,
-  enrichDirectoryEntry,
-  enrichShopSettings,
-} from './storefront-profiles';
-import { useShopDirectory } from './useShopDirectory';
+import { STOREFRONT_PROFILES, enrichShopSettings } from './storefront-profiles';
+import { ReviewStars } from './ReviewStars';
+import { StoreSampleReviews } from './StoreSampleReviews';
+import './shop-reviews.css';
 
 export type StoreTab = 'menu' | 'info' | 'reviews';
 const tabs: StoreTab[] = ['menu', 'info', 'reviews'];
@@ -20,29 +30,6 @@ const tabLabels = {
   info: 'storefront.customer.storeInfoTab',
   reviews: 'storefront.customer.storeReviewsTab',
 } as const;
-
-/** The public directory entry carries the business type and verified rating. */
-function useDirectoryEntry(slug?: string) {
-  const directory = useShopDirectory(slug !== undefined);
-  if (slug === undefined) return undefined;
-  // The hero must survive a missing or malformed directory response.
-  const entry = Array.isArray(directory.data)
-    ? directory.data.find((item) => item?.slug === slug)
-    : undefined;
-  if (entry) return enrichDirectoryEntry(entry);
-  const profile = STOREFRONT_PROFILES[slug];
-  return profile
-    ? {
-        slug,
-        name: slug,
-        accepting_orders: false,
-        category_codes: [...profile.category_codes],
-        average_rating: profile.average_rating,
-        review_count: profile.review_count,
-        cover_image_url: profile.cover_image_url,
-      }
-    : undefined;
-}
 
 export function StoreHero(
   props:
@@ -61,8 +48,8 @@ export function StoreHero(
   const store =
     'store' in props ? enrichShopSettings(props.slug, props.store) : undefined;
   const table = 'table' in props ? props.table : undefined;
-  const entry = useDirectoryEntry(slug);
-  const cover = shopCoverImage(store?.category_codes ?? entry?.category_codes);
+  const summary = store?.rating_summary;
+  const cover = shopCoverImage(store?.category_codes);
 
   return (
     <section
@@ -71,11 +58,7 @@ export function StoreHero(
     >
       <div className="customer-store-cover" data-store-slug={slug}>
         <ShopCoverImage
-          cover={
-            table?.cover_image_url ??
-            store?.cover_image_url ??
-            entry?.cover_image_url
-          }
+          cover={table?.cover_image_url ?? store?.cover_image_url}
           fallback={cover}
         />
       </div>
@@ -90,13 +73,13 @@ export function StoreHero(
           {table?.tableName && <p>{table.tableName}</p>}
           {store?.description && <p>{store.description}</p>}
           <div className="customer-store-meta">
-            {entry && hasValidRating(entry) && (
+            {summary && hasValidRating(summary) && (
               <span className="customer-shop-rating">
                 <Star size={15} aria-hidden="true" fill="currentColor" />
-                <strong>{entry.average_rating.toFixed(1)}</strong>
+                <strong>{summary.average_rating.toFixed(1)}</strong>
                 <span>
                   {t('landing.reviewCount', {
-                    count: entry.review_count.toLocaleString(language),
+                    count: summary.review_count.toLocaleString(language),
                   })}
                 </span>
               </span>
@@ -288,32 +271,98 @@ export function StoreInfoPanel({ store: rawStore }: { store: ShopSettings }) {
   );
 }
 
-export function StoreReviewsPanel({ slug }: { slug: string }) {
+export function StoreReviewsPanel({
+  summary,
+  recentReviews = [],
+  showSampleReviews,
+}: {
+  summary: ShopRatingSummary | undefined;
+  recentReviews?: PublicStoreReview[];
+  showSampleReviews: boolean;
+}) {
   const { t, language } = useLanguage();
-  const entry = useDirectoryEntry(slug);
+  const rating = summary && hasValidRating(summary) ? summary : undefined;
+  const empty = summary?.average_rating === null && summary.review_count === 0;
   return (
     <section
       id="store-panel-reviews"
       role="tabpanel"
       aria-labelledby="store-tab-reviews"
-      className="customer-store-panel"
+      tabIndex={0}
+      className="customer-store-panel store-reviews"
     >
-      {entry && hasValidRating(entry) ? (
-        <p className="customer-review-summary">
-          <Star size={22} aria-hidden="true" fill="currentColor" />
-          {t('storefront.customer.storeRatingSummary', {
-            average: entry.average_rating.toFixed(1),
-            count: entry.review_count.toLocaleString(language),
-          })}
-        </p>
-      ) : entry?.average_rating === null && entry.review_count === 0 ? (
-        <p className="customer-review-summary">
-          {t('storefront.customer.storeNoReviews')}
-        </p>
-      ) : null}
-      <p className="customer-review-note">
-        {t('storefront.customer.storeReviewsNote')}
-      </p>
+      <div className="store-reviews-score">
+        <h2>{t('storefront.customer.storeRatingHeading')}</h2>
+        {rating ? (
+          <div className="store-reviews-summary">
+            <p className="store-reviews-value">
+              <strong>{rating.average_rating.toFixed(1)}</strong>
+              <span> / 5</span>
+            </p>
+            <div className="store-reviews-details">
+              <ReviewStars rating={rating.average_rating} />
+              <p className="store-reviews-count">
+                {t('landing.reviewCount', {
+                  count: rating.review_count.toLocaleString(language),
+                })}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="store-reviews-empty">
+            <MessageSquare size={20} aria-hidden="true" />
+            {t(
+              empty
+                ? 'storefront.customer.storeNoReviews'
+                : 'storefront.customer.storeRatingUnavailable',
+            )}
+          </p>
+        )}
+      </div>
+      {(recentReviews.length > 0 || rating) && (
+        <section
+          className="store-written-reviews"
+          aria-labelledby="store-written-reviews-title"
+        >
+          <h3 id="store-written-reviews-title">
+            {t('storefront.customer.storeWrittenReviews')}
+          </h3>
+          {recentReviews.length > 0 ? (
+            <ul>
+              {recentReviews.map(
+                ({ rating: score, comment, created_at }, index) => (
+                  <li key={`${created_at}-${index}`}>
+                    <div className="store-written-review-meta">
+                      <strong>
+                        {t('storefront.customer.storeVerifiedReviewer')}
+                      </strong>
+                      <time dateTime={created_at}>
+                        {new Date(created_at).toLocaleDateString(
+                          language === 'th' ? 'th-TH' : 'en-GB',
+                          {
+                            dateStyle: 'medium',
+                            timeZone: 'Asia/Bangkok',
+                          },
+                        )}
+                      </time>
+                    </div>
+                    <div className="store-written-review-meta">
+                      <ReviewStars rating={score} />
+                      <span>
+                        {t('storefront.ratingOutOfFive', { rating: score })}
+                      </span>
+                    </div>
+                    <p>{comment}</p>
+                  </li>
+                ),
+              )}
+            </ul>
+          ) : (
+            <p>{t('storefront.customer.storeNoWrittenReviews')}</p>
+          )}
+        </section>
+      )}
+      {import.meta.env.DEV && showSampleReviews && <StoreSampleReviews />}
     </section>
   );
 }

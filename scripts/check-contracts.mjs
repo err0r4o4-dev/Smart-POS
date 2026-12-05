@@ -689,6 +689,23 @@ assert.equal(
     .data.$ref,
   '#/components/schemas/StorefrontCustomerReview',
 );
+assert.deepEqual(reviewInput.properties.comment, {
+  type: 'string',
+  maxLength: 1000,
+});
+const recordedReview = api.components.schemas.StorefrontCustomerReview;
+assert.deepEqual(recordedReview.required, ['rating']);
+assert.equal(recordedReview.properties.comment.maxLength, 1000);
+assert.equal(recordedReview.properties.created_at.format, 'date-time');
+const recentReviews =
+  api.components.schemas.StorefrontSettings.properties.recent_reviews;
+assert.equal(recentReviews.maxItems, 20);
+assert.equal(recentReviews.items.additionalProperties, false);
+assert.deepEqual(Object.keys(recentReviews.items.properties).sort(), [
+  'comment',
+  'created_at',
+  'rating',
+]);
 assert.deepEqual(trackingInput.required, ['order_id', 'access_token']);
 assert.equal(trackingInput.additionalProperties, false);
 assert.deepEqual(trackingInput.properties.access_token, {

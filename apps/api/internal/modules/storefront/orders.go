@@ -190,7 +190,7 @@ func (service *Service) Track(ctx context.Context, slug string, input TrackingIn
 	}
 	result.ReviewEligible = true
 	var review CustomerReview
-	err = tx.QueryRow(ctx, `SELECT rating FROM storefront_ratings WHERE organization_id=$1 AND order_id=$2`, org, input.OrderID).Scan(&review.Rating)
+	err = tx.QueryRow(ctx, `SELECT rating,comment,created_at FROM storefront_ratings WHERE organization_id=$1 AND order_id=$2`, org, input.OrderID).Scan(&review.Rating, &review.Comment, &review.CreatedAt)
 	if err == nil {
 		result.Review = &review
 	} else if !errors.Is(err, pgx.ErrNoRows) {

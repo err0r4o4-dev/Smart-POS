@@ -107,7 +107,7 @@ it('shows a directory rating, distinguishes zero reviews, and omits unavailable 
   expect(within(cards[2]).queryByText(/รีวิว|\/ 5/)).not.toBeInTheDocument();
 });
 
-it('enriches a known pilot store with baseline rating and categories on the home page', async () => {
+it('enriches a known pilot store with categories and keeps the unrated state on the home page', async () => {
   fetchMock.mockResolvedValueOnce({
     ok: true,
     json: async () => ({
@@ -127,8 +127,7 @@ it('enriches a known pilot store with baseline rating and categories on the home
   const card = within(
     await screen.findByRole('article', { name: 'เส้นซอยห้า' }),
   );
-  expect(card.getByText('4.7 / 5')).toBeVisible();
-  expect(card.getByText('98 รีวิว')).toBeVisible();
+  expect(card.getByText('ยังไม่มีรีวิว')).toBeVisible();
   expect(card.getByText('ก๋วยเตี๋ยว · อาหารทานเล่น')).toBeVisible();
 });
 

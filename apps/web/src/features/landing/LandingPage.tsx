@@ -408,13 +408,8 @@ function RecommendedShops() {
   const { state } = useAuth();
   const scope = useInterestScope();
   const isAuthenticated = state.status === 'authenticated';
-  const userID = isAuthenticated ? state.session?.user.id : undefined;
-  const sectionTitle = t(
-    isAuthenticated ? 'landing.myStoresTitle' : 'landing.nearbyTitle',
-  );
-  const publicDirectory = useShopDirectory(!isAuthenticated);
-  const myDirectory = useMyShopDirectory(userID);
-  const directory = isAuthenticated ? myDirectory : publicDirectory;
+  const sectionTitle = isAuthenticated ? t('landing.recommendedTitle') : t('landing.recommendedTitle');
+  const directory = useShopDirectory(!isAuthenticated);
   // Directory favorites have a separate key from the product favorites of any shop.
   const saved = useShopFavorites(':directory');
   const shops = [...(directory.data ?? [])]

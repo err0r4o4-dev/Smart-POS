@@ -419,7 +419,6 @@ it('shows the same four public recommendations in the same order after signing i
   expect(await shopLinks()).toEqual(guestLinks);
   expect(screen.getByRole('heading', { name: 'ร้านแนะนำ' })).toBeVisible();
   expect(
-  expect(
     within(screen.getByRole('region', { name: 'ร้านแนะนำ' })).getByRole(
       'link',
       {

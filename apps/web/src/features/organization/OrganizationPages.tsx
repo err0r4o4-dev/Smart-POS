@@ -78,7 +78,7 @@ import { ApiError } from '../../lib/api';
 import { organizationRequest } from '../../lib/organization-api';
 import type { ShopSettings } from '../../lib/storefront-api';
 import { foodCategories } from '../storefront/food-categories';
-import { getMFAStatus } from '../auth/mfa-api';
+// import { getMFAStatus } from '../auth/mfa-api';
 import { authLink } from '../auth/auth-destination';
 import { MFARequiredState } from './MFARequiredState';
 import {
@@ -869,7 +869,7 @@ function ScopedSetupPage({
   const queryClient = useQueryClient();
   const [form, setForm] = useState<SetupFormState>(createSetupForm);
   const [storefrontDraft, setStorefrontDraft] = useState<SetupStorefrontDraft>();
-  const [savedTableCount, setSavedTableCount] = useState(0);
+  // const [savedTableCount, setSavedTableCount] = useState(0);
   const [foodCategoryDraft, setFoodCategoryDraft] = useState<string[] | null>(
     null,
   );
@@ -1524,7 +1524,7 @@ function ScopedSetupPage({
               });
             return;
           }
-          if (section.key === 'tables') setIssuedTokens([]);
+          // if (section.key === 'tables') setIssuedTokens([]);
           let result: SetupState;
           try {
             result = await saveSetupStep(

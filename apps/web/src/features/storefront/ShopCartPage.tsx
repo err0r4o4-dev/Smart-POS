@@ -54,6 +54,8 @@ import {
   type PaymentMode,
 } from './shop-payment';
 import { rememberShopOrder } from './shop-saved-orders';
+import type { DeliveryPoint } from './delivery-point';
+import { DeliveryLocationPicker } from './DeliveryLocationPicker';
 
 // Page-specific presentation only.
 // Global header/footer, API, and tracking logic stay unchanged.
@@ -476,8 +478,8 @@ function CartContents({ slug }: { slug: string }) {
     recordOrderPlaced(
       {
         shopSlug: slug,
-        shopName: settings.data?.name ?? order.store_name,
-        categoryCodes: settings.data?.category_codes,
+        shopName: settings?.data?.name ?? order.store_name,
+        categoryCodes: settings?.data?.category_codes,
         items:
           Array.isArray(order.items) && order.items.length
             ? order.items
@@ -489,9 +491,9 @@ function CartContents({ slug }: { slug: string }) {
     cart.update([]);
     setRetryInput(null);
     setError(null);
-    if (onlinePayment) {
-      setSavedOrder(mode);
-      payment.mutate(mode);
+    if (chosenMode && chosenMode !== 'off') {
+      setSavedOrder(chosenMode);
+      payment.mutate(chosenMode);
       return;
     }
     finishOrder();

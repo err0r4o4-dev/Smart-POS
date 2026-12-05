@@ -5,6 +5,7 @@ export const restaurant = defineMessages({
     manageDiningTables: 'โต๊ะและ QR',
     manageDiningTablesDescription:
       'เพิ่มโต๊ะ แก้ชื่อหรือจำนวนที่นั่ง และออก QR สำหรับพิมพ์ติดโต๊ะ',
+    diningTableName: 'ชื่อโต๊ะ',
     diningTableSave: 'บันทึกโต๊ะ',
     diningTableSaved: 'บันทึกโต๊ะแล้ว',
     diningTableOrderLabel: 'ลำดับโต๊ะที่ {number}',
@@ -23,6 +24,7 @@ export const restaurant = defineMessages({
     tableQRDownloadFor: 'ดาวน์โหลด QR สำหรับโต๊ะ {code}',
     tableQRDownload: 'ดาวน์โหลดภาพ QR',
     tableQRHide: 'ซ่อน QR',
+    tableQRClose: 'ปิด',
     diningTableDelete: 'ลบโต๊ะ',
     diningTableDeleteFor: 'ลบโต๊ะ {code}',
     diningTableDeleteConfirm: 'ลบโต๊ะ {name} หรือไม่',
@@ -177,6 +179,7 @@ export const restaurant = defineMessages({
     manageDiningTables: 'Tables and QR',
     manageDiningTablesDescription:
       'Add tables, edit names and seat counts, and issue printable QR codes.',
+    diningTableName: 'Table name',
     diningTableSave: 'Save table',
     diningTableSaved: 'Table saved.',
     diningTableOrderLabel: 'Table #{number}',
@@ -195,6 +198,7 @@ export const restaurant = defineMessages({
     tableQRDownloadFor: 'Download QR code for table {code}',
     tableQRDownload: 'Download QR image',
     tableQRHide: 'Hide QR',
+    tableQRClose: 'Close',
     diningTableDelete: 'Delete table',
     diningTableDeleteFor: 'Delete table {code}',
     diningTableDeleteConfirm: 'Delete table {name}?',

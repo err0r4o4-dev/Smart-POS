@@ -1,6 +1,6 @@
 import { render } from '../../test/render';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api';
 import {
@@ -422,6 +422,44 @@ const menuItem = {
     { id: 'variant-a', name: 'ปกติ', selling_price: '50.00', currency: 'THB' },
   ],
 };
+it('sends a replacement photo when saving an existing menu item', async () => {
+  const product = { ...menuItem, variants: [], has_menu_image: true };
+  mocks.query.mockReturnValue({ data: product, isPending: false });
+  mocks.request.mockReset().mockResolvedValueOnce({ ...product, revision: 4 });
+  const close = vi.fn();
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({
+    width: 10, height: 10, close,
+  }));
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+  canvas.mockReturnValue({ fillRect: vi.fn(), drawImage: vi.fn() });
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+    .mockReturnValue('data:image/jpeg;base64,cGhvdG8=');
+  try {
+    mount(
+      <Routes>
+        <Route path="/menu/:id/edit" element={<ProductEditorPage edit />} />
+      </Routes>,
+      '/menu/product-a/edit',
+    );
+    const preview = () => screen.getByRole('img', { name: 'ตัวอย่างรูปอาหาร' });
+    expect(preview()).toHaveAttribute('src', expect.stringContaining('/products/product-a/image'));
+    fireEvent.change(screen.getByLabelText('เลือกรูปอาหาร'), {
+      target: { files: [new File(['photo'], 'food.webp', { type: 'image/webp' })] },
+    });
+    await waitFor(() => expect(preview()).toHaveAttribute('src', 'data:image/jpeg;base64,cGhvdG8='));
+    fireEvent.click(screen.getByRole('button', { name: 'บันทึกสินค้า' }));
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledWith(
+      '/products/product-a',
+      'PATCH',
+      expect.objectContaining({ revision: 3, menu_image: 'cGhvdG8=' }),
+    ));
+    await waitFor(() => expect(preview()).toHaveAttribute('src', expect.stringContaining('revision=4')));
+  } finally {
+    encode.mockRestore();
+    canvas.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 const listing = {
   variant_id: 'variant-a',
   product_name: 'ข้าวผัด',

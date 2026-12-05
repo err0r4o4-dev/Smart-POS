@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import Swal from 'sweetalert2';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
@@ -13,8 +13,6 @@ import {
   Plus,
   QrCode,
   Save,
-
-  X,
 } from 'lucide-react';
 import { useAuth } from '../../app/AuthProvider';
 import { useLanguage } from '../../app/language';
@@ -92,14 +90,30 @@ function DiningTables({
   });
   const [draft, setDraft] = useState<Draft>(empty);
   const [formOpen, setFormOpen] = useState(false);
-  const [issued, setIssued] = useState<IssuedTableQRToken[]>([]);
+  const [qrTable, setQRTable] = useState<Table | null>(null);
+  const [issued, setIssued] = useState<IssuedTableQRToken | null>(null);
   const [downloadingID, setDownloadingID] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<unknown>();
   const locked = useRef(false);
   const mounted = useRef(true);
-  const form = useRef<HTMLFormElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogTrigger = useRef<HTMLButtonElement>(null);
+  const dialogTitleID = useId();
+  const dialogOpen = formOpen || !!qrTable;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialogOpen && dialog && !dialog.open) {
+      dialog.showModal();
+    } else if (!dialogOpen && dialog?.open) {
+      dialog.close();
+      const trigger = dialogTrigger.current;
+      if (trigger?.isConnected && !trigger.disabled) trigger.focus();
+      else heading.current?.focus();
+    }
+  }, [dialogOpen]);
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -138,8 +152,6 @@ function DiningTables({
     locked.current = true;
     setPending(true);
     setSaved(false);
-    if (rotateQR)
-      setIssued((items) => items.filter((item) => item.code !== input.code));
     try {
       const result = await organizationRequest<SavedTable>(path, {
         method: 'PUT',
@@ -162,12 +174,7 @@ function DiningTables({
         }),
       );
       const returnedQR = result.issued_qr;
-      if (rotateQR && returnedQR) {
-        setIssued((items) => [
-          ...items.filter((item) => item.code !== returnedQR.code),
-          returnedQR,
-        ]);
-      }
+      if (rotateQR && returnedQR) setIssued(returnedQR);
       setDraft(empty);
       if (!rotateQR) setFormOpen(false);
       setSaved(true);
@@ -179,7 +186,6 @@ function DiningTables({
       if (mounted.current) setPending(false);
     }
   }
-
 
   async function deleteTable(table: Table) {
     const result = await Swal.fire({
@@ -206,7 +212,6 @@ function DiningTables({
       client.setQueryData<Table[]>(key, (tables) =>
         (tables ?? []).filter((t) => t.code !== table.code),
       );
-      setIssued((items) => items.filter((item) => item.code !== table.code));
       if (draft.code === table.code) {
         setDraft(empty);
         setFormOpen(false);
@@ -228,7 +233,7 @@ function DiningTables({
   async function reload() {
     const result = await query.refetch();
     if (!mounted.current || !result.isSuccess) return;
-    setDraft(empty);
+    closeDialog();
     setError(undefined);
   }
 
@@ -246,6 +251,76 @@ function DiningTables({
     void save({ name: trimmedName });
   }
 
+  function closeDialog() {
+    setDraft(empty);
+    setFormOpen(false);
+    setQRTable(null);
+    setIssued(null);
+  }
+
+  const qrCode = qrTable
+    ? formatTableCode(
+        qrTable.code,
+        (query.data?.findIndex((table) => table.code === qrTable.code) ?? -1) +
+          1 || undefined,
+      )
+    : '';
+  const qrCard =
+    issued && qrTable
+      ? buildTableQRCard(origin, organization, issued, qrCode)
+      : null;
+  const tableForm = (
+    <form className="settings-card dining-table-form-card" onSubmit={submit}>
+      <h2 className="settings-card-title" id={dialogTitleID}>
+        {t(draft.revision ? 'restaurant.editTable' : 'restaurant.addTable')}
+      </h2>
+      <fieldset disabled={pending || !!error}>
+        {draft.revision && draft.code && (
+          <p className="settings-help dining-table-editing-code">
+            {t('restaurant.tableCode')}:{' '}
+            <span className="dining-table-code-badge">
+              {formatTableCode(draft.code)}
+            </span>
+          </p>
+        )}
+        <label className="settings-field-group">
+          <span className="settings-label">
+            {t('restaurant.diningTableName')}
+          </span>
+          <input
+            className="settings-input"
+            name="name"
+            required
+            maxLength={100}
+            value={draft.name}
+            onChange={(event) =>
+              setDraft({ ...draft, name: event.target.value })
+            }
+          />
+        </label>
+      </fieldset>
+      <div className="dining-table-actions dining-table-form-actions">
+        <Button
+          className="button-secondary"
+          disabled={pending}
+          onClick={closeDialog}
+        >
+          {t('common.cancel')}
+        </Button>
+        <Button
+          type="submit"
+          className="dining-table-submit-btn"
+          disabled={
+            pending || !!error || query.isFetching || !draft.name.trim()
+          }
+        >
+          <Save size={15} aria-hidden="true" />
+          <span>{t('restaurant.diningTableSave')}</span>
+        </Button>
+      </div>
+    </form>
+  );
+
   return (
     <div className="settings-page dining-tables standard-settings">
       <StandardPageHeader
@@ -260,8 +335,8 @@ function DiningTables({
           retry={() => void query.refetch()}
         />
       )}
-      {requiresMFA && <MFARequiredState newTab />}
-      {(error || (requiresMFA && query.isError)) && (
+      {requiresMFA && !dialogOpen && <MFARequiredState newTab />}
+      {!dialogOpen && (error || (requiresMFA && query.isError)) && (
         <div className="dining-tables-feedback">
           {Boolean(error) && (
             <p className="settings-toast settings-toast-error" role="alert">
@@ -278,14 +353,8 @@ function DiningTables({
           </Button>
         </div>
       )}
-      {saved && (
-        <p className="settings-toast settings-toast-success" role="status">
-          <CheckCircle2 size={16} aria-hidden="true" />
-          <span>{t('restaurant.diningTableSaved')}</span>
-        </p>
-      )}
       {query.data && !query.isError && (
-        <div className={`dining-tables-layout${formOpen ? "" : " is-form-closed"}`}>
+        <div className="dining-tables-layout">
           <section
             className="settings-card"
             aria-labelledby="dining-table-list"
@@ -296,7 +365,12 @@ function DiningTables({
                   <LayoutGrid size={18} />
                 </span>
                 <div>
-                  <h2 id="dining-table-list" className="settings-card-title">
+                  <h2
+                    ref={heading}
+                    tabIndex={-1}
+                    id="dining-table-list"
+                    className="settings-card-title"
+                  >
                     {t('restaurant.tablesTitle')}
                   </h2>
                 </div>
@@ -307,7 +381,9 @@ function DiningTables({
                 </span>
                 <Button
                   disabled={pending || !!error}
-                  onClick={() => {
+                  aria-haspopup="dialog"
+                  onClick={(event) => {
+                    dialogTrigger.current = event.currentTarget;
                     setDraft(empty);
                     setFormOpen(true);
                   }}
@@ -326,17 +402,6 @@ function DiningTables({
                   draft.revision === table.revision &&
                   draft.code === table.code;
                 const displayCode = formatTableCode(table.code, index + 1);
-                const issuedToken = issued.find(
-                  (item) => item.code === table.code,
-                );
-                const qrCard = issuedToken
-                  ? buildTableQRCard(
-                      origin,
-                      organization,
-                      issuedToken,
-                      formatTableCode(table.code),
-                    )
-                  : null;
                 return (
                   <li
                     key={table.code}
@@ -351,7 +416,6 @@ function DiningTables({
                           <span className="dining-table-code-badge">
                             {displayCode}
                           </span>
-
                         </p>
                       </div>
                       <div className="dining-table-actions">
@@ -361,12 +425,11 @@ function DiningTables({
                           aria-label={t('restaurant.editCode', {
                             code: table.code,
                           })}
-                          onClick={() => {
+                          aria-haspopup="dialog"
+                          onClick={(event) => {
+                            dialogTrigger.current = event.currentTarget;
                             setDraft(table);
                             setFormOpen(true);
-                            form.current
-                              ?.querySelector<HTMLInputElement>('[name="name"]')
-                              ?.focus();
                           }}
                         >
                           <Pencil size={14} aria-hidden="true" />
@@ -378,7 +441,13 @@ function DiningTables({
                           aria-label={t('restaurant.diningTableReplaceFor', {
                             code: displayCode,
                           })}
-                          onClick={() => void save(table, true)}
+                          aria-haspopup="dialog"
+                          onClick={(event) => {
+                            if (locked.current) return;
+                            dialogTrigger.current = event.currentTarget;
+                            setQRTable(table);
+                            void save(table, true);
+                          }}
                         >
                           <QrCode size={14} aria-hidden="true" />
                           <span>
@@ -398,129 +467,92 @@ function DiningTables({
                         </Button>
                       </div>
                     </div>
-                    {qrCard && (
-                      <div className="dining-table-qr-inline">
-                        {localOnly && (
-                          <p className="table-qr-local-banner" role="status">
-                            <Info size={16} aria-hidden="true" />
-                            <span>{t('restaurant.tableQRLocalOnly')}</span>
-                          </p>
-                        )}
-                        <div className="dining-table-qr-body">
-                          <img
-                            className="dining-table-qr-image"
-                            src={qrCard.image}
-                            alt={t('restaurant.tableQRImage', {
-                              code: qrCard.code,
-                            })}
-                          />
-                          <div className="dining-table-qr-meta">
-                            <span className="dining-table-code-badge">
-                              {displayCode}
-                            </span>
-                            <div className="dining-table-actions">
-                              <button
-                                type="button"
-                                className="button button-secondary dining-table-btn"
-                                onClick={() => void handleDownload(qrCard)}
-                                disabled={downloadingID === qrCard.id}
-                                aria-label={t('restaurant.tableQRDownloadFor', {
-                                  code: qrCard.code,
-                                })}
-                              >
-                                <Download size={14} aria-hidden="true" />
-                                <span>{t('restaurant.tableQRDownload')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                className="button button-secondary dining-table-btn"
-                                aria-label={t('restaurant.tableQRHideFor', {
-                                  code: qrCard.code,
-                                })}
-                                onClick={() =>
-                                  setIssued((items) =>
-                                    items.filter(
-                                      (item) => item.code !== table.code,
-                                    ),
-                                  )
-                                }
-                              >
-                                <X size={14} aria-hidden="true" />
-                                <span>{t('restaurant.tableQRHide')}</span>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </li>
                 );
               })}
             </ul>
           </section>
-          {formOpen && <form
-            className="settings-card dining-table-form-card"
-            ref={form}
-            onSubmit={submit}
-          >
-            <div className="settings-card-header">
-              <span className="settings-card-icon" aria-hidden="true">
-                {draft.revision ? <Pencil size={18} /> : <Plus size={18} />}
-              </span>
-              <div>
-                <h2 className="settings-card-title">
-                  {t(
-                    draft.revision
-                      ? 'restaurant.editTable'
-                      : 'restaurant.addTable',
-                  )}
-                </h2>
-                <p className="settings-card-subtitle">
-                  {t('restaurant.name')} · {t('restaurant.seats')}
-                </p>
-              </div>
-            </div>
-            <fieldset disabled={pending || !!error}>
-              {draft.revision && draft.code && (
-                <p className="settings-help dining-table-editing-code">
-                  {t('restaurant.tableCode')}:{' '}
-                  <span className="dining-table-code-badge">
-                    {draft.code}
-                  </span>
-                </p>
-              )}
-              <label className="settings-field-group">
-                <span className="settings-label">{t('restaurant.name')}</span>
-                <input
-                  className="settings-input"
-                  name="name"
-                  required
-                  maxLength={100}
-                  value={draft.name}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </label>
-
-              <div className="dining-table-actions dining-table-form-actions">
-                <Button
-                  type="submit"
-                  className="dining-table-submit-btn"
-                  disabled={query.isFetching || !draft.name.trim()}
-                >
-                  <Save size={15} aria-hidden="true" />
-                  <span>{t('restaurant.diningTableSave')}</span>
-                </Button>
-                <Button
-                    className="button-secondary"
-                    onClick={() => { setDraft(empty); setFormOpen(false); }}
-                  >
-                    {t('common.cancel')}
-                  </Button>
-              </div>
-            </fieldset>
-          </form>}
         </div>
       )}
+      <dialog
+        ref={dialogRef}
+        className="dining-table-dialog"
+        aria-labelledby={dialogTitleID}
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!locked.current) closeDialog();
+        }}
+      >
+        {dialogOpen && (
+          <>
+            {requiresMFA && <MFARequiredState newTab />}
+            {Boolean(error) && (
+              <div className="dining-tables-feedback">
+                <p className="settings-toast settings-toast-error" role="alert">
+                  {t('restaurant.diningTableSaveUnconfirmed')}
+                </p>
+                <Button
+                  className="button-secondary"
+                  disabled={query.isFetching}
+                  onClick={() => void reload()}
+                >
+                  {t('restaurant.availabilityReload')}
+                </Button>
+              </div>
+            )}
+            {formOpen && tableForm}
+            {qrTable && (
+              <div className="dining-table-qr-content">
+                <h2 className="settings-card-title" id={dialogTitleID}>
+                  {t('restaurant.tableQRImage', { code: qrCode })}
+                </h2>
+                {pending && <Loading />}
+                {qrCard && !pending && (
+                  <>
+                    {localOnly && (
+                      <p className="table-qr-local-banner" role="status">
+                        <Info size={16} aria-hidden="true" />
+                        <span>{t('restaurant.tableQRLocalOnly')}</span>
+                      </p>
+                    )}
+                    <img
+                      className="dining-table-qr-image"
+                      src={qrCard.image}
+                      alt={t('restaurant.tableQRImage', { code: qrCode })}
+                    />
+                  </>
+                )}
+                {!pending && !error && !qrCard && (
+                  <p role="alert">
+                    {t('restaurant.diningTableSaveUnconfirmed')}
+                  </p>
+                )}
+                <div className="dining-table-actions dining-table-form-actions">
+                  <Button
+                    className="button-secondary"
+                    disabled={pending}
+                    onClick={closeDialog}
+                  >
+                    {t('restaurant.tableQRClose')}
+                  </Button>
+                  {qrCard && !pending && (
+                    <Button
+                      onClick={() => void handleDownload(qrCard)}
+                      disabled={downloadingID === qrCard.id}
+                      aria-label={t('restaurant.tableQRDownloadFor', {
+                        code: qrCode,
+                      })}
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      <span>{t('restaurant.tableQRDownload')}</span>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </dialog>
     </div>
   );
 }

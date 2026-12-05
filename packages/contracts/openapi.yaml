@@ -23419,6 +23419,13 @@ components:
         - status
         - revision
       properties:
+        menu_image:
+          type:
+            - string
+            - 'null'
+          contentEncoding: base64
+          maxLength: 1398104
+          description: Optional base64 JPEG or PNG, up to 1 MiB decoded and 2048 pixels per side. Re-encoded as JPEG. Omission or null keeps the existing photo.
         name:
           type: string
           maxLength: 200

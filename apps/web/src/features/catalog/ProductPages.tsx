@@ -514,9 +514,16 @@ function ProductEditor({
     initial ? productInput(initial) : { ...blankProduct },
   );
   const [price, setPrice] = useState('');
+  const [hasSavedPhoto, setHasSavedPhoto] = useState(!!initial?.has_menu_image);
   const [imagePreview, setImagePreview] = useState('');
   const [imageError, setImageError] = useState('');
   const [preparingImage, setPreparingImage] = useState(false);
+  const photoHintID = useId();
+  const displayedPhoto =
+    imagePreview ||
+    (initial && hasSavedPhoto
+      ? `/api/v1/organizations/${encodeURIComponent(catalog.orgID)}/products/${encodeURIComponent(initial.id)}/image?revision=${value.revision}`
+      : '');
   const menuCode = useRef('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -586,15 +593,15 @@ function ProductEditor({
       product ??= await catalog.request<Product>(
         `/products${initial ? `/${initial.id}` : ''}`,
         initial ? 'PATCH' : 'POST',
-        initial
-          ? value
-          : {
-              ...value,
+        {
+          ...value,
+          ...(!initial && {
               variants: [
                 { ...variant, sku: menuCode.current, unit_id: undefined },
               ],
-              ...(imagePreview && { menu_image: imagePreview.split(',')[1] }),
-            },
+          }),
+          ...(imagePreview && { menu_image: imagePreview.split(',')[1] }),
+        },
       );
       if (withToppings) {
         setCreated(product);
@@ -625,6 +632,8 @@ function ProductEditor({
       await catalog.refresh();
       if (initial) {
         setValue(productInput(product));
+        setHasSavedPhoto(!!product.has_menu_image);
+        setImagePreview('');
         setSaved(true);
       } else if (dialogControls) {
         dialogControls.close(true);
@@ -691,8 +700,8 @@ function ProductEditor({
               archive={!!initial && catalog.tenant.can('catalog.archive')}
               creatingMenu={!initial}
             />
-            {!initial && (
-              <div className="tenant-form-grid">
+            <div className="tenant-form-grid">
+              {!initial && (
                 <label className="tenant-field">
                   {t('catalog.menuSellingPrice')}
                   <input
@@ -703,6 +712,7 @@ function ProductEditor({
                     required
                   />
                 </label>
+              )}
                 <div className="tenant-field">
                   <label className="tenant-field">
                     {t('catalog.foodPhoto')}
@@ -711,6 +721,7 @@ function ProductEditor({
                       accept="image/jpeg,image/png,image/webp"
                       disabled={busy || preparingImage}
                       aria-invalid={!!imageError}
+                      aria-describedby={photoHintID}
                       onChange={(event) => {
                         const input = event.currentTarget;
                         const file = input.files?.[0];
@@ -719,15 +730,15 @@ function ProductEditor({
                       }}
                     />
                   </label>
-                  <small>{t('catalog.foodPhotoHint')}</small>
+                  <small id={photoHintID}>{t('catalog.foodPhotoHint')}</small>
                   {preparingImage && (
                     <p role="status">{t('catalog.preparingFoodPhoto')}</p>
                   )}
                   {imageError && <CatalogError error={imageError} />}
-                  {imagePreview && (
+                  {displayedPhoto && (
                     <img
                       className="menu-food-photo-preview"
-                      src={imagePreview}
+                      src={displayedPhoto}
                       alt={t('catalog.foodPhotoPreview')}
                     />
                   )}
@@ -740,12 +751,11 @@ function ProductEditor({
                         setImageError('');
                       }}
                     >
-                      {t('catalog.removeFoodPhoto')}
+                      {t(initial ? 'catalog.discardFoodPhoto' : 'catalog.removeFoodPhoto')}
                     </Button>
                   )}
                 </div>
               </div>
-            )}
           </fieldset>
           {!initial && canSetToppings && (
             <fieldset

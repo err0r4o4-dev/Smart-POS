@@ -5,9 +5,82 @@
   margin-block: var(--space-4);
 }
 
+.dining-table-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  inline-size: min(29rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(var(--space-5), 6vw, var(--space-6));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-floating);
+}
+
+.dining-table-dialog::backdrop {
+  background: rgb(20 27 45 / 48%);
+}
+
+.dining-table-dialog .dining-table-form-card {
+  position: static;
+  display: grid;
+  gap: var(--space-6);
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+.dining-table-dialog .settings-card-header {
+  margin: 0;
+}
+
+.dining-table-dialog .settings-card-title {
+  font-size: var(--ui-display-xs);
+  line-height: var(--ui-display-xs-leading);
+}
+
+.dining-table-dialog fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dining-table-dialog .settings-field-group {
+  gap: var(--space-2);
+}
+
+.dining-table-dialog .settings-input {
+  min-block-size: var(--ui-touch-target);
+  font-size: 1rem;
+}
+
+.dining-table-dialog .dining-table-form-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+
+.dining-table-dialog .dining-table-form-actions .button {
+  min-block-size: var(--ui-touch-target);
+}
+
+@media (max-width: 320px) {
+  .dining-table-dialog .dining-table-form-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .dining-tables-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--card-gap);
   margin-top: var(--group-gap);
@@ -171,44 +244,25 @@
   opacity: 0.55;
 }
 
-.dining-table-qr-inline {
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--canvas);
+.dining-table-qr-content {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-6);
 }
 
-.dining-table-qr-inline .table-qr-local-banner {
-  margin-bottom: 0;
-}
-
-.dining-table-qr-body {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-3);
+.dining-table-qr-content .table-qr-local-banner {
+  margin: 0;
 }
 
 .dining-table-qr-image {
   display: block;
-  width: 140px;
-  height: 140px;
-  border-radius: 12px;
+  box-sizing: border-box;
+  inline-size: min(100%, 15rem);
+  aspect-ratio: 1;
+  justify-self: center;
+  border-radius: var(--ui-radius-panel);
   border: 1px solid var(--border);
   background: var(--surface);
-  padding: 6px;
-  flex-shrink: 0;
-}
-
-.dining-table-qr-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  min-width: 0;
+  padding: var(--space-3);
 }
 
 .dining-table-confirm {
@@ -236,25 +290,10 @@
   margin-top: 2px;
 }
 
-@media (min-width: 801px) {
-  .dining-table-form-card {
-    position: sticky;
-    top: calc(var(--header-height) + var(--space-5));
-  }
-}
-
 @media (max-width: 800px) {
-  .dining-tables-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .dining-table-actions .button {
     min-height: 44px;
   }
-}
-
-.dining-tables-layout.is-form-closed {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .dining-table-btn.button-danger {

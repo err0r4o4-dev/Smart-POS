@@ -138,7 +138,8 @@ func (service *Service) prepareCustomerDispatch(ctx context.Context, slug string
 	var eligible bool
 	err = tx.QueryRow(ctx, `SELECT attempt.state='REQUESTED' AND NOT attempt.stock_hold_released
  AND attempt.expires_at>statement_timestamp()+interval '31 minutes' AND attempt.expires_at<=statement_timestamp()+interval '24 hours'
- AND doc.status IN ('PENDING','PREPARING','READY') AND doc.cart_id IS NULL AND shop.published AND shop.accepting_orders AND shop.slug=attempt.slug
+ AND doc.status IN ('PENDING','PREPARING','READY') AND doc.cart_id IS NULL AND shop.published AND shop.accepting_orders
+ AND (shop.slug=attempt.slug OR EXISTS(SELECT 1 FROM storefront_slug_aliases alias WHERE alias.organization_id=shop.organization_id AND alias.slug=attempt.slug))
  FROM online_payment_attempts attempt JOIN online_orders doc ON doc.organization_id=attempt.organization_id AND doc.id=attempt.order_id
  JOIN storefronts shop ON shop.organization_id=attempt.organization_id WHERE attempt.organization_id=$1 AND attempt.order_id=$2`, org, input.OrderID).Scan(&eligible)
 	if err != nil {

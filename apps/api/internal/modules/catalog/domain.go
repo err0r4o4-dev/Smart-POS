@@ -37,6 +37,7 @@ type Product struct {
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 	Variants     []Variant `json:"variants"`
+	HasMenuImage bool      `json:"has_menu_image,omitempty"`
 }
 type TaxonomyInput struct {
 	Name             string  `json:"name"`
@@ -74,7 +75,8 @@ type Variant struct {
 }
 type CreateInput struct {
 	ProductInput
-	Variants []VariantInput `json:"variants"`
+	Variants  []VariantInput `json:"variants"`
+	MenuImage []byte         `json:"menu_image,omitempty"`
 }
 type BarcodeInput struct {
 	Code      string `json:"code"`

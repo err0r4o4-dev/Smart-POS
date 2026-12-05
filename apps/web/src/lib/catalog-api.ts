@@ -75,6 +75,7 @@ export interface Variant extends VariantInput {
   barcodes: Barcode[];
 }
 export interface Product extends ProductInput {
+  has_menu_image?: boolean;
   id: string;
   organization_id: string;
   category_name: string;

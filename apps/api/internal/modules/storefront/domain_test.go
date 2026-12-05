@@ -59,20 +59,23 @@ func TestSeparateSourceInputAndTerminalSelection(t *testing.T) {
 		}
 	}
 }
-func TestAutoSlug(t *testing.T) {
-	cases := map[string]string{
-		"My Cafe":                         "my-cafe",
-		"  Fresh 2 Go! ":                  "fresh-2-go",
-		"ร้านกาแฟ":                        "shop",
-		"":                                "shop",
-		"ab":                              "shop",
-		"123 Cafe":                        "shop-123-cafe",
-		"Cafe" + strings.Repeat(" x", 30): "cafe-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x-x",
-	}
-	for name, want := range cases {
-		if got := autoSlug(name); got != want {
-			t.Fatalf("autoSlug(%q) = %q, want %q", name, got, want)
+func TestGenerateRandomSlug(t *testing.T) {
+	seen := map[string]struct{}{}
+	for i := 0; i < 64; i++ {
+		got, err := generateRandomSlug()
+		if err != nil {
+			t.Fatalf("generateRandomSlug failed: %v", err)
 		}
+		if !randomSlugPattern.MatchString(got) {
+			t.Fatalf("generateRandomSlug() = %q, does not match %s", got, randomSlugPattern)
+		}
+		if !slugPattern.MatchString(got) || strings.HasSuffix(got, "-") || strings.Contains(got, "--") {
+			t.Fatalf("generateRandomSlug() = %q, invalid under storefront slug constraints", got)
+		}
+		if _, dup := seen[got]; dup {
+			t.Fatalf("duplicate random slug %q across 64 samples", got)
+		}
+		seen[got] = struct{}{}
 	}
 }
 
@@ -98,15 +101,20 @@ func TestStorefrontCoverValidation(t *testing.T) {
 }
 
 func TestSettingsValidation(t *testing.T) {
-	input := SettingsInput{Slug: "test-shop", Name: "ร้านทดสอบ", TerminalID: "11111111-1111-4111-8111-111111111111"}
+	input := SettingsInput{Name: "ร้านทดสอบ", TerminalID: "11111111-1111-4111-8111-111111111111"}
 	if input.validate() != nil {
-		t.Fatal("valid settings rejected")
+		t.Fatal("valid settings without slug rejected")
 	}
-	for _, slug := range []string{"ab", "UPPERCASE", "shop--name", "shop-", "../shop", "ร้านค้า"} {
+	// Legacy callers may still pass a slug string in JSON; validation must ignore
+	// it (even malformed values) because the server owns slug assignment.
+	for _, slug := range []string{"test-shop", "ab", "UPPERCASE", "shop--name", "shop-", "../shop", "ร้านค้า"} {
 		next := input
 		next.Slug = slug
-		if next.validate() == nil {
-			t.Fatalf("accepted slug %q", slug)
+		if next.validate() != nil {
+			t.Fatalf("validation rejected ignored client slug %q", slug)
+		}
+		if next.Slug != "" {
+			t.Fatalf("validation retained client slug %q as %q", slug, next.Slug)
 		}
 	}
 	input.AcceptingOrders = true

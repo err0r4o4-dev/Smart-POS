@@ -32,3 +32,12 @@ Policy defaults chosen (safe, reversible): I3 escalate once with a STUCK review 
 - [x] Full checks, migration down/up
 - [x] Independent re-review of fixes: all closed; N1 clock drift (important), N2, N3 fixed with tests; N4/N5 recorded as known minor
 - [x] Ledger, docs
+
+## Stage A: Random storefront slugs + alias migration (owner approved, 2026-12-05)
+
+- [ ] Tests first: Go domain tests (random slug format/entropy, client-supplied slug ignored/rejected, immutability) + SQL/integration tests (alias resolution, tracking + open payment dispatch after slug rotation, migration 62 up/down/rerun)
+- [ ] Migration `000062_storefront_random_slugs` (up + down): `storefront_slug_aliases` table + RLS/grants, rotate existing slugs to random `s-<10 base32>`, record old slugs as aliases, update `storefront_resolve`, `storefront_tracking_resolve`, `online_payment_attempt_guard`, `online_payment_dispatch_guard`, update `database.RequiredVersion = 62`
+- [ ] Go API: crypto/rand slug generator + collision check against storefronts & aliases, `SaveSettings` & `saveOrganizationSettings` never take client slug, `payment_checkout.go` accepts alias slug on open attempts; update OpenAPI (`slug` read-only)
+- [ ] Verify: gofmt, go vet, go test, isolated `npm run verify:single-store` (migrations up/down/rerun + integration tests), `contracts:check`
+- [ ] Independent review via read-only `independent-reviewer` subagent, address findings, re-verify
+- [ ] Cleanup this section

@@ -144,6 +144,7 @@ func (handler Handler) PublicRoutes(router chi.Router) {
 			}
 			return service.BrowseProducts(ctx, chi.URLParam(request, "slug"), query)
 		}))
+		public.Get("/products/{variantId}/image", handler.productImageHTTP)
 		public.With(handler.Authentication.RequirePublicWrite("storefront.quote", 120, time.Minute)).Post("/quote", writeEndpoint(200, func(ctx context.Context, _, _ string, request *http.Request, input QuoteInput) (any, error) {
 			return service.Quote(ctx, chi.URLParam(request, "slug"), input)
 		}))

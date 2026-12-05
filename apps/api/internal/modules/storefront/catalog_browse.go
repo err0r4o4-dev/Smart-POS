@@ -111,7 +111,10 @@ func catalogImageURL(value string) string {
 const catalogBrowseSQL = `WITH listed AS (
  SELECT variant.id::text AS variant_id, product.name AS product_name, variant.name AS variant_name, variant.sku,
  unit.name AS unit, unit.unit_type, COALESCE(category.id::text,'uncategorized') AS category_id,
- COALESCE(category.name,'ไม่มีหมวดหมู่') AS category_name, COALESCE(variant.attributes->>'storefront_image_url','') AS image_url,
+ COALESCE(category.name,'ไม่มีหมวดหมู่') AS category_name,
+ CASE WHEN product.menu_image_jpeg IS NOT NULL
+ THEN '/api/v1/storefronts/' || $11::text || '/products/' || variant.id::text || '/image'
+ ELSE COALESCE(variant.attributes->>'storefront_image_url','') END AS image_url,
  effective.price, publication.is_sold_out,
  (unit.status='ACTIVE' AND variant.currency='THB' AND effective.price>0 AND NOT publication.is_sold_out AND NOT EXISTS(SELECT 1 FROM quality_recalls recall WHERE recall.organization_id=variant.organization_id AND recall.variant_id=variant.id AND recall.batch_id IS NULL)) AS saleable
  FROM product_variants variant
@@ -177,7 +180,7 @@ func (service *Service) BrowseProducts(ctx context.Context, slug string, query C
 	}
 	var encoded []byte
 	statement := strings.ReplaceAll(catalogBrowseSQL, "%s", catalogOrdering(query.Sort))
-	err = tx.QueryRow(ctx, statement, org, query.Search, shop.BranchID, shop.LocationID, query.MinPrice, query.MaxPrice, query.Availability, query.CategoryID, (query.Page-1)*24, query.Page).Scan(&encoded)
+	err = tx.QueryRow(ctx, statement, org, query.Search, shop.BranchID, shop.LocationID, query.MinPrice, query.MaxPrice, query.Availability, query.CategoryID, (query.Page-1)*24, query.Page, slug).Scan(&encoded)
 	if err != nil {
 		return result, dbError(err)
 	}

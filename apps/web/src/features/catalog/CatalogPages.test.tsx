@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   can: vi.fn(),
   query: vi.fn(),
   units: vi.fn(),
+  listings: vi.fn(),
+  listingsRefresh: vi.fn(),
 }));
 vi.mock('./catalog-hooks', () => ({
   useCatalog: () => ({
@@ -37,6 +39,7 @@ vi.mock('./catalog-hooks', () => ({
     data: kind === 'units' ? mocks.units() : [],
     isPending: false,
   }),
+  useStorefrontListings: mocks.listings,
 }));
 vi.mock('../../lib/catalog-api', async (original) => ({
   ...(await original<typeof import('../../lib/catalog-api')>()),
@@ -51,6 +54,12 @@ beforeEach(() => {
   mocks.can.mockReturnValue(true);
   mocks.units.mockReturnValue([unit]);
   mocks.refresh.mockResolvedValue(undefined);
+  mocks.listingsRefresh.mockResolvedValue(undefined);
+  mocks.listings.mockReturnValue({
+    data: undefined,
+    isPending: false,
+    refresh: mocks.listingsRefresh,
+  });
   mocks.query.mockReturnValue({
     data: { items: [], total: 0 },
     isPending: false,
@@ -73,27 +82,24 @@ it('keeps restaurant menu navigation without retired retail tools', () => {
     document.querySelector('a[href="/restaurant/quick-stock"]'),
   ).not.toBeInTheDocument();
 });
-it('submits and clears the menu search without changing the selected status', () => {
+it('submits and clears the menu search without a status filter', () => {
   mount(<ProductsPage />, '/menu?search=ข้าว');
 
   const search = screen.getByRole('searchbox', { name: 'ค้นหาชื่อเมนู' });
   expect(search).toHaveValue('ข้าว');
   expect(screen.queryByLabelText('กรองหมวดหมู่')).not.toBeInTheDocument();
-  const status = screen.getByRole('combobox', { name: 'กรองสถานะ' });
-  expect(status).toHaveValue('');
-  fireEvent.change(status, { target: { value: 'ARCHIVED' } });
+  expect(screen.queryByLabelText('กรองสถานะ')).toBeNull();
   fireEvent.change(search, { target: { value: '  ผัดกุ้ง  ' } });
   fireEvent.click(screen.getByRole('button', { name: 'ค้นหา' }));
 
   const requestParams = () =>
     new URL(mocks.query.mock.lastCall?.[0], 'http://example.test').searchParams;
   expect(requestParams().get('search')).toBe('ผัดกุ้ง');
-  expect(requestParams().get('status')).toBe('ARCHIVED');
+  expect(requestParams().has('status')).toBe(false);
   expect(search).toHaveValue('ผัดกุ้ง');
 
   fireEvent.click(screen.getByRole('button', { name: 'ล้างคำค้น' }));
   expect(requestParams().get('search')).toBe('');
-  expect(requestParams().get('status')).toBe('ARCHIVED');
   expect(search).toHaveFocus();
 });
 it('keeps management-only recipe and ingredient shortcuts out of staff catalog pages', () => {
@@ -125,18 +131,24 @@ it('creates a menu item without loading or submitting a unit', async () => {
   mount(<ProductEditorPage />);
 
   expect(screen.queryByLabelText('หน่วยนับของตัวเลือกสินค้า')).toBeNull();
-  const form = screen.getByRole('button', { name: 'บันทึกสินค้า' }).closest('form')!;
-  fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'RICE' } });
-  const variantName = screen.getByLabelText(/ชื่อตัวเลือก/);
-  fireEvent.change(variantName, { target: { value: 'ข้าว' } });
-  fireEvent.change(screen.getByLabelText('ราคาขาย'), { target: { value: '35.00' } });
+  const form = screen.getByRole('button', { name: 'บันทึกเมนู' }).closest('form')!;
+  fireEvent.change(screen.getByLabelText('ชื่ออาหาร'), { target: { value: 'ข้าว' } });
+  fireEvent.change(screen.getByLabelText(/ราคาขาย/), { target: { value: '35.00' } });
   fireEvent.submit(form);
 
   await waitFor(() =>
     expect(mocks.request).toHaveBeenCalledWith(
       '/products',
       'POST',
-      expect.objectContaining({ variants: [expect.objectContaining({ unit_id: undefined })] }),
+      expect.objectContaining({
+        status: 'ACTIVE',
+        variants: [expect.objectContaining({
+          sku: expect.stringMatching(/^MENU-[A-F0-9]{32}$/),
+          unit_id: undefined,
+          status: 'ACTIVE',
+          selling_price: '35.00',
+        })],
+      }),
     ),
   );
   expect(mocks.units).not.toHaveBeenCalled();
@@ -294,27 +306,148 @@ it('creates a saleable variant with string prices and refreshes only after succe
   );
   expect(mocks.refresh).toHaveBeenCalledOnce();
 });
-it('renders the variants section and notice with proper spacing containers on create-product', () => {
-  const { container } = mount(<ProductEditorPage />);
-  expect(
-    container.querySelector('.catalog-variants-section'),
-  ).toBeInTheDocument();
-  expect(container.querySelector('.notice')).toBeInTheDocument();
+it('uses menu labels and does not ask for two statuses when creating a menu item', () => {
+  mount(<ProductEditorPage />);
+  expect(screen.getByRole('heading', { name: 'เพิ่มอาหาร' })).toBeVisible();
+  expect(screen.getByLabelText('ชื่ออาหาร')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'บันทึกเมนู' })).toBeVisible();
+  expect(screen.queryByLabelText('SKU')).toBeNull();
+  expect(screen.queryByRole('combobox', { name: /สถานะ/ })).toBeNull();
 });
 it('validates the default variant on the create-product page', () => {
   mount(<ProductEditorPage />);
   fireEvent.submit(
-    screen.getByRole('button', { name: 'บันทึกสินค้า' }).closest('form')!,
+    screen.getByRole('button', { name: 'บันทึกเมนู' }).closest('form')!,
   );
-  expect(screen.getByRole('alert')).toHaveTextContent('SKU');
+  expect(screen.getByRole('alert')).toHaveTextContent('ราคาขาย');
   expect(mocks.request).not.toHaveBeenCalled();
 });
 it('shows an empty list and hides mutation actions for read-only roles', () => {
   mocks.can.mockReturnValue(false);
   mount(<ProductsPage />);
   expect(screen.getByText('ไม่พบสินค้า')).toBeVisible();
-  expect(screen.queryByRole('link', { name: 'เพิ่มสินค้า' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'เพิ่มอาหาร' })).toBeNull();
   expect(screen.queryByRole('link', { name: 'นำเข้าสินค้า' })).toBeNull();
+});
+const menuItem = {
+  id: 'product-a',
+  name: 'ข้าวผัด',
+  description: '',
+  category_id: null,
+  brand_id: null,
+  status: 'ACTIVE',
+  revision: 3,
+  variants: [
+    { id: 'variant-a', name: 'ปกติ', selling_price: '50.00', currency: 'THB' },
+  ],
+};
+const listing = {
+  variant_id: 'variant-a',
+  product_name: 'ข้าวผัด',
+  variant_name: 'ปกติ',
+  sku: 'RICE',
+  unit: 'จาน',
+  unit_type: 'COUNT',
+  unit_price: '50.00',
+  available: null,
+  stock_policy: 'MENU_ONLY',
+  saleable: true,
+  published: false,
+  is_sold_out: false,
+};
+function withMenu(item = listing, terminal = 'terminal') {
+  mocks.query.mockReturnValue({
+    data: { items: [menuItem], total: 1, page: 1, page_size: 20 },
+    isPending: false,
+  });
+  mocks.listings.mockReturnValue({
+    data: {
+      settings: { terminal_id: terminal, revision: 2 },
+      items: { [item.variant_id]: item },
+    },
+    isPending: false,
+    refresh: mocks.listingsRefresh,
+  });
+}
+it('keeps the published-products shortcut off menu pages', () => {
+  mount(<ProductsPage />, '/menu');
+  expect(
+    document.querySelector('a[href="/settings/storefront"]'),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText('สินค้าที่เผยแพร่')).toBeNull();
+});
+it('publishes a menu item to the online storefront from its row', async () => {
+  withMenu();
+  mocks.request.mockResolvedValueOnce({ ...listing, published: true });
+  mount(<ProductsPage />, '/menu');
+
+  expect(screen.queryByRole('columnheader', { name: 'สถานะ' })).toBeNull();
+  expect(screen.queryByText('ยังไม่เผยแพร่')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'เปิดเมนู ข้าวผัด' }));
+
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/storefront/products/variant-a',
+      'PUT',
+      { published: true, is_sold_out: false, revision: 2 },
+    ),
+  );
+  await waitFor(() => expect(mocks.listingsRefresh).toHaveBeenCalled());
+});
+it('unpublishes a published menu item and keeps its sold-out flag', async () => {
+  withMenu({ ...listing, published: true, is_sold_out: true });
+  mocks.request.mockResolvedValueOnce({});
+  mount(<ProductsPage />, '/menu');
+
+  fireEvent.click(screen.getByRole('button', { name: 'ปิดเมนู ข้าวผัด' }));
+
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/storefront/products/variant-a',
+      'PUT',
+      { published: false, is_sold_out: true, revision: 2 },
+    ),
+  );
+});
+it('shows a publish failure without hiding the menu', async () => {
+  withMenu();
+  mocks.request.mockRejectedValueOnce(new Error('ข้อมูลหน้าร้านเปลี่ยนแล้ว'));
+  mount(<ProductsPage />, '/menu');
+  fireEvent.click(screen.getByRole('button', { name: 'เปิดเมนู ข้าวผัด' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'ข้อมูลหน้าร้านเปลี่ยนแล้ว',
+  );
+  expect(screen.getByText('ข้าวผัด')).toBeVisible();
+});
+it('does not offer publishing for a menu item that cannot be sold', () => {
+  withMenu({ ...listing, saleable: false });
+  mount(<ProductsPage />, '/menu');
+  expect(
+    screen.getByRole('button', { name: 'เปิดเมนู ข้าวผัด' }),
+  ).toBeDisabled();
+});
+it('explains that publishing needs a storefront terminal', () => {
+  withMenu(listing, '');
+  mount(<ProductsPage />, '/menu');
+  expect(
+    screen.queryByRole('button', { name: 'เปิดเมนู ข้าวผัด' }),
+  ).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'เลือกเครื่องขายของหน้าร้านออนไลน์ก่อน',
+  );
+});
+it('hides storefront publishing without storefront permission', () => {
+  withMenu();
+  mocks.can.mockImplementation(
+    (permission: string) => permission !== 'storefront.manage',
+  );
+  mount(<ProductsPage />, '/menu');
+  expect(
+    screen.queryByRole('columnheader', { name: 'หน้าร้านออนไลน์' }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: /เปิดเมนู|ปิดเมนู/ }),
+  ).toBeNull();
 });
 it('hides taxonomy management for a role without its specific permission', () => {
   mocks.can.mockReturnValue(false);

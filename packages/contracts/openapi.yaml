@@ -1632,6 +1632,32 @@ paths:
           description: Rate limit reached.
         '503':
           description: The optional assistant or its catalog is unavailable.
+  /api/v1/storefronts/{slug}/products/{variantId}/image:
+    get:
+      operationId: getStorefrontFoodImage
+      summary: Get the photo for a published, active menu item
+      security: []
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: variantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: JPEG food photo
+          content:
+            image/jpeg: {}
+        '404':
+          description: Store, published item, or photo not found
+        '503':
+          description: Service unavailable
   /api/v1/storefronts/{slug}/products:
     parameters:
       - name: slug
@@ -2880,6 +2906,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/organizations/{id}/products/{productId}/image:
+    get:
+      operationId: getCatalogFoodImage
+      summary: Get a food photo with catalog.read and MFA
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: JPEG food photo
+          content:
+            image/jpeg: {}
+        '401':
+          description: Session required
+        '403':
+          description: Permission or MFA required
+        '404':
+          description: Food item or photo not found
+        '503':
+          description: Service unavailable
   /api/v1/organizations/{id}/products/{productId}/variants:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -19841,8 +19899,9 @@ components:
           $ref: '#/components/schemas/StorefrontFoodCategories'
         slug:
           type: string
+          readOnly: true
           pattern: ^[a-z][a-z0-9-]{2,49}$
-          description: Optional custom URL slug. Leave empty to generate one from the store name.
+          description: Server-generated random URL slug (s-<16 hex chars>). Immutable once assigned; pre-migration slugs remain resolvable as aliases.
         name:
           type: string
           maxLength: 200
@@ -19927,7 +19986,8 @@ components:
           description: Omit to retain saved categories. Send an empty array to clear them.
         slug:
           type: string
-          pattern: ^[a-z][a-z0-9-]{2,49}$
+          deprecated: true
+          description: Deprecated and ignored by the server. Storefront slugs are generated randomly and cannot be chosen or changed by clients.
         name:
           type: string
           maxLength: 200
@@ -23262,6 +23322,11 @@ components:
         - revision
         - variants
       properties:
+        menu_image:
+          type: string
+          contentEncoding: base64
+          maxLength: 1398104
+          description: Optional base64 JPEG or PNG, up to 1 MiB decoded and 2048 pixels per side. Re-encoded as JPEG.
         name:
           type: string
           maxLength: 200
@@ -23605,6 +23670,9 @@ components:
         - updated_at
         - variants
       properties:
+        has_menu_image:
+          type: boolean
+          description: Present and true when a food photo is stored.
         id:
           type: string
           format: uuid

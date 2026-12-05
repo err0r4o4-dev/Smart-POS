@@ -269,7 +269,7 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 			t.Fatalf("multi-store directory: %v", problem)
 		}
 		for _, entry := range entries {
-			if len(entry) != 7 || (entry["business_type"] != nil || !reflect.DeepEqual(entry["category_codes"], []any{})) || entry["name"] == nil || entry["accepting_orders"] != true || (entry["slug"] != firstShop.Slug && entry["slug"] != "second-fixture") {
+			if len(entry) != 7 || (entry["business_type"] != nil || !reflect.DeepEqual(entry["category_codes"], []any{})) || entry["name"] == nil || entry["accepting_orders"] != true || (entry["slug"] != firstShop.Slug && entry["slug"] != secondShop.Slug) {
 				t.Fatal("unexpected public directory projection")
 			}
 			if entry["average_rating"] != nil || entry["review_count"] != float64(0) || entry["delivery_enabled"] != false {
@@ -305,12 +305,12 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 				t.Fatal(problem)
 			}
 			if strings.Contains(mutation, "published=true") {
-				if len(entries) != 2 || entries[0]["slug"] != firstShop.Slug || entries[0]["accepting_orders"] != true || entries[1]["slug"] != "second-fixture" {
+				if len(entries) != 2 || entries[0]["slug"] != firstShop.Slug || entries[0]["accepting_orders"] != true || entries[1]["slug"] != secondShop.Slug {
 					t.Fatal("republished store missing from directory")
 				}
 				continue
 			}
-			if len(entries) != 1 || entries[0]["slug"] != "second-fixture" {
+			if len(entries) != 1 || entries[0]["slug"] != secondShop.Slug {
 				t.Fatalf("unpublished or inactive store exposed: %v", problem)
 			}
 		}
@@ -452,7 +452,7 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		if problem = json.Unmarshal(result, &entries); problem != nil || len(entries) != 1 || entries[0]["slug"] != firstShop.Slug || len(entries[0]) != 7 || !reflect.DeepEqual(entries[0]["category_codes"], []any{}) || entries[0]["average_rating"] != nil || entries[0]["review_count"] != float64(0) {
 			t.Fatalf("unsafe public directory: %v", problem)
 		}
-		if _, problem = shop.PublicSettings(ctx, "second-fixture"); !errors.Is(problem, storefront.ErrNotFound) {
+		if _, problem = shop.PublicSettings(ctx, secondShop.Slug); !errors.Is(problem, storefront.ErrNotFound) {
 			t.Fatalf("foreign public slug: %v", problem)
 		}
 		settings, problem := shop.PublicSettings(ctx, firstShop.Slug)
@@ -864,6 +864,13 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 			testContext.Fatal(problem)
 		}
 		restaurantQueueSchemaAcceptance(testContext, ctx, multi, owner.ID, state.Organization.ID, seedShop(state, "queue-schema-fixture"), first.Organization.ID)
+	})
+	t.Run("random storefront slugs and legacy aliases", func(t *testing.T) {
+		state, err := multi.Create(ctx, owner.ID, "a6210000-0000-4000-8000-000000000001", createInput("SLUGALIAS"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		slugAliasAcceptance(t, ctx, multi, owner.ID, state.Organization.ID, first.Organization.ID, seedShop(state, "ignored-client-slug"))
 	})
 	// This fixture adds a published store and a membership to the shared database.
 	t.Run("inventory settings require independent MFA", func(t *testing.T) {

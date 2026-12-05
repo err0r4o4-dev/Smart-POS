@@ -25,27 +25,31 @@ export function ProductFields({
   change,
   categories,
   archive,
+  creatingMenu = false,
 }: {
   value: ProductInput;
   change: (value: ProductInput) => void;
   categories: Taxonomy[];
   archive: boolean;
+  creatingMenu?: boolean;
 }) {
   const { t } = useLanguage();
 
   return (
     <div className="tenant-form-grid">
       <CatalogField
-        label={t('catalog.productName')}
+        label={t(creatingMenu ? 'catalog.menuName' : 'catalog.productName')}
         required
         value={value.name}
         change={(name) => change({ ...value, name })}
       />
-      <StatusSelect
-        value={value.status}
-        change={(status) => change({ ...value, status })}
-        archive={archive}
-      />
+      {!creatingMenu && (
+        <StatusSelect
+          value={value.status}
+          change={(status) => change({ ...value, status })}
+          archive={archive}
+        />
+      )}
       <TaxonomySelect
         label={t('catalog.productCategory')}
         value={value.category_id}

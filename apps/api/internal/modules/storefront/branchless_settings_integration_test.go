@@ -158,19 +158,31 @@ func verifyBranchlessSettings(testContext *testing.T, ctx, guestCtx context.Cont
 	if _, err = (&restaurant.Service{Organization: organizations}).SaveProfile(ctx, owner, other.Organization.ID, "aa711111-1111-4111-8111-111111111111", restaurant.SetupProfileInput{Name: "Conflicting storefront", BusinessType: "RESTAURANT"}); err != nil {
 		testContext.Fatal(err)
 	}
+	// Client-supplied slug is ignored; each organization gets its own random slug.
 	input.Slug = saved.Slug
-	if _, err = service.SaveSettings(ctx, owner, other.Organization.ID, input); !errors.Is(err, storefront.ErrConflict) {
-		testContext.Fatalf("duplicate storefront slug accepted: %v", err)
+	otherSaved, err := service.SaveSettings(ctx, owner, other.Organization.ID, input)
+	if err != nil {
+		testContext.Fatalf("save with ignored client slug failed: %v", err)
 	}
-	if read, err = service.Settings(ctx, owner, other.Organization.ID); err != nil || read != nil {
-		testContext.Fatalf("failed slug collision retained a draft: %v", err)
+	if otherSaved.Slug == saved.Slug || !randomSlugAcceptancePattern.MatchString(otherSaved.Slug) {
+		testContext.Fatalf("expected distinct random slug, got %q (other=%q)", otherSaved.Slug, saved.Slug)
 	}
 	otherTx, _, err := organizations.Authorized(ctx, owner, other.Organization.ID, "storefront.manage")
 	if err != nil {
 		testContext.Fatal(err)
 	}
 	defer otherTx.Rollback(ctx)
-	if err = otherTx.QueryRow(ctx, "SELECT count(*) FROM organization_audit_events WHERE organization_id=$1 AND event_type='storefront.updated'", other.Organization.ID).Scan(&audits); err != nil || audits != 0 {
-		testContext.Fatalf("failed slug collision retained an audit: count=%d error=%v", audits, err)
+	if _, err = otherTx.Exec(ctx, "SAVEPOINT immutable_draft_slug"); err != nil {
+		testContext.Fatal(err)
+	}
+	_, err = otherTx.Exec(ctx, "UPDATE storefronts SET slug=$2 WHERE organization_id=$1", other.Organization.ID, saved.Slug)
+	if !errors.As(err, &sqlError) || sqlError.Code != "23514" {
+		testContext.Fatalf("draft slug immutability guard failed: %v", err)
+	}
+	if _, err = otherTx.Exec(ctx, "ROLLBACK TO SAVEPOINT immutable_draft_slug"); err != nil {
+		testContext.Fatal(err)
+	}
+	if err = otherTx.QueryRow(ctx, "SELECT count(*) FROM organization_audit_events WHERE organization_id=$1 AND event_type='storefront.updated'", other.Organization.ID).Scan(&audits); err != nil || audits != 1 {
+		testContext.Fatalf("draft save audit count mismatch: count=%d error=%v", audits, err)
 	}
 }

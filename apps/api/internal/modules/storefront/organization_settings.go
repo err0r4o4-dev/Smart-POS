@@ -20,28 +20,28 @@ func saveOrganizationSettings(ctx context.Context, authorization *organization.A
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return Settings{}, err
 	}
-	if err == nil && (current.TerminalID != "" || current.Revision != input.Revision) {
-		return Settings{}, ErrConflict
-	}
-	if errors.Is(err, ErrNotFound) && input.Revision != 0 {
-		return Settings{}, ErrConflict
-	}
-	if input.Slug == "" {
-		if err == nil {
-			input.Slug = current.Slug
-		} else {
-			input.Slug, err = uniqueAutoSlug(ctx, tx, autoSlug(input.Name))
-			if err != nil {
-				return Settings{}, dbError(err)
-			}
+	exists := err == nil
+	if exists {
+		if current.TerminalID != "" || current.Revision != input.Revision {
+			return Settings{}, ErrConflict
 		}
+		input.Slug = current.Slug
+	} else {
+		if input.Revision != 0 {
+			return Settings{}, ErrConflict
+		}
+		slug, slugErr := uniqueRandomSlug(ctx, tx)
+		if slugErr != nil {
+			return Settings{}, dbError(slugErr)
+		}
+		input.Slug = slug
 	}
 	if err = authorization.Recheck(ctx); err != nil {
 		return Settings{}, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO storefronts(organization_id,source_kind,slug,name,description,contact_phone,pickup_instructions,delivery_enabled,shipping_fee,category_codes,cover_image_url,opening_hours)
 	 VALUES($1,'RESTAURANT',$2,$3,$4,$5,$6,$7,$8,COALESCE($9::text[],'{}'),COALESCE($10::text,''),$11::jsonb)
-	 ON CONFLICT(organization_id) DO UPDATE SET slug=excluded.slug,name=excluded.name,description=excluded.description,
+	 ON CONFLICT(organization_id) DO UPDATE SET name=excluded.name,description=excluded.description,
 	 contact_phone=excluded.contact_phone,pickup_instructions=excluded.pickup_instructions,
 	 delivery_enabled=excluded.delivery_enabled,shipping_fee=excluded.shipping_fee,category_codes=COALESCE($9::text[],storefronts.category_codes),
 	 cover_image_url=COALESCE($10::text,storefronts.cover_image_url),opening_hours=COALESCE($11::jsonb,storefronts.opening_hours),revision=storefronts.revision+1,updated_at=now()`,

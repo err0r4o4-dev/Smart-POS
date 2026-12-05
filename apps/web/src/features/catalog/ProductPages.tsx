@@ -1,10 +1,10 @@
 import { useLanguage } from '../../app/language';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
-import { ArrowLeft, Eye, Package, Plus, Search, X } from 'lucide-react';
-import { Button, Card, Tag } from '../../components/ui/primitives';
+import { ArrowLeft, Package, Plus, Search, X } from 'lucide-react';
+import { Button, Card } from '../../components/ui/primitives';
 import { QueryFeedback } from '../../components/feedback/QueryFeedback';
 import {
   productInput,
@@ -14,35 +14,29 @@ import {
   type Product,
   type CatalogPage,
   type ProductInput,
-  type VariantInput,
 } from '../../lib/catalog-api';
+import type { ShopProduct } from '../../lib/storefront-api';
 import {
   useCatalog,
   useCatalogQuery,
+  useStorefrontListings,
   useTaxonomyOptions,
+  type StorefrontListings,
 } from './catalog-hooks';
 import {
   CatalogError,
   CatalogHeader,
-  CatalogStatusFilter,
   Pagination,
 } from './CatalogUI';
 import {
   ProductFields,
-  VariantFields,
   VariantEditor,
 } from './ProductForm';
 import { MenuModifierEditor } from './MenuModifierEditor';
 import './menu-list.css';
 
-function statusTone(status: string): 'success' | 'amber' | 'neutral' {
-  if (status === 'ACTIVE') return 'success';
-  if (status === 'INACTIVE') return 'amber';
-  return 'neutral';
-}
-
 export function ProductsPage() {
-  const { t, labelCode } = useLanguage();
+  const { t } = useLanguage();
 
   const catalog = useCatalog();
   const [params, setParams] = useSearchParams();
@@ -51,7 +45,6 @@ export function ProductsPage() {
   const draft = view.search === search ? view.draft : search;
   const page = view.search === search ? view.page : 1;
   const searchInput = useRef<HTMLInputElement>(null);
-  const [status, setStatus] = useState('');
   const setPage = (next: number) => setView({ search, draft, page: next });
   const applySearch = (value: string) => {
     const next = value.trim();
@@ -66,7 +59,6 @@ export function ProductsPage() {
     search,
     page: String(page),
     page_size: '20',
-    status,
     sort: 'name',
   });
   const query = useCatalogQuery<CatalogPage<Product>>(
@@ -75,6 +67,31 @@ export function ProductsPage() {
   const rowOffset = query.data
     ? (query.data.page - 1) * query.data.page_size
     : 0;
+  const canPublish = catalog.tenant.can('storefront.manage');
+  const listings = useStorefrontListings(canPublish);
+  const publication = listings.data;
+  const publishable = !!publication?.settings?.terminal_id;
+  const [publishing, setPublishing] = useState('');
+  const [publishError, setPublishError] = useState('');
+  async function togglePublished(item: ShopProduct) {
+    if (!publication?.settings) return;
+    setPublishing(item.variant_id);
+    setPublishError('');
+    try {
+      await catalog.request(`/storefront/products/${item.variant_id}`, 'PUT', {
+        published: !item.published,
+        is_sold_out: item.is_sold_out ?? false,
+        revision: publication.settings.revision,
+      });
+    } catch (problem) {
+      setPublishError(
+        problem instanceof Error ? problem.message : t('catalog.unableToSave'),
+      );
+    } finally {
+      setPublishing('');
+      await listings.refresh();
+    }
+  }
   return (
     <div className="catalog-page sales-page menu-list-page">
       <CatalogHeader
@@ -82,14 +99,10 @@ export function ProductsPage() {
         showDescription={false}
       >
         <>
-          <Link className="button button-secondary" to="/settings/storefront">
-            <Eye size={15} aria-hidden="true" />
-            <span>{t('storefront.publishedProducts')}</span>
-          </Link>
           {catalog.tenant.can('catalog.create') && (
             <Link className="button sales-new-sale-btn" to="/menu/new">
               <Plus size={16} aria-hidden="true" />
-              <span>{t('catalog.addProduct')}</span>
+              <span>{t('catalog.addMenuItem')}</span>
             </Link>
           )}
         </>
@@ -133,19 +146,25 @@ export function ProductsPage() {
               </button>
             )}
           </form>
-          <CatalogStatusFilter
-            value={status}
-            onChange={(next) => {
-              setStatus(next);
-              setPage(1);
-            }}
-          />
         </div>
         <QueryFeedback
           loading={query.isFetching}
           error={query.error}
           retry={() => void query.refetch()}
         />
+        {canPublish && (
+          <QueryFeedback
+            loading={false}
+            error={listings.error}
+            retry={() => void listings.refresh()}
+          />
+        )}
+        {canPublish && publication && !publishable && (
+          <p className="notice" role="status">
+            {t('catalog.storefrontNeedsTerminal')}
+          </p>
+        )}
+        <CatalogError error={publishError} />
         {query.data && (
           <>
             <div
@@ -164,7 +183,9 @@ export function ProductsPage() {
                     <th scope="col" className="sales-amount">
                       {t('catalog.sellingPrice')}
                     </th>
-                    <th scope="col">{t('auth.status')}</th>
+                    {canPublish && (
+                      <th scope="col">{t('catalog.onlineStorefront')}</th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -197,11 +218,24 @@ export function ProductsPage() {
                           </div>
                         ))}
                       </td>
-                      <td>
-                        <Tag tone={statusTone(product.status)}>
-                          {labelCode(product.status)}
-                        </Tag>
-                      </td>
+                      {canPublish && (
+                        <td>
+                          {product.variants.map((variant) => (
+                            <PublishControl
+                              key={variant.id}
+                              item={publication?.items[variant.id]}
+                              name={
+                                product.variants.length > 1
+                                  ? `${product.name} ${variant.name}`
+                                  : product.name
+                              }
+                              publication={publication}
+                              busy={!!publishing}
+                              toggle={(item) => void togglePublished(item)}
+                            />
+                          ))}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -226,12 +260,45 @@ export function ProductsPage() {
     </div>
   );
 }
+function PublishControl({
+  item,
+  name,
+  publication,
+  busy,
+  toggle,
+}: {
+  item?: ShopProduct;
+  name: string;
+  publication?: StorefrontListings;
+  busy: boolean;
+  toggle: (item: ShopProduct) => void;
+}) {
+  const { t } = useLanguage();
+  if (!item || !publication?.settings?.terminal_id)
+    return <div className="menu-publish">—</div>;
+  const action = t(item.published ? 'catalog.closeMenu' : 'catalog.openMenu');
+  return (
+    <div className="menu-publish">
+      <Button
+        className="button-secondary"
+        aria-label={`${action} ${name}`}
+        disabled={busy || (!item.published && !item.saleable)}
+        onClick={() => toggle(item)}
+      >
+        {action}
+      </Button>
+    </div>
+  );
+}
 export function ProductDetailsPage() {
-  const { t, labelCode } = useLanguage();
+  const { t } = useLanguage();
 
   const { id = '' } = useParams();
+  const [params] = useSearchParams();
   const catalog = useCatalog();
   const query = useCatalogQuery<Product>(`/products/${id}`);
+  const variants = query.data?.variants ?? [];
+  const singleVariant = variants.length === 1 ? variants[0] : undefined;
   return (
     <div className="catalog-page menu-content-page">
       <CatalogHeader
@@ -241,10 +308,6 @@ export function ProductDetailsPage() {
         <Link className="button button-secondary sales-export-btn" to="/menu">
           <ArrowLeft size={16} aria-hidden="true" />
           <span>{t('catalog.backToProducts')}</span>
-        </Link>
-        <Link className="button button-secondary" to="/settings/storefront">
-          <Eye size={15} aria-hidden="true" />
-          <span>{t('storefront.publishedProducts')}</span>
         </Link>
         {catalog.tenant.can('catalog.update') && (
           <Link className="button sales-new-sale-btn" to={`/menu/${id}/edit`}>
@@ -262,52 +325,49 @@ export function ProductDetailsPage() {
           <Card>
             <div className="catalog-product-summary">
               <span className="catalog-image catalog-image-large">
-                <Package size={40} />
+                {query.data.has_menu_image ? (
+                  <img
+                    className="menu-food-image"
+                    src={`/api/v1/organizations/${encodeURIComponent(catalog.orgID)}/products/${encodeURIComponent(id)}/image`}
+                    alt={query.data.name}
+                  />
+                ) : (
+                  <Package size={40} aria-hidden="true" />
+                )}
               </span>
               <div>
                 <h2>{query.data.name}</h2>
-                <Tag tone={statusTone(query.data.status)}>
-                  {labelCode(query.data.status)}
-                </Tag>
                 {query.data.description && <p>{query.data.description}</p>}
                 <p>
                   {t('catalog.category')} {query.data.category_name || '—'}
                 </p>
+                {singleVariant && (
+                  <p>
+                    {t('catalog.sellingPrice')}{' '}
+                    <strong>{singleVariant.selling_price} {singleVariant.currency}</strong>
+                  </p>
+                )}
               </div>
             </div>
           </Card>
-          {query.data.variants.map((variant) => (
+          {variants.map((variant) => (
             <div key={variant.id}>
-              <Card>
-                <h2>{variant.name}</h2>
-                <dl className="catalog-dl">
-                  <dt>{t('common.sku')}</dt>
-                  <dd>{variant.sku}</dd>
-                  <dt>{t('catalog.costSellingPrice')}</dt>
-                  <dd>
-                    {variant.cost_price} / {variant.selling_price}{' '}
-                    {variant.currency}
-                  </dd>
-                  <dt>{t('auth.status')}</dt>
-                  <dd>
-                    <Tag tone={statusTone(variant.status)}>
-                      {labelCode(variant.status)}
-                    </Tag>
-                  </dd>
-                  {Object.entries(variant.attributes).map(([key, value]) => (
-                    <div className="catalog-dl-row" key={key}>
-                      <dt>{key}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </Card>
+              {!singleVariant && (
+                <Card>
+                  <h2>{variant.name}</h2>
+                  <p>
+                    {t('catalog.sellingPrice')}{' '}
+                    <strong>{variant.selling_price} {variant.currency}</strong>
+                  </p>
+                </Card>
+              )}
               {catalog.tenant.context?.organization.business_type ===
                 'RESTAURANT' &&
                 catalog.tenant.context.membership.role === 'OWNER' && (
                   <MenuModifierEditor
                     key={`${catalog.orgID}:${variant.id}`}
                     variant={variant.id}
+                    initiallyOpen={params.get('toppings') === variant.id}
                   />
                 )}
             </div>
@@ -328,7 +388,7 @@ export function ProductEditorPage({ edit = false }: { edit?: boolean }) {
     return (
       <div className="catalog-page menu-content-page">
         <CatalogHeader
-          title={t(edit ? 'catalog.editProduct' : 'catalog.addProduct')}
+          title={t(edit ? 'catalog.editProduct' : 'catalog.addMenuItem')}
           showDescription={false}
         />
         <QueryFeedback
@@ -367,40 +427,69 @@ function ProductEditor({
   const [value, setValue] = useState<ProductInput>(
     initial ? productInput(initial) : { ...blankProduct },
   );
-  const [variants, setVariants] = useState<VariantInput[]>([
-    { ...blankVariant },
-  ]);
+  const [price, setPrice] = useState('');
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const [imageError, setImageError] = useState('');
+  useEffect(() => {
+    if (imagePreview) return () => URL.revokeObjectURL(imagePreview);
+  }, [imagePreview]);
+  const menuCode = useRef('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const canSetToppings =
+    catalog.tenant.context?.organization.business_type === 'RESTAURANT' &&
+    catalog.tenant.context.membership.role === 'OWNER';
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!initial) {
-      const invalid = variants.map(validateVariantInput).find(Boolean);
-      if (invalid) {
-        setError(invalid);
-        return;
-      }
+    if (busy || imageError) return;
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const withToppings =
+      canSetToppings && submitter?.getAttribute('name') === 'add-toppings';
+    const variant = {
+      ...blankVariant,
+      name: t('catalog.standardMenuOption'),
+      sku: menuCode.current || 'MENU',
+      selling_price: price,
+    };
+    if (!initial && validateVariantInput(variant)) {
+      setError(t('catalog.invalidMenuPrice'));
+      return;
     }
     setBusy(true);
     setError('');
     setSaved(false);
     try {
+      if (!initial) {
+        menuCode.current ||= 'MENU-' + Array.from(
+          crypto.getRandomValues(new Uint8Array(16)),
+          (byte) => byte.toString(16).padStart(2, '0'),
+        ).join('').toUpperCase();
+      }
       const product = await catalog.request<Product>(
         `/products${initial ? `/${initial.id}` : ''}`,
         initial ? 'PATCH' : 'POST',
         initial
           ? value
-          : { ...value, variants: variants.map((variant) => ({ ...variant, unit_id: undefined })) },
+          : {
+              ...value,
+              variants: [{ ...variant, sku: menuCode.current, unit_id: undefined }],
+              ...(imageFile && { menu_image: await encodeMenuImage(imageFile) }),
+            },
       );
       await catalog.refresh();
       if (initial) {
         setValue(productInput(product));
         setSaved(true);
-      } else
-        navigate(
-          `/menu/${product.id}${params.get('barcode') ? `?barcode=${encodeURIComponent(params.get('barcode')!)}` : ''}`,
-        );
+      } else {
+        const next = new URLSearchParams();
+        const barcode = params.get('barcode');
+        if (barcode) next.set('barcode', barcode);
+        if (withToppings && product.variants[0])
+          next.set('toppings', product.variants[0].id);
+        navigate(`/menu/${product.id}${next.size ? `?${next}` : ''}`);
+      }
     } catch (problem) {
       setError(
         problem instanceof Error ? problem.message : t('catalog.unableToSave'),
@@ -412,13 +501,9 @@ function ProductEditor({
   return (
     <div className="catalog-page menu-content-page">
       <CatalogHeader
-        title={initial ? t('catalog.editProduct') : t('catalog.addProduct')}
+        title={initial ? t('catalog.editProduct') : t('catalog.addMenuItem')}
         showDescription={false}
       >
-        <Link className="button button-secondary" to="/settings/storefront">
-          <Eye size={15} aria-hidden="true" />
-          <span>{t('storefront.publishedProducts')}</span>
-        </Link>
         <Link
           className="button button-secondary"
           to={initial ? `/menu/${initial.id}` : '/menu'}
@@ -429,64 +514,83 @@ function ProductEditor({
       </CatalogHeader>
       <Card>
         <form onSubmit={(event) => void submit(event)}>
-          <h2>{t('catalog.productInformation')}</h2>
+          <h2>{t(initial ? 'catalog.productInformation' : 'catalog.menuInformation')}</h2>
           <ProductFields
             value={value}
             change={setValue}
             categories={categories}
             archive={!!initial && catalog.tenant.can('catalog.archive')}
+            creatingMenu={!initial}
           />
           {!initial && (
-            <div className="catalog-variants-section">
-              <h2>{t('catalog.variantsSaleItems')}</h2>
-              {variants.map((variant, index) => (
-                <fieldset className="catalog-variant-fieldset" key={index}>
-                  <legend>
-                    {t('catalog.variant')} {index + 1}
-                  </legend>
-                  <VariantFields
-                    value={variant}
-                    change={(next) =>
-                      setVariants((current) =>
-                        current.map((item, itemIndex) =>
-                          itemIndex === index ? next : item,
-                        ),
-                      )
-                    }
-                  />
-                  {variants.length > 1 && (
-                    <Button
-                      className="button-secondary"
-                      onClick={() =>
-                        setVariants((current) =>
-                          current.filter((_, itemIndex) => itemIndex !== index),
-                        )
+            <div className="tenant-form-grid">
+              <label className="tenant-field">
+                {t('catalog.menuSellingPrice')}
+                <input
+                  value={price}
+                  onChange={(event) => setPrice(event.target.value)}
+                  inputMode="decimal"
+                  maxLength={19}
+                  required
+                />
+              </label>
+              <div className="tenant-field">
+                <label className="tenant-field">
+                  {t('catalog.foodPhoto')}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png"
+                    aria-invalid={!!imageError}
+                    onChange={(event) => {
+                      const input = event.currentTarget;
+                      const file = input.files?.[0];
+                      input.value = '';
+                      if (!file) return;
+                      if (!['image/jpeg', 'image/png'].includes(file.type) || !file.size || file.size > 1024 * 1024) {
+                        setImageError(t('catalog.invalidFoodPhoto'));
+                        return;
                       }
-                    >
-                      {t('catalog.removeVariant', { number: index + 1 })}
-                    </Button>
-                  )}
-                </fieldset>
-              ))}
-              <Button
-                className="button-secondary"
-                disabled={variants.length >= 100}
-                onClick={() =>
-                  setVariants((current) => [...current, { ...blankVariant }])
-                }
-              >
-                {t('catalog.addAnotherVariant')}
-              </Button>
+                      setImageError('');
+                      setImagePreview(URL.createObjectURL(file));
+                      setImageFile(file);
+                    }}
+                  />
+                </label>
+                <small>{t('catalog.foodPhotoHint')}</small>
+                {imageError && <CatalogError error={imageError} />}
+                {imageFile && imagePreview && (
+                  <img className="menu-food-photo-preview" src={imagePreview} alt={t('catalog.foodPhotoPreview')} />
+                )}
+                {(imageFile || imageError) && (
+                  <Button className="button-secondary" onClick={() => {
+                    setImageFile(null);
+                    setImagePreview('');
+                    setImageError('');
+                  }}>
+                    {t('catalog.removeFoodPhoto')}
+                  </Button>
+                )}
+              </div>
             </div>
           )}
-          <p className="notice">
-            {t('catalog.skusArePermanentAndCannotBeReused')}
-          </p>
           <CatalogError error={error} />
           {saved && <p role="status">{t('catalog.productSaved')}</p>}
-          <Button type="submit" disabled={busy}>
-            {busy ? t('catalog.saving') : t('catalog.saveProduct')}
-          </Button>
+          <div className="catalog-actions">
+            <Button type="submit" disabled={busy}>
+              {t(
+                busy
+                  ? 'catalog.saving'
+                  : initial
+                    ? 'catalog.saveProduct'
+                    : 'catalog.saveMenuItem',
+              )}
+            </Button>
+            {!initial && canSetToppings && (
+              <Button type="submit" name="add-toppings" className="button-secondary" disabled={busy}>
+                {t('catalog.saveAndAddToppings')}
+              </Button>
+            )}
+          </div>
         </form>
       </Card>
       {initial && initial.status !== 'ARCHIVED' && (
@@ -505,4 +609,12 @@ function ProductEditor({
       )}
     </div>
   );
+}
+
+async function encodeMenuImage(file: File) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
 }

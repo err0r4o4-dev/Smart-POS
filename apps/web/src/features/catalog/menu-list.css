@@ -289,6 +289,24 @@
   font-weight: 500;
 }
 
+.menu-list-page .menu-publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.menu-list-page .menu-publish + .menu-publish {
+  margin-top: var(--space-1);
+}
+
+.menu-list-page .menu-publish .button {
+  min-height: var(--menu-list-action-height, 32px);
+  padding-inline: var(--space-3);
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+}
+
 @media (max-width: 767px), (pointer: coarse) {
   .catalog-page.menu-list-page {
     --menu-list-action-height: var(--ui-touch-target);
@@ -330,4 +348,18 @@
     flex: 0 1 auto;
     padding-inline: var(--space-2);
   }
+}
+.menu-food-image {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.menu-food-photo-preview {
+  inline-size: 100%;
+  max-inline-size: 12rem;
+  max-block-size: 9rem;
+  object-fit: contain;
+  object-position: left center;
 }

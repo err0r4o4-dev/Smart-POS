@@ -1,13 +1,19 @@
 package storefront_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/modules/storefront"
 )
@@ -34,7 +40,11 @@ func catalogAcceptance(test *testing.T, ctx context.Context, organizations *orga
 	if err = tx.QueryRow(ctx, `INSERT INTO inventory_operations(organization_id,actor_id,operation,idempotency_key,fingerprint) VALUES($1,$2,'catalog.fixture',gen_random_uuid(),$3) RETURNING id::text`, org, owner, strings.Repeat("0", 64)).Scan(&operation); err != nil {
 		test.Fatal(err)
 	}
-	var first string
+	var first, publicPhotoVariant, hiddenPhotoVariant string
+	var photo bytes.Buffer
+	if err = jpeg.Encode(&photo, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		test.Fatal(err)
+	}
 	for index := 0; index < 28; index++ {
 		category := drink
 		if index >= 25 {
@@ -59,6 +69,16 @@ func catalogAcceptance(test *testing.T, ctx context.Context, organizations *orga
 		}
 		if index == 0 {
 			first = variant
+		}
+		if index == 2 || index == 26 {
+			if _, err = tx.Exec(ctx, "UPDATE products SET menu_image_jpeg=$3 WHERE organization_id=$1 AND id=$2", org, product, photo.Bytes()); err != nil {
+				test.Fatal(err)
+			}
+			if index == 2 {
+				publicPhotoVariant = variant
+			} else {
+				hiddenPhotoVariant = variant
+			}
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO storefront_products(organization_id,variant_id,published) VALUES($1,$2,$3)`, org, variant, index != 26); err != nil {
 			test.Fatal(err)
@@ -87,6 +107,23 @@ func catalogAcceptance(test *testing.T, ctx context.Context, organizations *orga
 		test.Fatal(err)
 	}
 	service := &storefront.Service{Organization: &organization.Service{Pool: organizations.Pool, SingleStoreOrganizationID: org}}
+	test.Run("uploaded photos only resolve for published menu items", func(test *testing.T) {
+		router := chi.NewRouter()
+		router.Route("/api/v1", storefront.Handler{Service: service}.PublicRoutes)
+		for _, tc := range []struct {
+			slug, variant string
+			status        int
+		}{{shop.Slug, publicPhotoVariant, http.StatusOK}, {shop.Slug, hiddenPhotoVariant, http.StatusNotFound}, {"not-this-shop", publicPhotoVariant, http.StatusNotFound}} {
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/storefronts/"+tc.slug+"/products/"+tc.variant+"/image", nil).WithContext(ctx))
+			if recorder.Code != tc.status {
+				test.Fatalf("image returned status %d; want %d", recorder.Code, tc.status)
+			}
+			if tc.status == http.StatusOK && (recorder.Header().Get("Content-Type") != "image/jpeg" || !bytes.Equal(recorder.Body.Bytes(), photo.Bytes())) {
+				test.Fatal("unexpected image response")
+			}
+		}
+	})
 	test.Run("category facets include all pages and exclude unpublished products", func(test *testing.T) {
 		result, problem := service.BrowseProducts(ctx, shop.Slug, storefront.CatalogQuery{Page: 1})
 		if problem != nil || result.Total != 27 || len(result.Items) != 24 || len(result.Categories) != 3 {
@@ -101,6 +138,9 @@ func catalogAcceptance(test *testing.T, ctx context.Context, organizations *orga
 		}
 		if result.Items[0].ImageURL != "/assets/synthetic-product.png" || result.Items[1].ImageURL != "" {
 			test.Fatal("public image sanitization mismatch")
+		}
+		if expected := "/api/v1/storefronts/" + shop.Slug + "/products/" + publicPhotoVariant + "/image"; result.Items[2].ImageURL != expected {
+			test.Fatalf("uploaded image URL = %q, want %q", result.Items[2].ImageURL, expected)
 		}
 		second, problem := service.BrowseProducts(ctx, shop.Slug, storefront.CatalogQuery{Page: 2, CategoryID: drink})
 		if problem != nil || second.Total != 25 || len(second.Items) != 1 || second.Items[0].CategoryID != drink {

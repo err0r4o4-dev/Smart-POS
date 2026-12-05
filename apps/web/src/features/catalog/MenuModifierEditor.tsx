@@ -26,15 +26,21 @@ interface Settings {
   groups: Group[];
 }
 
-export function MenuModifierEditor({ variant }: { variant: string }) {
+export function MenuModifierEditor({
+  variant,
+  initiallyOpen = false,
+}: {
+  variant: string;
+  initiallyOpen?: boolean;
+}) {
   const { language } = useLanguage();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   return (
     <Card>
       <Button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         {language === 'th'
-          ? 'จัดการท็อปปิ้งและตัวเลือก'
-          : 'Manage toppings and options'}
+          ? 'เพิ่มพิเศษ'
+          : 'Extras'}
       </Button>
       {open && <ModifierSettings variant={variant} />}
     </Card>
@@ -106,6 +112,7 @@ function ModifierSettings({ variant }: { variant: string }) {
   };
   const changeGroup = (index: number, group: Group) =>
     update(current.groups.map((value, i) => (i === index ? group : value)));
+  const defaultGroupName = text('เพิ่มพิเศษ', 'Extras');
   const valid = current.groups.every(
     (group) =>
       group.label.trim() &&
@@ -130,56 +137,78 @@ function ModifierSettings({ variant }: { variant: string }) {
       }}
     >
       <fieldset disabled={save.isPending}>
+        {!current.groups.length && (
+          <p>
+            {text(
+              'เพิ่มของที่ลูกค้าเลือกได้ เช่น ไข่ดาว หรือชีส',
+              'Add something customers can choose, such as a fried egg or cheese.',
+            )}
+          </p>
+        )}
         {current.groups.map((group, i) => (
           <fieldset key={group.id ?? i} className="menu-modifier-editor-group">
-            <legend>
-              {text('กลุ่มตัวเลือก', 'Option group')} {i + 1}
-            </legend>
-            <div className="menu-modifier-editor-fields">
-              <label>
-                {text('ชื่อกลุ่ม', 'Group name')}
-                <input
-                  required
-                  maxLength={200}
-                  value={group.label}
-                  onChange={(e) =>
-                    changeGroup(i, { ...group, label: e.target.value })
-                  }
-                />
-              </label>
-              <label>
-                {text('ต้องเลือกอย่างน้อย', 'Minimum choices')}
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={30}
-                  value={group.min_choices}
-                  onChange={(e) =>
-                    changeGroup(i, {
-                      ...group,
-                      min_choices: Number(e.target.value),
-                    })
-                  }
-                />
-              </label>
-              <label>
-                {text('เลือกได้สูงสุด', 'Maximum choices')}
-                <input
-                  type="number"
-                  required
-                  min={0}
-                  max={30}
-                  value={group.max_choices}
-                  onChange={(e) =>
-                    changeGroup(i, {
-                      ...group,
-                      max_choices: Number(e.target.value),
-                    })
-                  }
-                />
-              </label>
-            </div>
+            <legend>{group.label.trim() || defaultGroupName}</legend>
+            <p className="menu-modifier-editor-rule">
+              {group.min_choices === 0
+                ? text('ไม่บังคับ', 'Optional')
+                : text(
+                    `ต้องเลือกอย่างน้อย ${group.min_choices} อย่าง`,
+                    `Choose at least ${group.min_choices}`,
+                  )}
+              {' • '}
+              {text(
+                `เลือกได้สูงสุด ${group.max_choices} อย่าง`,
+                `Up to ${group.max_choices} choices`,
+              )}
+            </p>
+            <details className="menu-modifier-editor-settings">
+              <summary>{text('ตั้งค่าการเลือก', 'Choice settings')}</summary>
+              <div className="menu-modifier-editor-fields">
+                <label>
+                  {text('ชื่อหัวข้อที่ลูกค้าเห็น', 'Heading customers see')}
+                  <input
+                    required
+                    maxLength={200}
+                    value={group.label}
+                    onChange={(e) =>
+                      changeGroup(i, { ...group, label: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  {text('ต้องเลือกอย่างน้อย', 'Minimum choices')}
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    max={30}
+                    value={group.min_choices}
+                    onChange={(e) =>
+                      changeGroup(i, {
+                        ...group,
+                        min_choices: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  {text('เลือกได้สูงสุด', 'Maximum choices')}
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    max={30}
+                    value={group.max_choices}
+                    onChange={(e) =>
+                      changeGroup(i, {
+                        ...group,
+                        max_choices: Number(e.target.value),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            </details>
             {group.options.map((option, j) => {
               const change = (next: Option) =>
                 changeGroup(i, {
@@ -191,13 +220,14 @@ function ModifierSettings({ variant }: { variant: string }) {
               return (
                 <div
                   key={option.id ?? j}
-                  className="menu-modifier-editor-fields"
+                  className="menu-modifier-editor-fields menu-modifier-editor-option"
                 >
                   <label>
-                    {text('ชื่อตัวเลือก', 'Option name')}
+                    {text('ชื่อของเพิ่ม', 'Extra name')}
                     <input
                       required
                       maxLength={200}
+                      placeholder={text('เช่น ไข่ดาว', 'e.g. Fried egg')}
                       value={option.label}
                       onChange={(e) =>
                         change({ ...option, label: e.target.value })
@@ -224,7 +254,7 @@ function ModifierSettings({ variant }: { variant: string }) {
                         change({ ...option, saleable: e.target.checked })
                       }
                     />
-                    {text('เปิดขาย', 'Available')}
+                    {text('ลูกค้าเลือกได้', 'Customers can choose this')}
                   </label>
                   {!option.id && (
                     <button
@@ -239,7 +269,7 @@ function ModifierSettings({ variant }: { variant: string }) {
                         })
                       }
                     >
-                      {text('เอาตัวเลือกออก', 'Remove option')}
+                      {text('เอารายการนี้ออก', 'Remove this extra')}
                     </button>
                   )}
                 </div>
@@ -259,7 +289,7 @@ function ModifierSettings({ variant }: { variant: string }) {
                 })
               }
             >
-              {text('เพิ่มตัวเลือก', 'Add option')}
+              {text('เพิ่มอีกอย่าง', 'Add another extra')}
             </button>{' '}
             {!group.id && (
               <button
@@ -269,7 +299,7 @@ function ModifierSettings({ variant }: { variant: string }) {
                   update(current.groups.filter((_, index) => index !== i))
                 }
               >
-                {text('เอากลุ่มออก', 'Remove group')}
+                {text('เอาชุดนี้ออก', 'Remove this set')}
               </button>
             )}
           </fieldset>
@@ -283,7 +313,7 @@ function ModifierSettings({ variant }: { variant: string }) {
               update([
                 ...current.groups,
                 {
-                  label: '',
+                  label: defaultGroupName,
                   min_choices: 0,
                   max_choices: 1,
                   options: [{ label: '', extra_price: '0.00', saleable: true }],
@@ -291,7 +321,9 @@ function ModifierSettings({ variant }: { variant: string }) {
               ])
             }
           >
-            {text('เพิ่มกลุ่มตัวเลือก', 'Add option group')}
+            {current.groups.length
+              ? text('เพิ่มอีกชุด', 'Add another set')
+              : text('เพิ่มรายการพิเศษ', 'Add an extra')}
           </button>
           <Button
             type="submit"
@@ -299,12 +331,12 @@ function ModifierSettings({ variant }: { variant: string }) {
           >
             {save.isPending
               ? text('กำลังบันทึก', 'Saving')
-              : text('บันทึกตัวเลือก', 'Save options')}
+              : text('บันทึกรายการพิเศษ', 'Save extras')}
           </Button>
         </div>
       </fieldset>
       {save.isSuccess && (
-        <p role="status">{text('บันทึกตัวเลือกแล้ว', 'Options saved')}</p>
+        <p role="status">{text('บันทึกรายการพิเศษแล้ว', 'Extras saved')}</p>
       )}
       {save.isError && (
         <p role="alert">

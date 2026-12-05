@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"log/slog"
 	"smartpos/api/internal/modules/inventory"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/platform/stripe"
-	"strings"
 	"time"
 )
 
@@ -323,22 +321,17 @@ func (service *Service) Settings(ctx context.Context, user, org string) (*Settin
 	}
 	return &result, nil
 }
-func uniqueAutoSlug(ctx context.Context, tx pgx.Tx, base string) (string, error) {
-	for suffix := 0; suffix < 10000; suffix++ {
-		candidate := base
-		if suffix > 0 {
-			tag := fmt.Sprintf("-%d", suffix+1)
-			limit := 50 - len(tag)
-			if limit < 1 {
-				return "", ErrConflict
-			}
-			candidate = strings.TrimRight(base[:min(len(base), limit)], "-") + tag
-		}
-		var exists bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM storefronts WHERE slug=$1)", candidate).Scan(&exists); err != nil {
+func uniqueRandomSlug(ctx context.Context, tx pgx.Tx) (string, error) {
+	for attempt := 0; attempt < 16; attempt++ {
+		candidate, err := generateRandomSlug()
+		if err != nil {
 			return "", err
 		}
-		if !exists {
+		var taken bool
+		if err := tx.QueryRow(ctx, "SELECT storefront_slug_taken($1)", candidate).Scan(&taken); err != nil {
+			return "", err
+		}
+		if !taken {
 			return candidate, nil
 		}
 	}
@@ -398,32 +391,23 @@ func (service *Service) SaveSettings(ctx context.Context, user, org string, inpu
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return Settings{}, err
 	}
-	if input.Slug == "" {
-		if err == nil {
-			input.Slug = current.Slug
-		} else {
-			input.Slug, err = uniqueAutoSlug(ctx, tx, autoSlug(input.Name))
-			if err != nil {
-				return Settings{}, dbError(err)
-			}
-		}
-	}
-	if err == nil && (!branchAllowed(actor, current.BranchID) || current.Revision != input.Revision) {
-		return Settings{}, ErrConflict
-	}
-	if errors.Is(err, ErrNotFound) && input.Revision != 0 {
-		return Settings{}, ErrConflict
-	}
-	if err == nil && current.Slug != input.Slug {
-		var ordered bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM online_orders WHERE organization_id=$1)`, org).Scan(&ordered); err != nil {
-			return Settings{}, err
-		}
-		if ordered {
+	exists := err == nil
+	if exists {
+		if !branchAllowed(actor, current.BranchID) || current.Revision != input.Revision {
 			return Settings{}, ErrConflict
 		}
+		input.Slug = current.Slug
+	} else {
+		if input.Revision != 0 {
+			return Settings{}, ErrConflict
+		}
+		slug, slugErr := uniqueRandomSlug(ctx, tx)
+		if slugErr != nil {
+			return Settings{}, dbError(slugErr)
+		}
+		input.Slug = slug
 	}
-	if err == nil && (current.TerminalID != input.TerminalID || current.OnlineTerminalID != input.OnlineTerminalID || current.Slug != input.Slug || !input.Published) {
+	if exists && (current.TerminalID != input.TerminalID || current.OnlineTerminalID != input.OnlineTerminalID || !input.Published) {
 		var live bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM online_orders WHERE organization_id=$1 AND storefront_order_live(organization_id,id))`, org).Scan(&live); err != nil {
 			return Settings{}, err
@@ -435,7 +419,7 @@ func (service *Service) SaveSettings(ctx context.Context, user, org string, inpu
 	if err = authorization.Recheck(ctx); err != nil {
 		return Settings{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO storefronts(organization_id,slug,name,description,contact_phone,pickup_instructions,terminal_id,published,accepting_orders,online_terminal_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::uuid) ON CONFLICT(organization_id) DO UPDATE SET slug=excluded.slug,name=excluded.name,description=excluded.description,contact_phone=excluded.contact_phone,pickup_instructions=excluded.pickup_instructions,terminal_id=excluded.terminal_id,published=excluded.published,accepting_orders=excluded.accepting_orders,online_terminal_id=excluded.online_terminal_id,revision=storefronts.revision+1,updated_at=now()`, org, input.Slug, input.Name, input.Description, input.ContactPhone, input.PickupInstructions, input.TerminalID, input.Published, input.AcceptingOrders, input.OnlineTerminalID)
+	_, err = tx.Exec(ctx, `INSERT INTO storefronts(organization_id,slug,name,description,contact_phone,pickup_instructions,terminal_id,published,accepting_orders,online_terminal_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,nullif($10,'')::uuid) ON CONFLICT(organization_id) DO UPDATE SET name=excluded.name,description=excluded.description,contact_phone=excluded.contact_phone,pickup_instructions=excluded.pickup_instructions,terminal_id=excluded.terminal_id,published=excluded.published,accepting_orders=excluded.accepting_orders,online_terminal_id=excluded.online_terminal_id,revision=storefronts.revision+1,updated_at=now()`, org, input.Slug, input.Name, input.Description, input.ContactPhone, input.PickupInstructions, input.TerminalID, input.Published, input.AcceptingOrders, input.OnlineTerminalID)
 	if err != nil {
 		return Settings{}, dbError(err)
 	}

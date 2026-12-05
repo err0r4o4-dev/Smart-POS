@@ -68,6 +68,13 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 	router.Get("/restaurant/dining-tables", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {
 		return service.DiningTables(ctx, user, org)
 	}))
+	router.Delete("/restaurant/dining-tables", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
+		var input DeleteDiningTableInput
+		if err := decode(request, &input); err != nil {
+			return nil, err
+		}
+		return nil, service.DeleteDiningTable(ctx, user, org, input)
+	}))
 	router.Put("/restaurant/dining-tables", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 		var input DiningTableInput
 		if err := decode(request, &input); err != nil {

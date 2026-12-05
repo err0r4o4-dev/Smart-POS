@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Swal from 'sweetalert2';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
   Download,
+  Trash2,
   Info,
   LayoutGrid,
   Pencil,
@@ -87,6 +89,7 @@ function DiningTables({
     refetchOnWindowFocus: false,
   });
   const [draft, setDraft] = useState<Draft>(empty);
+  const [formOpen, setFormOpen] = useState(false);
   const [issued, setIssued] = useState<IssuedTableQRToken[]>([]);
   const [downloadingID, setDownloadingID] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -157,8 +160,54 @@ function DiningTables({
         ]);
       }
       setDraft(empty);
+      if (!rotateQR) setFormOpen(false);
       setSaved(true);
       if (returnedQR) void query.refetch();
+    } catch (failure) {
+      if (mounted.current) setError(failure);
+    } finally {
+      locked.current = false;
+      if (mounted.current) setPending(false);
+    }
+  }
+
+
+  async function deleteTable(table: Table) {
+    const result = await Swal.fire({
+      title: t('restaurant.diningTableDeleteConfirm', { name: table.name }),
+      text: t('restaurant.diningTableDeleteWarning'),
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: t('restaurant.diningTableDelete'),
+      cancelButtonText: t('common.cancel'),
+      confirmButtonColor: '#dc2626',
+    });
+    if (!result.isConfirmed || locked.current || !csrf) return;
+    locked.current = true;
+    setPending(true);
+    setSaved(false);
+    setError(undefined);
+    try {
+      await organizationRequest(path, {
+        method: 'DELETE',
+        body: { code: table.code, revision: table.revision },
+        csrf,
+      });
+      if (!mounted.current) return;
+      client.setQueryData<Table[]>(key, (tables) =>
+        (tables ?? []).filter((t) => t.code !== table.code),
+      );
+      setIssued((items) => items.filter((item) => item.code !== table.code));
+      if (draft.code === table.code) {
+        setDraft(empty);
+        setFormOpen(false);
+      }
+      await Swal.fire({
+        title: t('restaurant.diningTableDeleted'),
+        icon: 'success',
+        timer: 2000,
+        showConfirmButton: false,
+      });
     } catch (failure) {
       if (mounted.current) setError(failure);
     } finally {
@@ -227,7 +276,7 @@ function DiningTables({
         </p>
       )}
       {query.data && !query.isError && (
-        <div className="dining-tables-layout">
+        <div className={`dining-tables-layout${formOpen ? "" : " is-form-closed"}`}>
           <section
             className="settings-card"
             aria-labelledby="dining-table-list"
@@ -246,9 +295,21 @@ function DiningTables({
                   </p>
                 </div>
               </div>
-              <span className="dining-table-count-pill">
-                {query.data.length}
-              </span>
+              <div className="dining-table-header-actions">
+                <span className="dining-table-count-pill">
+                  {query.data.length}
+                </span>
+                <Button
+                  disabled={pending || !!error}
+                  onClick={() => {
+                    setDraft(empty);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  {t('restaurant.addTable')}
+                </Button>
+              </div>
             </div>
             {query.data.length === 0 && (
               <p className="dining-table-empty">{t('restaurant.noTables')}</p>
@@ -301,6 +362,7 @@ function DiningTables({
                           })}
                           onClick={() => {
                             setDraft(table);
+                            setFormOpen(true);
                             form.current
                               ?.querySelector<HTMLInputElement>('[name="name"]')
                               ?.focus();
@@ -321,6 +383,17 @@ function DiningTables({
                           <span>
                             {t('restaurant.diningTableReplaceAction')}
                           </span>
+                        </Button>
+                        <Button
+                          className="button-secondary dining-table-btn"
+                          disabled={pending || !!error}
+                          aria-label={t('restaurant.diningTableDeleteFor', {
+                            code: displayCode,
+                          })}
+                          onClick={() => void deleteTable(table)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" />
+                          <span>{t('restaurant.diningTableDelete')}</span>
                         </Button>
                       </div>
                     </div>
@@ -384,7 +457,7 @@ function DiningTables({
               })}
             </ul>
           </section>
-          <form
+          {formOpen && <form
             className="settings-card dining-table-form-card"
             ref={form}
             onSubmit={submit}
@@ -449,17 +522,15 @@ function DiningTables({
                   <Save size={15} aria-hidden="true" />
                   <span>{t('restaurant.diningTableSave')}</span>
                 </Button>
-                {draft.revision && (
-                  <Button
+                <Button
                     className="button-secondary"
-                    onClick={() => setDraft(empty)}
+                    onClick={() => { setDraft(empty); setFormOpen(false); }}
                   >
                     {t('common.cancel')}
                   </Button>
-                )}
               </div>
             </fieldset>
-          </form>
+          </form>}
         </div>
       )}
     </div>

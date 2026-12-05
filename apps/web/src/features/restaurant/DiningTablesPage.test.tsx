@@ -130,7 +130,10 @@ it('adds a table without a manual code input and displays the server-generated c
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  expect(await screen.findByText('Add table')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Add table' })).toBeVisible();
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Add table' }));
+  expect(screen.getByLabelText('Name')).toBeVisible();
   expect(screen.queryByLabelText('Table code')).toBeNull();
   fireEvent.change(screen.getByLabelText('Name'), {
     target: { value: 'Garden' },

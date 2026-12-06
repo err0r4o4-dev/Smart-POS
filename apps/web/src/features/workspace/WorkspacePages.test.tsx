@@ -414,6 +414,26 @@ it('defaults to all dates and sends Bangkok bounds for a chosen month or year', 
   expect(
     await screen.findByText('฿206.00', { selector: 'strong' }),
   ).toBeVisible();
+  expect(
+    screen.getByRole('heading', { name: 'ยอดขายรายปี' }),
+  ).toBeVisible();
+  expect(
+    screen.getByText('2026', { selector: '.dashboard-peak-hour' }),
+  ).toBeVisible();
+  const yearlyDetails = screen
+    .getByText('ดูข้อมูลรายปี')
+    .closest('details');
+  yearlyDetails?.setAttribute('open', '');
+  expect(
+    within(screen.getByRole('row', { name: '2025 ฿51.50' })).getByText(
+      '฿51.50',
+    ),
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole('row', { name: '2026 ฿154.50' })).getByText(
+      '฿154.50',
+    ),
+  ).toBeVisible();
   expect(requested).toHaveBeenCalledWith(
     'shop',
     expect.stringMatching(
@@ -433,10 +453,42 @@ it('defaults to all dates and sends Bangkok bounds for a chosen month or year', 
   expect(
     await screen.findByText('฿103.00', { selector: 'strong' }),
   ).toBeVisible();
+  expect(
+    screen.getByRole('heading', { name: 'ยอดขายรายวัน' }),
+  ).toBeVisible();
+  const dailyDetails = screen
+    .getByText('ดูข้อมูลรายวัน')
+    .closest('details');
+  dailyDetails?.setAttribute('open', '');
+  expect(within(dailyDetails!).getAllByRole('row')).toHaveLength(32);
+  expect(
+    within(dailyDetails!).getByRole('row', { name: /2 ม\.ค\. ฿51\.50/ }),
+  ).toBeVisible();
+  expect(
+    within(dailyDetails!).getByRole('row', { name: /26 ม\.ค\. ฿51\.50/ }),
+  ).toBeVisible();
 
   fireEvent.change(period, { target: { value: 'year' } });
   expect(
     await screen.findByText('฿154.50', { selector: 'strong' }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('heading', { name: 'ยอดขายรายเดือน' }),
+  ).toBeVisible();
+  const monthlyDetails = screen
+    .getByText('ดูข้อมูลรายเดือน')
+    .closest('details');
+  monthlyDetails?.setAttribute('open', '');
+  expect(within(monthlyDetails!).getAllByRole('row')).toHaveLength(13);
+  expect(
+    within(monthlyDetails!).getByRole('row', {
+      name: /ม\.ค\. 2026 ฿103\.00/,
+    }),
+  ).toBeVisible();
+  expect(
+    within(monthlyDetails!).getByRole('row', {
+      name: /ก\.พ\. 2026 ฿51\.50/,
+    }),
   ).toBeVisible();
 });
 
@@ -562,6 +614,85 @@ it('shows saved restaurant hours even when the storefront is not configured', as
     'shop',
     expect.any(AbortSignal),
   );
+});
+
+it('shows manual opening mode and open/paused status from restaurant availability', async () => {
+  selectRole(
+    'OWNER',
+    ['storefront.manage', 'organization.update'],
+    'RESTAURANT',
+  );
+  vi.mocked(posRequest).mockResolvedValue(null as never);
+  vi.mocked(getRestaurantAvailability).mockResolvedValue({
+    manual_mode: true,
+    managed_hours: true,
+    timezone: 'Asia/Bangkok',
+    weekly_windows: [],
+    global_pause: false,
+    dine_in_paused: false,
+    takeaway_paused: false,
+    pickup_paused: false,
+    delivery_paused: false,
+    revision: 2,
+  });
+
+  renderWorkspace('/dashboard');
+
+  expect(await screen.findByText('เปิด–ปิดเอง · เปิดร้าน')).toBeVisible();
+});
+
+it('shows manual opening mode as paused when global_pause is active', async () => {
+  selectRole(
+    'OWNER',
+    ['storefront.manage', 'organization.update'],
+    'RESTAURANT',
+  );
+  vi.mocked(posRequest).mockResolvedValue(null as never);
+  vi.mocked(getRestaurantAvailability).mockResolvedValue({
+    manual_mode: true,
+    managed_hours: true,
+    timezone: 'Asia/Bangkok',
+    weekly_windows: [{ weekday: 1, start: '09:00', end: '18:00' }],
+    global_pause: true,
+    dine_in_paused: false,
+    takeaway_paused: false,
+    pickup_paused: false,
+    delivery_paused: false,
+    revision: 3,
+  });
+
+  renderWorkspace('/dashboard');
+
+  expect(await screen.findByText('เปิด–ปิดเอง · ปิดร้าน')).toBeVisible();
+});
+
+it('shows 24-hour label for an all-day automatic availability window', async () => {
+  selectRole(
+    'OWNER',
+    ['storefront.manage', 'organization.update'],
+    'RESTAURANT',
+  );
+  vi.mocked(posRequest).mockResolvedValue(null as never);
+  vi.mocked(getRestaurantAvailability).mockResolvedValue({
+    manual_mode: false,
+    managed_hours: true,
+    timezone: 'Asia/Bangkok',
+    weekly_windows: Array.from({ length: 7 }, (_, index) => ({
+      weekday: index + 1,
+      start: '00:00',
+      end: '24:00',
+    })),
+    global_pause: false,
+    dine_in_paused: false,
+    takeaway_paused: false,
+    pickup_paused: false,
+    delivery_paused: false,
+    revision: 4,
+  });
+
+  renderWorkspace('/dashboard');
+
+  expect(await screen.findByText('เปิด 24 ชั่วโมง')).toBeVisible();
 });
 
 it('pauses and resumes a published storefront using the saved revision each time', async () => {

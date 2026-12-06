@@ -943,3 +943,99 @@ describe('checkout payment mode wording', () => {
     ).toBeVisible();
   });
 });
+
+describe('remembered checkout contact details', () => {
+  const guestKey = 'shop-contact:v1:guest';
+  const settings = {
+    accepting_orders: true,
+    payment_mode: 'off',
+    cash_available: true,
+    delivery_enabled: true,
+  };
+  function cashShop() {
+    request.mockImplementation(async (path: string, options) => {
+      if (path.endsWith('/quote'))
+        return {
+          quote_id: 'quote',
+          items: [],
+          estimated_total: '10.00',
+          currency: 'THB',
+        };
+      if (path.endsWith('/orders'))
+        return {
+          id: options.key,
+          payment_status: 'UNPAID',
+          payment_method: 'CASH',
+        };
+      return settings;
+    });
+  }
+  async function fillAndSubmit(name: string, phone: string) {
+    const submit = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: name },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: phone },
+    });
+    fireEvent.click(
+      screen.getByRole('radio', { name: 'เงินสด (ชำระตอนรับอาหาร)' }),
+    );
+    return submit;
+  }
+
+  it('remembers details automatically after a successful order', async () => {
+    cashShop();
+    view('', false, '/shop/test-shop/checkout');
+    const submit = await fillAndSubmit('Guest', '0800000000');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(localStorage.getItem(guestKey)).toBeNull();
+    fireEvent.click(submit);
+    expect(await screen.findByText('Order tracking')).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(guestKey)!)).toMatchObject({
+      customer_name: 'Guest',
+      contact_phone: '0800000000',
+    });
+  });
+
+  it('prefills saved details and keeps them editable', async () => {
+    cashShop();
+    localStorage.setItem(
+      guestKey,
+      JSON.stringify({
+        customer_name: 'สมชาย',
+        contact_phone: '0811111111',
+        delivery_address: '1 ถนนสุขุมวิท',
+      }),
+    );
+    view('', false, '/shop/test-shop/checkout');
+    const name = await screen.findByLabelText(
+      'ชื่อผู้สั่งซื้อหรือผู้รับสินค้า',
+    );
+    await waitFor(() => expect(name).toHaveValue('สมชาย'));
+    expect(screen.getByLabelText('เบอร์ติดต่อ')).toHaveValue('0811111111');
+    fireEvent.change(name, { target: { value: 'สมหญิง' } });
+    expect(name).toHaveValue('สมหญิง');
+    expect(
+      screen.queryByRole('button', { name: 'ลบข้อมูลที่จำไว้' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('prefills the remembered delivery address for delivery orders', async () => {
+    cashShop();
+    localStorage.setItem(
+      guestKey,
+      JSON.stringify({
+        customer_name: 'สมชาย',
+        contact_phone: '0811111111',
+        delivery_address: '1 ถนนสุขุมวิท',
+      }),
+    );
+    view('?fulfillment=DELIVERY', false, '/shop/test-shop/checkout');
+    expect(await screen.findByLabelText('ที่อยู่จัดส่งโดยละเอียด')).toHaveValue(
+      '1 ถนนสุขุมวิท',
+    );
+  });
+});

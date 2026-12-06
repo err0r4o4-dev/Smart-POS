@@ -19,12 +19,48 @@ const queueQuery = `SELECT doc.id::text,ticket.queue_number,doc.number,
  WHERE doc.organization_id=$1 AND doc.branch_id=$2
  AND ((ticket.order_id IS NOT NULL AND ticket.period_start <= $5 AND period.period_end > $5)
  OR (ticket.order_id IS NULL AND doc.created_at >= $3 AND doc.created_at < $4))
- AND doc.status IN ('PENDING','PREPARING','READY')
+ AND ` + queueEligibility + `
+ ORDER BY COALESCE(ticket.issued_at,doc.created_at),doc.id`
+
+const queueEligibility = `doc.status IN ('PENDING','PREPARING','READY')
  AND storefront_order_live(doc.organization_id,doc.id)
  AND EXISTS(SELECT 1 FROM online_payment_attempts payment WHERE payment.organization_id=doc.organization_id AND payment.order_id=doc.id AND payment.state='PAID' AND NOT payment.stock_hold_released)
  AND NOT EXISTS(SELECT 1 FROM online_refund_intents refund WHERE refund.organization_id=doc.organization_id AND refund.order_id=doc.id AND refund.state IN ('REQUESTED','PENDING','REQUIRES_ACTION','SUCCEEDED'))
- AND NOT EXISTS(SELECT 1 FROM online_payment_reconciliations recon WHERE recon.organization_id=doc.organization_id AND recon.order_id=doc.id AND recon.action='FULFILLMENT_REVIEW')
- ORDER BY COALESCE(ticket.issued_at,doc.created_at),doc.id`
+ AND NOT EXISTS(SELECT 1 FROM online_payment_reconciliations recon WHERE recon.organization_id=doc.organization_id AND recon.order_id=doc.id AND recon.action='FULFILLMENT_REVIEW')`
+
+type StoreQueueItem struct {
+	QueueNumber string `json:"queue_number"`
+	Status      string `json:"status"`
+}
+
+// TrackedStoreQueue must be called after verifying the tracking credentials.
+// The requesting order fixes the branch; ticketless legacy orders have no public queue number.
+func TrackedStoreQueue(ctx context.Context, tx pgx.Tx, org, trackedOrder string) ([]StoreQueueItem, error) {
+	rows, err := tx.Query(ctx, `SELECT ticket.queue_number,doc.status
+ FROM online_orders tracked
+ JOIN online_orders doc ON doc.organization_id=tracked.organization_id AND doc.branch_id=tracked.branch_id
+ JOIN restaurant_order_queue ticket ON ticket.organization_id=doc.organization_id AND ticket.branch_id=doc.branch_id AND ticket.order_id=doc.id
+ JOIN restaurant_queue_periods period ON period.organization_id=ticket.organization_id AND period.branch_id=ticket.branch_id AND period.period_start=ticket.period_start
+ WHERE tracked.organization_id=$1 AND tracked.id=$2
+ AND ticket.period_start <= statement_timestamp() AND period.period_end > statement_timestamp()
+ AND `+queueEligibility+`
+ ORDER BY ticket.issued_at,doc.id`, org, trackedOrder)
+	if err != nil {
+		return nil, dbError(err)
+	}
+	defer rows.Close()
+	result := []StoreQueueItem{}
+	for rows.Next() {
+		var number int64
+		var item StoreQueueItem
+		if err = rows.Scan(&number, &item.Status); err != nil {
+			return nil, dbError(err)
+		}
+		item.QueueNumber = queueNumber(&number, "")
+		result = append(result, item)
+	}
+	return result, dbError(rows.Err())
+}
 
 func queueNumber(number *int64, legacy string) string {
 	if number == nil {

@@ -1,8 +1,13 @@
 import { exactDecimal } from '../../lib/pos-api';
-import type { ShopCatalogPage, ShopProduct } from '../../lib/storefront-api';
+import type {
+  ShopCatalogPage,
+  ShopModifierGroup,
+  ShopProduct,
+} from '../../lib/storefront-api';
 
 export type TableCatalog = {
   slug?: string;
+  restaurantID?: string;
   tableToken?: string;
   name: string;
   label: string;
@@ -15,6 +20,7 @@ export type TableCatalog = {
     category: string;
     price: string;
     image_url?: string;
+    modifier_groups?: ShopModifierGroup[];
   }[];
 };
 
@@ -55,6 +61,9 @@ export function tableCatalogPage(
         stock_policy: 'MENU_ONLY',
         saleable: true,
         published: false,
+        ...(item.modifier_groups?.length
+          ? { modifier_groups: item.modifier_groups }
+          : {}),
       },
     ];
   });

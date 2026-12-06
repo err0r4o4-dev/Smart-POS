@@ -181,7 +181,7 @@ paths:
       operationId: settlePrepaidOnlineOrder
       security:
         - sessionCookie: []
-      description: Requires live MFA, online_orders.manage, pos.cart.manage, pos.checkout and branch access. A new settlement also requires an own open shift and an eligible READY order with verified paid funds and an unreleased hold. An authorized replay with the same revision returns the existing checkout. Delivery remains subject to shipment rules. Errors return no checkout data; reconcile uncertain commit outcomes before retrying.
+      description: Requires live MFA, online_orders.manage, pos.cart.manage, pos.checkout and branch access. A new settlement also requires an own open shift and an eligible READY order with verified paid funds and an unreleased hold. For store delivery, call after handing the order to the customer; the sale includes the frozen delivery fee, and no carrier details are required. An authorized replay with the same revision returns the existing checkout. Errors return no checkout data; reconcile uncertain commit outcomes before retrying.
       parameters:
         - $ref: '#/components/parameters/CSRF'
       requestBody:
@@ -1430,6 +1430,13 @@ paths:
                                   type: string
                                   maxLength: 300
                                   pattern: '^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif|svg)$'
+                                modifier_groups:
+                                  type: array
+                                  description: Saleable option groups for count or packaging items; omitted when none. Table orders must send choices that satisfy each group before quoting.
+                                  items:
+                                    {
+                                      $ref: '#/components/schemas/PublicMenuModifierGroup',
+                                    }
         '400':
           description: Invalid JSON body
         '403':
@@ -1513,6 +1520,52 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StorefrontTrackingInput'
+  /api/v1/storefronts/{slug}/track/watch:
+    post:
+      operationId: watchGuestOnlineOrder
+      security: []
+      description: Allowed Origin, shared guest tracking budget of 120/IP/minute. Holds a verified request for up to 12 seconds or until the order changes. Proof is in the body only. Fetch the latest snapshot from /track when changed is true; /track remains available when watching is unavailable.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9-]{2,49}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order_id, access_token, revision, status, payment_status]
+              properties:
+                order_id: { type: string, format: uuid }
+                access_token: { type: string, pattern: '^[a-f0-9]{64}$' }
+                revision: { type: integer, format: int64 }
+                status: { type: string }
+                payment_status: { type: string }
+      responses:
+        '200':
+          description: Whether the client should fetch a fresh snapshot
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [changed]
+                    properties:
+                      changed: { type: boolean }
+        '400': { description: Invalid request body }
+        '403': { description: Origin denied }
+        '404': { description: Tracking proof does not match }
+        '429': { description: Rate limited }
+        '503': { description: Watch unavailable; use regular tracking }
   /api/v1/storefronts/{slug}/orders:
     parameters:
       - name: slug
@@ -20752,11 +20805,12 @@ components:
           pattern: ^[a-f0-9]{64}$
         customer_name:
           type: string
-          minLength: 1
           maxLength: 200
+          description: Required and nonblank except with table_token, where it may be empty and the server names the order after the table (e.g. "โต๊ะ T1").
         contact_phone:
           type: string
-          pattern: ^[0-9+() .-]{3,30}$
+          pattern: ^(|[0-9+() .-]{3,30})$
+          description: Required except with table_token, where it may be empty.
         customer_note:
           type: string
           maxLength: 1000
@@ -20817,6 +20871,9 @@ components:
           type: string
           pattern: ^[a-f0-9]{64}$
           writeOnly: true
+        include_store_queue:
+          type: boolean
+          description: On the tracking endpoint, request active numbered queues for the branch of this paid order. Ignored by payment endpoints.
     StorefrontCustomerReview:
       type: object
       additionalProperties: false
@@ -20860,6 +20917,24 @@ components:
         - items
         - events
       properties:
+        queue_number:
+          type: string
+          pattern: '^[0-9]{3,}$'
+          description: Assigned restaurant ticket, present after confirmed payment if a ticket exists.
+        store_queue:
+          type: array
+          description: Present on tracking only when requested for a paid order. Contains active numbered tickets from the order's branch and current business period.
+          items:
+            type: object
+            additionalProperties: false
+            required: [queue_number, status]
+            properties:
+              queue_number:
+                type: string
+                pattern: '^[0-9]{3,}$'
+              status:
+                type: string
+                enum: [PENDING, PREPARING, READY]
         review_eligible:
           type: boolean
           description: Set to true on authenticated tracking of a completed order. Omitted on other responses.
@@ -20956,6 +21031,10 @@ components:
         - branch_id
         - terminal_id
       properties:
+        queue_number:
+          type: string
+          pattern: '^[0-9]{3,}$'
+          description: Assigned restaurant ticket, present after confirmed payment if a ticket exists.
         stock_policy:
           $ref: '#/components/schemas/StockPolicy'
         table_code:

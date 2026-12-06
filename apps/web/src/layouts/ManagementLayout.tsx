@@ -4,15 +4,7 @@ import { HelpDropdown } from '../components/ui/HelpDropdown';
 import { useLanguage } from '../app/language';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import {
-  Bell,
-  ChevronRight,
-  House,
-  Menu,
-  Search,
-  Store,
-  X,
-} from 'lucide-react';
+import { ChevronRight, House, Menu, Search, Store, X } from 'lucide-react';
 import {
   anonymousSession,
   isManagementRole,
@@ -29,6 +21,7 @@ import { Brand, Tag } from '../components/ui/primitives';
 import { useAuth } from '../app/AuthProvider';
 import { useOrganization } from '../app/OrganizationProvider';
 import { NavigationMenu } from './NavigationMenu';
+import { StoreOrderNotifications } from './StoreOrderNotifications';
 import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
 import { ContextSwitchers } from '../features/organization/OrganizationGate';
 
@@ -209,14 +202,23 @@ export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
                     />
                   </label>
                 )}
-                <button
-                  type="button"
-                  className="topbar-bell"
-                  aria-label={t('shell.notifications')}
-                >
-                  <Bell size={18} aria-hidden="true" />
-                  <span className="topbar-bell-dot" aria-hidden="true" />
-                </button>
+                {state.status === 'authenticated' &&
+                  access.authenticated &&
+                  access.role === 'OWNER' &&
+                  access.permissions.includes('online_orders.read') &&
+                  tenant.context &&
+                  tenant.branchID && (
+                    <StoreOrderNotifications
+                      key={JSON.stringify([
+                        state.session.user.id,
+                        tenant.context.organization.id,
+                        tenant.branchID,
+                      ])}
+                      user={state.session.user.id}
+                      org={tenant.context.organization.id}
+                      branch={tenant.branchID}
+                    />
+                  )}
                 <LanguageSwitcher />
               </>
             ) : (

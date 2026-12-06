@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type PropsWithChildren } from 'react';
 import {
@@ -13,11 +13,25 @@ import { StorefrontError } from '../../lib/storefront-api';
 import { renderInEnglish } from '../../test/render';
 import { TableQRPage } from './TableQRPage';
 import { tableQRRoute } from './table-qr-link';
+import { rememberTableOrder, tableSessionScope } from './table-session';
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/storefront-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/storefront-api')>()),
   storefrontRequest: request,
+}));
+const payment = vi.hoisted(() => ({
+  request: vi.fn(),
+  open: vi.fn(),
+  mockReset() {
+    this.request.mockReset();
+    this.open.mockReset();
+  },
+}));
+vi.mock('../storefront/shop-payment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../storefront/shop-payment')>()),
+  requestShopPayment: payment.request,
+  openPaymentPage: payment.open,
 }));
 
 const restaurantID = '11111111-1111-4111-8111-111111111111';
@@ -29,7 +43,11 @@ const menu = [
 ];
 
 function scan(qr = token) {
-  renderInEnglish(
+  renderScan(qr);
+}
+
+function renderScan(qr = token) {
+  return renderInEnglish(
     <MemoryRouter initialEntries={[`/table/${restaurantID}#${qr}`]}>
       <Routes>
         <Route
@@ -64,10 +82,44 @@ function addFood(name: string, variant: string) {
   fireEvent.click(within(card).getByRole('button', { name: 'Add to cart' }));
 }
 
+const shopSettings = {
+  slug: 'baan-khao',
+  name: 'Baan Khao',
+  payment_mode: 'test',
+  promptpay_available: true,
+  cash_available: true,
+};
+
+const trackedOrder = {
+  id: 'order-table-1',
+  number: 'TB-1001',
+  status: 'PREPARING',
+  estimated_total: '65.50',
+  payment_method: 'CASH',
+  payment_status: 'UNPAID',
+  table_code: 'T1',
+  items: [],
+  events: [],
+};
+
+function routeRequests(responses: Record<string, unknown>) {
+  request.mockImplementation((path: string) =>
+    path in responses
+      ? Promise.resolve(responses[path])
+      : Promise.reject(new Error(`unexpected request ${path}`)),
+  );
+}
+
 beforeEach(() => {
   request.mockReset();
+  payment.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
   };
 });
 
@@ -382,21 +434,26 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
     estimated_total: '65.50',
     table_code: 'T1',
   };
-  request
-    .mockResolvedValueOnce({
+  routeRequests({
+    '/table-qr/resolve': {
       ...table,
       restaurant: {
         slug: 'baan-khao',
         name: 'Baan Khao',
         menu: [{ ...menu[0], variant_id: variantA }],
       },
-    })
-    .mockResolvedValueOnce(quoteResponse)
-    .mockResolvedValueOnce({
+    },
+    '/baan-khao': shopSettings,
+    '/baan-khao/quote': quoteResponse,
+    '/baan-khao/orders': {
       id: 'order-table-1',
       number: 'TB-1001',
       estimated_total: '59.00',
-    });
+      payment_method: 'CASH',
+      payment_status: 'UNPAID',
+    },
+    '/baan-khao/track': trackedOrder,
+  });
 
   function CheckoutProbe() {
     const loc = useLocation();
@@ -407,12 +464,22 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
       </div>
     );
   }
+  function TrackingProbe() {
+    const loc = useLocation();
+    return (
+      <div data-testid="tracking-probe">
+        {loc.pathname}
+        {loc.hash}
+      </div>
+    );
+  }
 
   renderInEnglish(
     <MemoryRouter initialEntries={[`/table/${restaurantID}#${token}`]}>
       <Routes>
         <Route path={tableQRRoute} element={<TableQRPage />} />
         <Route path="/shop/:slug/checkout" element={<CheckoutProbe />} />
+        <Route path="/shop/:slug/orders/:orderId" element={<TrackingProbe />} />
       </Routes>
     </MemoryRouter>,
     { wrapper: QueryWrapper },
@@ -441,7 +508,7 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
   });
   expect(screen.queryByTestId('checkout-probe')).toBeNull();
   expect(localStorage.getItem('shop-cart:baan-khao')).toBeNull();
-  expect(request).toHaveBeenNthCalledWith(2, '/baan-khao/quote', {
+  expect(request).toHaveBeenCalledWith('/baan-khao/quote', {
     body: {
       fulfillment: 'PICKUP',
       table_token: token,
@@ -449,27 +516,255 @@ it('reviews quote and navigates to storefront checkout when slug and variant_id 
     },
   });
   expect(within(confirmRegion).getByText('Latest store total')).toBeVisible();
+  // Table guests are identified by the table: no name or phone to fill in.
+  expect(
+    within(confirmRegion).queryByLabelText('Customer name'),
+  ).not.toBeInTheDocument();
+  expect(
+    within(confirmRegion).queryByLabelText('Contact phone'),
+  ).not.toBeInTheDocument();
 
-  fireEvent.change(within(confirmRegion).getByLabelText('Customer name'), {
-    target: { value: 'Table Guest' },
+  const send = within(confirmRegion).getByRole('button', {
+    name: 'Confirm and send order',
   });
-  fireEvent.change(within(confirmRegion).getByLabelText('Contact phone'), {
-    target: { value: '0812345678' },
+  expect(send).toBeDisabled();
+  fireEvent.click(
+    await within(confirmRegion).findByRole('radio', { name: /Cash/ }),
+  );
+  fireEvent.click(send);
+
+  // A sent cash order stays at the table and opens the table's order list.
+  const orders = await screen.findByRole('region', { name: 'My orders' });
+  expect(await within(orders).findByText('#TB-1001')).toBeVisible();
+  expect(screen.queryByTestId('tracking-probe')).toBeNull();
+  const [, orderBody] = request.mock.calls.find(
+    ([path]) => path === '/baan-khao/orders',
+  ) as [
+    string,
+    {
+      key: string;
+      body: {
+        access_token: string;
+        payment_method: string;
+        customer_name?: string;
+        contact_phone?: string;
+      };
+    },
+  ];
+  expect(orderBody.body.payment_method).toBe('CASH');
+  expect(orderBody.body.customer_name ?? '').toBe('');
+  expect(orderBody.body.contact_phone ?? '').toBe('');
+  expect(
+    within(orders).getByRole('link', { name: /Order details/ }),
+  ).toHaveAttribute(
+    'href',
+    `/shop/baan-khao/orders/${orderBody.key}#access=${orderBody.body.access_token}`,
+  );
+  expect(screen.queryByTestId('checkout-probe')).toBeNull();
+  const saved = JSON.parse(
+    localStorage.getItem('shop-saved-orders:v1') ?? '[]',
+  ) as { slug: string; orderId: string }[];
+  expect(saved).toEqual([
+    expect.objectContaining({ slug: 'baan-khao', orderId: orderBody.key }),
+  ]);
+});
+
+it('pays a table order with PromptPay right after sending it', async () => {
+  const variantA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  routeRequests({
+    '/table-qr/resolve': {
+      ...table,
+      restaurant: {
+        slug: 'baan-khao',
+        name: 'Baan Khao',
+        menu: [{ ...menu[0], variant_id: variantA }],
+      },
+    },
+    '/baan-khao': shopSettings,
+    '/baan-khao/quote': {
+      quote_id: 'b'.repeat(64),
+      items: [
+        {
+          variant_id: variantA,
+          product_name: 'Basil rice',
+          variant_name: 'Regular',
+          quantity: '1.000',
+          unit_price: '65.50',
+          line_total: '65.50',
+        },
+      ],
+      estimated_total: '65.50',
+      table_code: 'T1',
+    },
+    '/baan-khao/orders': {
+      id: 'order-table-2',
+      number: 'TB-1002',
+      estimated_total: '65.50',
+      payment_method: 'PROMPTPAY',
+      payment_status: 'UNPAID',
+    },
+  });
+  payment.request.mockResolvedValue({
+    attempt: { state: 'OPEN', amount_minor: 6550, currency: 'thb' },
+    url: 'https://checkout.stripe.com/c/pay/cs_test_abc',
+  });
+  scan();
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  addFood('Basil rice', 'Regular');
+  fireEvent.click(screen.getByRole('button', { name: 'View Order (1)' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Review items and latest total' }),
+  );
+  const confirmRegion = await screen.findByRole('region', {
+    name: 'Review and confirm order',
   });
   fireEvent.click(
-    within(confirmRegion).getByLabelText(
-      'I have reviewed the items and latest total',
+    await within(confirmRegion).findByRole('radio', { name: /PromptPay/ }),
+  );
+  fireEvent.click(
+    within(confirmRegion).getByRole('button', { name: 'Send order and pay' }),
+  );
+  await vi.waitFor(() =>
+    expect(payment.open).toHaveBeenCalledWith(
+      'https://checkout.stripe.com/c/pay/cs_test_abc',
     ),
   );
-  fireEvent.click(
-    within(confirmRegion).getByRole('button', {
-      name: 'Confirm and send order',
-    }),
+  const [, orderBody] = request.mock.calls.find(
+    ([path]) => path === '/baan-khao/orders',
+  ) as [
+    string,
+    { key: string; body: { payment_method: string; access_token: string } },
+  ];
+  expect(orderBody.body.payment_method).toBe('PROMPTPAY');
+  expect(payment.request).toHaveBeenCalledWith(
+    'baan-khao',
+    orderBody.key,
+    orderBody.body.access_token,
+    'checkout',
+    undefined,
+    'test',
   );
+});
 
+it('keeps the table cart after a reload but not for another table', async () => {
+  const resolve = {
+    ...table,
+    restaurant: { slug: 'baan-khao', name: 'Baan Khao', menu },
+  };
+  routeRequests({ '/table-qr/resolve': resolve });
+  const first = renderScan();
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  addFood('Basil rice', 'Regular');
+  expect(screen.getByRole('button', { name: 'View Order (1)' })).toBeVisible();
+  first.unmount();
+
+  // A reload of the same table restores the cart.
+  renderScan();
   expect(
-    await screen.findByRole('heading', { name: 'Order sent to restaurant' }),
+    await screen.findByRole('button', { name: 'View Order (1)' }),
   ).toBeVisible();
-  expect(screen.getByText(/#TB-1001/)).toBeVisible();
-  expect(screen.queryByTestId('checkout-probe')).toBeNull();
+  cleanup();
+
+  // Another table starts empty.
+  renderScan('b'.repeat(64));
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  expect(
+    screen.queryByRole('button', { name: /^View Order/ }),
+  ).not.toBeInTheDocument();
+  // The table cart never lands in long-lived storage.
+  expect(
+    Object.keys(localStorage).filter((key) => key.includes('cart')),
+  ).toEqual([]);
+});
+
+it('lists this device orders for the table in the My orders panel', async () => {
+  const orderId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const access = 'f'.repeat(64);
+  rememberTableOrder(tableSessionScope(restaurantID, token), {
+    slug: 'baan-khao',
+    orderId,
+    token: access,
+    online: false,
+  });
+  routeRequests({
+    '/table-qr/resolve': {
+      ...table,
+      restaurant: { slug: 'baan-khao', name: 'Baan Khao', menu },
+    },
+    '/baan-khao/track': { ...trackedOrder, id: orderId },
+  });
+  scan();
+  await screen.findByRole('heading', { name: 'Baan Khao' });
+  fireEvent.click(screen.getByRole('button', { name: 'My orders (1)' }));
+  const panel = screen.getByRole('region', { name: 'My orders' });
+  expect(await within(panel).findByText('#TB-1001')).toBeVisible();
+  expect(within(panel).getByText('Preparing')).toBeVisible();
+  expect(within(panel).getByText('Cash · not paid yet')).toBeVisible();
+  expect(request).toHaveBeenCalledWith('/baan-khao/track', {
+    body: { order_id: orderId, access_token: access },
+    signal: expect.any(AbortSignal),
+  });
+  fireEvent.click(within(panel).getByRole('button', { name: 'Order more' }));
+  expect(screen.getByRole('heading', { name: 'Baan Khao' })).toHaveFocus();
+});
+
+it('requires menu options at the table and quotes the chosen options', async () => {
+  const variantA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const sizeGroup = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const large = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  request
+    .mockResolvedValueOnce({
+      ...table,
+      restaurant: {
+        slug: 'baan-khao',
+        name: 'Baan Khao',
+        menu: [
+          {
+            ...menu[0],
+            variant_id: variantA,
+            modifier_groups: [
+              {
+                id: sizeGroup,
+                label: 'Size',
+                min_choices: 1,
+                max_choices: 1,
+                options: [{ id: large, label: 'Large', extra_price: '15.00' }],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    .mockRejectedValueOnce(new Error('stop after quote'));
+  scan();
+  const card = await screen.findByRole('article', { name: 'Basil rice' });
+  expect(
+    within(card).queryByRole('button', { name: 'Add to cart' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(within(card).getByRole('button', { name: 'Choose options' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Basil rice' });
+  const add = within(dialog).getByRole('button', { name: 'Add to cart' });
+  expect(add).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: /Large/ }));
+  fireEvent.click(add);
+  fireEvent.click(screen.getByRole('button', { name: 'View Order (1)' }));
+  const cart = screen.getByRole('region', { name: 'Your cart' });
+  expect(within(cart).getByText('Large')).toBeVisible();
+  fireEvent.click(
+    within(cart).getByRole('button', { name: 'Review items and latest total' }),
+  );
+  await within(cart).findByRole('alert');
+  expect(request).toHaveBeenNthCalledWith(2, '/baan-khao/quote', {
+    body: {
+      fulfillment: 'PICKUP',
+      table_token: token,
+      items: [
+        {
+          variant_id: variantA,
+          quantity: '1.000',
+          choices: [{ group_id: sizeGroup, option_ids: [large] }],
+        },
+      ],
+    },
+  });
 });

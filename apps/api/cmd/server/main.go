@@ -56,6 +56,17 @@ func run(logger *slog.Logger) error {
 	if settings.StoreAssistantURL != "" {
 		options.StoreAssistant = storefront.NewAssistantClient(settings.StoreAssistantURL, settings.StoreAssistantToken)
 	}
+	options.TrackingUpdates = storefront.NewTrackingUpdates()
+	trackingCtx, cancelTracking := context.WithCancel(ctx)
+	trackingDone := make(chan struct{})
+	go func() {
+		defer close(trackingDone)
+		options.TrackingUpdates.Run(trackingCtx, pool)
+	}()
+	defer func() {
+		cancelTracking()
+		<-trackingDone
+	}()
 	server := &http.Server{Addr: settings.Address, Handler: transport.RouterWithOptions(database.Checker{Pool: pool}, logger, options, identity.Handler{Service: authentication, Google: google, MFA: mfa, Origins: settings.AllowedOrigins, Production: settings.Environment == "production", TrustedProxyIP: settings.TrustedProxyIP}), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 1 << 20}
 	workerDone := make(chan struct{})
 	if settings.Platform.Enabled() {

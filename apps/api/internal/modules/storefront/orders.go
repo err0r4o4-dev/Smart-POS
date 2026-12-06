@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/modules/restaurant"
@@ -50,6 +51,15 @@ func readOrder(ctx context.Context, tx pgx.Tx, org, id string, public bool) (Ord
 		result.PaymentStatus = "PAID_AT_STORE"
 	} else if result.Status == "COMPLETED" {
 		result.PaymentStatus = "PAID_AT_STORE"
+	}
+	if result.PaymentStatus == "PAID_AT_STORE" {
+		var number int64
+		err = tx.QueryRow(ctx, `SELECT queue_number FROM restaurant_order_queue WHERE organization_id=$1 AND branch_id=$2 AND order_id=$3`, org, result.BranchID, id).Scan(&number)
+		if err == nil {
+			result.QueueNumber = fmt.Sprintf("%03d", number)
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return result, dbError(err)
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT variant_id::text,product_name,variant_name,sku,unit,quantity::text,unit_price::text,line_total::text,modifier_lines FROM online_order_items WHERE organization_id=$1 AND order_id=$2 ORDER BY variant_id`, org, id)
 	if err != nil {
@@ -140,6 +150,9 @@ func (service *Service) CreateOrder(ctx context.Context, slug, key string, input
 	if quote.ID != input.QuoteID {
 		return Order{}, ErrQuote
 	}
+	if input.TableToken != "" && input.CustomerName == "" {
+		input.CustomerName = tableCustomerName(quote.TableCode)
+	}
 	if input.PaymentMethod == PaymentCash {
 		// Cash is offered only when the restaurant turned it on.
 		var cash bool
@@ -201,8 +214,18 @@ func (service *Service) Track(ctx context.Context, slug string, input TrackingIn
 	}
 	defer tx.Rollback(ctx)
 	result, err := readOrder(ctx, tx, org, input.OrderID, true)
-	if err != nil || result.Status != "COMPLETED" {
+	if err != nil {
 		return result, err
+	}
+	if input.IncludeStoreQueue && result.PaymentStatus == "PAID_AT_STORE" {
+		queue, err := restaurant.TrackedStoreQueue(ctx, tx, org, input.OrderID)
+		if err != nil {
+			return Order{}, dbError(err)
+		}
+		result.StoreQueue = &queue
+	}
+	if result.Status != "COMPLETED" {
+		return result, nil
 	}
 	result.ReviewEligible = true
 	var review CustomerReview

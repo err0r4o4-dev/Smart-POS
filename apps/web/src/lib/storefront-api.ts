@@ -150,6 +150,11 @@ export type OrderStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 export interface OnlineOrder {
+  queue_number?: string;
+  store_queue?: {
+    queue_number: string;
+    status: 'PENDING' | 'PREPARING' | 'READY';
+  }[];
   review_eligible?: boolean;
   review?: CustomerReview;
   readonly stock_policy: StockPolicy;

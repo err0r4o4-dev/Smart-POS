@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { StorefrontError } from '../../lib/storefront-api';
 import { render, renderInEnglish } from '../../test/render';
 import { ShopTrackingPage } from './ShopTrackingPage';
 import { rememberShopOrder, savedOrderPath } from './shop-saved-orders';
@@ -70,6 +71,58 @@ beforeEach(() => {
   );
 });
 
+it('shows a newer order status when the live watch signals an update', async () => {
+  let status = 'PENDING';
+  let notify: (value: { changed: boolean }) => void = () => {};
+  const update = new Promise<{ changed: boolean }>((resolve) => {
+    notify = resolve;
+  });
+  request.mockImplementation(async (path: string) => {
+    if (path.endsWith('/track/watch')) return update;
+    if (path.endsWith('/track')) {
+      return { ...order, status, revision: 1, payment_method: 'CASH' };
+    }
+    throw new Error('Unexpected request');
+  });
+  view(undefined, true);
+  await waitFor(() =>
+    expect(request).toHaveBeenCalledWith('/shop/track/watch', {
+      body: {
+        order_id: 'order',
+        access_token: token,
+        revision: 1,
+        status: 'PENDING',
+        payment_status: 'UNPAID',
+      },
+      signal: expect.any(AbortSignal),
+    }),
+  );
+  status = 'CANCELLED';
+  notify({ changed: true });
+  const timeline = screen.getByRole('list', { name: 'Order status' });
+  expect(await within(timeline).findByText('Cancelled')).toBeVisible();
+});
+
+it('shows the paid ticket and opens the scoped store queue on demand', async () => {
+  request.mockImplementation(async (path: string, options) => {
+    if (!path.endsWith('/track')) throw new Error('Unexpected request');
+    return {
+      ...order,
+      payment_status: 'PAID_AT_STORE',
+      payment_method: 'CASH',
+      queue_number: '003',
+      ...(options.body.include_store_queue
+        ? { store_queue: [{ queue_number: '002', status: 'PREPARING' }] }
+        : {}),
+    };
+  });
+  view(undefined, true);
+  expect(await screen.findByText('Queue number: 003')).toBeVisible();
+  expect(screen.queryByText('002')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('View store queue'));
+  expect(await screen.findByText('002')).toBeVisible();
+});
+
 it('shows cash collection instructions without offering online payment', async () => {
   request.mockImplementation(async (path: string) =>
     path.endsWith('/track')
@@ -109,20 +162,22 @@ it.each([
     const pendingPayment = new Promise((resolve) => {
       resolvePayment = resolve;
     });
-    request.mockImplementation(async (path: string) =>
-      path.endsWith('/track') ? order : pendingPayment,
-    );
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/track')) return order;
+      if (path.endsWith('/payment/status')) return pendingPayment;
+      return {
+        attempt: { ...attempt, state },
+        ...(state === 'OPEN' && {
+          url: 'https://checkout.stripe.com/c/pay/cs_test_123',
+        }),
+      };
+    });
     view(savedOrderUrl, true);
     await screen.findByText('WEB-TEST');
     expect(
       screen.queryByRole('link', { name: 'Continue payment' }),
     ).not.toBeInTheDocument();
-    resolvePayment({
-      attempt: { ...attempt, state },
-      ...(state === 'OPEN' && {
-        url: 'https://checkout.stripe.com/c/pay/cs_test_123',
-      }),
-    });
+    resolvePayment({ ...attempt, state });
     expect(await screen.findByText(label, { exact: true })).toBeVisible();
     if (state === 'OPEN') {
       expect(
@@ -139,13 +194,40 @@ it.each([
     expect(
       screen.queryByRole('button', { name: 'Open payment' }),
     ).not.toBeInTheDocument();
-    expect(request).toHaveBeenCalledWith('/test-shop/payment/recover', {
+    expect(request).toHaveBeenCalledWith('/test-shop/payment/status', {
       body: { order_id: savedOrderId, access_token: token },
       signal: expect.any(AbortSignal),
     });
     expect(request.mock.calls.map(([path]) => path)).toEqual([
       '/test-shop/track',
-      '/test-shop/payment/recover',
+      '/test-shop/payment/status',
+      ...(state === 'OPEN' || state === 'PROCESSING'
+        ? ['/test-shop/payment/recover']
+        : []),
+    ]);
+  },
+);
+
+it.each([false, true])(
+  'lets a saved order start payment without recovering a missing session (attempt exists: %s)',
+  async (attemptExists) => {
+    rememberShopOrder('test-shop', savedOrderId, token, true);
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/track')) return order;
+      if (path.endsWith('/payment/status')) {
+        if (attemptExists) return { ...attempt, state: 'REQUESTED' };
+        throw new StorefrontError(404, 'NOT_FOUND', 'No payment attempt');
+      }
+      throw new StorefrontError(409, 'CONFLICT', 'No provider session');
+    });
+
+    view(savedOrderUrl, true);
+    expect(
+      await screen.findByRole('button', { name: 'Open payment' }),
+    ).toBeEnabled();
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      '/test-shop/track',
+      '/test-shop/payment/status',
     ]);
   },
 );
@@ -267,47 +349,68 @@ it.each([
   },
 );
 
-it('opens tracking after the automatic checkout return is verified as paid', async () => {
-  sessionStorage.setItem(
-    'shop-payment-return:shop:order',
-    JSON.stringify({
-      slug: 'shop',
-      orderId: 'order',
-      token,
-      savedAt: Date.now(),
-      verifyBeforeTracking: true,
-    }),
-  );
-  let state = 'PROCESSING';
-  request.mockImplementation(async (path: string) =>
-    path.endsWith('/payment/recover')
-      ? { attempt: { ...attempt, state } }
-      : {
-          ...order,
-          payment_status: state === 'PAID' ? 'PAID_AT_STORE' : 'UNPAID',
-        },
-  );
-  view('/shop/shop/orders/order?payment_return=1', true);
-  const check = await screen.findByRole('button', {
-    name: 'Check payment status',
-  });
-  await waitFor(() => expect(check).toBeEnabled());
-  expect(request).toHaveBeenCalledWith(
-    '/shop/payment/recover',
-    expect.objectContaining({
-      body: { order_id: 'order', access_token: token },
-    }),
-  );
-  expect(screen.queryByText('WEB-TEST')).not.toBeInTheDocument();
-  expect(request.mock.calls.some(([path]) => path.endsWith('/track'))).toBe(
-    false,
-  );
-  state = 'PAID';
-  fireEvent.click(check);
-  expect(await screen.findByText('WEB-TEST')).toBeVisible();
-});
+it.each(['PROCESSING', 'CONFLICT', 'STATUS_UNAVAILABLE'])(
+  'keeps loading after checkout recovery returns %s and opens tracking when payment is verified',
+  async (recovery) => {
+    sessionStorage.setItem(
+      'shop-payment-return:shop:order',
+      JSON.stringify({
+        slug: 'shop',
+        orderId: 'order',
+        token,
+        savedAt: Date.now(),
+        verifyBeforeTracking: true,
+      }),
+    );
+    let state = 'CHECKING';
+    let statusCalls = 0;
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/payment/recover')) {
+        if (recovery === 'CONFLICT')
+          throw new StorefrontError(
+            409,
+            'CONFLICT',
+            'Checkout recovery conflict',
+          );
+        return { attempt: { ...attempt, state: 'PROCESSING' } };
+      }
+      if (path.endsWith('/payment/status')) {
+        statusCalls++;
+        if (recovery === 'STATUS_UNAVAILABLE' && statusCalls === 1)
+          throw new StorefrontError(503, 'UNAVAILABLE', 'Temporary error');
+        return { ...attempt, state };
+      }
+      return { ...order, payment_status: 'PAID_AT_STORE' };
+    });
+    view('/shop/shop/orders/order?payment_return=1', true);
+    expect(screen.getByRole('status')).toHaveTextContent('Checking payment');
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/shop/payment/status',
+        expect.objectContaining({
+          body: { order_id: 'order', access_token: token },
+        }),
+      ),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Checking payment');
+    expect(
+      screen.queryByRole('button', { name: 'Check payment status' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('WEB-TEST')).not.toBeInTheDocument();
+    expect(request.mock.calls.some(([path]) => path.endsWith('/track'))).toBe(
+      false,
+    );
+    state = 'PAID';
+    expect(
+      await screen.findByText('WEB-TEST', {}, { timeout: 4500 }),
+    ).toBeVisible();
+    expect(
+      request.mock.calls.filter(([path]) => path.endsWith('/payment/recover')),
+    ).toHaveLength(1);
+  },
+);
 
-it('restores the tracking token after checkout returns without its fragment', async () => {
+it('verifies payment before tracking after checkout returns without its fragment', async () => {
   const first = view();
   fireEvent.click(await screen.findByRole('button', { name: 'เริ่มชำระเงิน' }));
   const link = await screen.findByRole('link', { name: 'ไปหน้าชำระเงิน' });
@@ -317,17 +420,263 @@ it('restores the tracking token after checkout returns without its fragment', as
   fireEvent.click(link);
   expect(link.getAttribute('href')).not.toContain(token);
   first.unmount();
-  request.mockClear();
+  request.mockReset();
+  let paid = false;
+  let release: () => void = () => {};
+  const recovered = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  request.mockImplementation(async (path: string) => {
+    if (path.endsWith('/payment/recover')) {
+      await recovered;
+      return { attempt: { ...attempt, state: 'CHECKING' } };
+    }
+    if (path.endsWith('/payment/status'))
+      return { ...attempt, state: paid ? 'PAID' : 'CHECKING' };
+    return order;
+  });
   view('/shop/shop/orders/order?payment_return=1');
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'กำลังตรวจสอบผลชำระเงิน',
+  );
+  expect(screen.queryByText(/รับที่:/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'ตรวจสอบสถานะชำระเงิน' }),
+  ).not.toBeInTheDocument();
+  release();
   await waitFor(() =>
     expect(request).toHaveBeenCalledWith(
-      '/shop/track',
-      expect.objectContaining({
-        body: { order_id: 'order', access_token: token },
-      }),
+      '/shop/payment/status',
+      expect.anything(),
     ),
   );
+  expect(request.mock.calls.some(([path]) => path.endsWith('/track'))).toBe(
+    false,
+  );
+  paid = true;
+  await waitFor(
+    () =>
+      expect(request).toHaveBeenCalledWith(
+        '/shop/track',
+        expect.objectContaining({
+          body: { order_id: 'order', access_token: token },
+        }),
+      ),
+    { timeout: 4500 },
+  );
 });
+
+describe('payment return waiting screen', () => {
+  const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_123';
+  function saveReturn() {
+    sessionStorage.setItem(
+      'shop-payment-return:shop:order',
+      JSON.stringify({
+        slug: 'shop',
+        orderId: 'order',
+        token,
+        savedAt: Date.now(),
+        verifyBeforeTracking: true,
+      }),
+    );
+  }
+  const statusCalls = () =>
+    request.mock.calls.filter(([path]) => path.endsWith('/payment/status'))
+      .length;
+
+  it('keeps checking an OPEN attempt briefly and opens tracking once paid', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveReturn();
+      let state = 'OPEN';
+      request.mockImplementation(async (path: string) => {
+        if (path.endsWith('/payment/recover'))
+          return { attempt, url: checkoutUrl };
+        if (path.endsWith('/payment/status')) return { ...attempt, state };
+        return { ...order, payment_status: 'PAID_AT_STORE' };
+      });
+      view('/shop/shop/orders/order?payment_return=1', true);
+      await waitFor(() => expect(statusCalls()).toBe(1));
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(statusCalls()).toBe(2);
+      expect(screen.getByRole('status')).toHaveTextContent('Checking payment');
+      expect(
+        screen.queryByRole('link', { name: 'Go to payment' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Awaiting payment')).not.toBeInTheDocument();
+      state = 'PAID';
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(await screen.findByText('WEB-TEST')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the loader and keeps checking while the attempt stays OPEN', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveReturn();
+      request.mockImplementation(async (path: string) =>
+        path.endsWith('/payment/recover')
+          ? { attempt, url: checkoutUrl }
+          : { ...attempt },
+      );
+      view('/shop/shop/orders/order?payment_return=1', true);
+      await waitFor(() => expect(statusCalls()).toBe(1));
+      await vi.advanceTimersByTimeAsync(16000);
+      const calls = statusCalls();
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(statusCalls()).toBeGreaterThan(calls);
+      expect(screen.getByRole('status')).toHaveTextContent('Checking payment');
+      expect(
+        screen.queryByRole('link', { name: 'Go to payment' }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Awaiting payment')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the payment loader until the verified order has loaded', async () => {
+    saveReturn();
+    let release: (value: unknown) => void = () => {};
+    const tracked = new Promise((resolve) => {
+      release = resolve;
+    });
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/payment/recover'))
+        return { attempt: { ...attempt, state: 'PAID' } };
+      if (path.endsWith('/track')) return tracked;
+      return { ...attempt, state: 'PAID' };
+    });
+    view('/shop/shop/orders/order?payment_return=1', true);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/shop/track', expect.anything()),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('Checking payment');
+    expect(
+      screen.queryByRole('navigation', { name: 'Order steps' }),
+    ).not.toBeInTheDocument();
+    release({ ...order, payment_status: 'PAID_AT_STORE' });
+    expect(await screen.findByText('WEB-TEST')).toBeVisible();
+    expect(screen.queryByText('Checking payment…')).not.toBeInTheDocument();
+  });
+
+  it('shows the money-taken help only after a long wait', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveReturn();
+      request.mockImplementation(async (path: string) =>
+        path.endsWith('/payment/recover')
+          ? { attempt: { ...attempt, state: 'CHECKING' } }
+          : { ...attempt, state: 'CHECKING' },
+      );
+      view('/shop/shop/orders/order?payment_return=1', true);
+      await waitFor(() => expect(statusCalls()).toBe(1));
+      const help =
+        'If money was taken but the order is not confirmed, contact the restaurant with your order number';
+      expect(screen.queryByText(help)).not.toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(61000);
+      expect(await screen.findByText(help)).toBeVisible();
+      expect(screen.getByRole('status')).toHaveTextContent('Checking payment');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops and offers the storefront when the attempt expires while checking', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      saveReturn();
+      let state = 'CHECKING';
+      request.mockImplementation(async (path: string) =>
+        path.endsWith('/payment/recover')
+          ? { attempt: { ...attempt, state: 'CHECKING' } }
+          : { ...attempt, state },
+      );
+      view('/shop/shop/orders/order?payment_return=1', true);
+      await waitFor(() => expect(statusCalls()).toBe(1));
+      state = 'EXPIRED';
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(await screen.findByText('Payment session expired')).toBeVisible();
+      expect(
+        screen.getByRole('link', { name: 'Back to storefront' }),
+      ).toHaveAttribute('href', '/shop/shop');
+      expect(screen.queryByText('Checking payment…')).not.toBeInTheDocument();
+      const calls = statusCalls();
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(statusCalls()).toBe(calls);
+      expect(request.mock.calls.some(([path]) => path.endsWith('/track'))).toBe(
+        false,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it('returns a paid table order to its table orders view', async () => {
+  const tablePath = `/table/11111111-1111-4111-8111-111111111111?orders=1#${'b'.repeat(64)}`;
+  sessionStorage.setItem(
+    'shop-payment-return:shop:order',
+    JSON.stringify({
+      slug: 'shop',
+      orderId: 'order',
+      token,
+      savedAt: Date.now(),
+      verifyBeforeTracking: true,
+      tableReturn: tablePath,
+    }),
+  );
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/payment/recover')
+      ? { attempt: { ...attempt, state: 'PAID' } }
+      : order,
+  );
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter
+        initialEntries={['/shop/shop/orders/order?payment_return=1']}
+      >
+        <Routes>
+          <Route
+            path="/shop/:slug/orders/:orderId"
+            element={<ShopTrackingPage />}
+          />
+          <Route path="/table/:restaurantId" element={<TableProbe />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByTestId('table-probe')).toHaveTextContent(tablePath);
+  expect(sessionStorage.getItem('shop-payment-return:shop:order')).toBeNull();
+});
+
+it('ignores a table return path outside the table route', async () => {
+  sessionStorage.setItem(
+    'shop-payment-return:shop:order',
+    JSON.stringify({
+      slug: 'shop',
+      orderId: 'order',
+      token,
+      savedAt: Date.now(),
+      verifyBeforeTracking: true,
+      tableReturn: 'https://evil.example/table/x',
+    }),
+  );
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/payment/recover')
+      ? { attempt: { ...attempt, state: 'PAID' } }
+      : order,
+  );
+  view('/shop/shop/orders/order?payment_return=1');
+  expect(await screen.findByText('WEB-TEST')).toBeVisible();
+});
+
+function TableProbe() {
+  const { pathname, search, hash } = useLocation();
+  return <div data-testid="table-probe">{pathname + search + hash}</div>;
+}
 
 it.each([
   [

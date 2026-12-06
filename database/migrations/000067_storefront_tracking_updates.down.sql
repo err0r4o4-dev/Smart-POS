@@ -1,0 +1,3 @@
+DROP TRIGGER storefront_tracking_payment_updated ON online_payment_attempts;
+DROP TRIGGER storefront_tracking_order_updated ON online_orders;
+DROP FUNCTION publish_storefront_tracking_update();

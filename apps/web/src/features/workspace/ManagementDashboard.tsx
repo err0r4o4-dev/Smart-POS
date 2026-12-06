@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
@@ -35,9 +35,13 @@ import type { OrganizationContext } from '../../lib/organization-api';
 import {
   dashboardDay,
   dashboardHour,
+  periodGranularity,
   readDashboardSales,
+  type SalesBucket,
+  type SalesGranularity,
   type SalesPeriod,
 } from './dashboard-sales';
+import type { Language } from '../../i18n';
 import './management-dashboard.css';
 
 const money = (cents: bigint) => `฿${moneyText(centsText(cents))}`;
@@ -49,12 +53,127 @@ const orderTime = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
+const chartCopy = {
+  hour: {
+    title: 'dashboard.hourlySales',
+    description: 'dashboard.hourlyDescription',
+    details: 'dashboard.hourlyDetails',
+    column: 'dashboard.hour',
+    peak: 'dashboard.peakHour',
+  },
+  day: {
+    title: 'dashboard.dailySales',
+    description: 'dashboard.dailyDescription',
+    details: 'dashboard.dailyDetails',
+    column: 'dashboard.day',
+    peak: 'dashboard.peakDay',
+  },
+  month: {
+    title: 'dashboard.monthlySales',
+    description: 'dashboard.monthlyDescription',
+    details: 'dashboard.monthlyDetails',
+    column: 'dashboard.month',
+    peak: 'dashboard.peakMonth',
+  },
+  year: {
+    title: 'dashboard.yearlySales',
+    description: 'dashboard.yearlyDescription',
+    details: 'dashboard.yearlyDetails',
+    column: 'dashboard.year',
+    peak: 'dashboard.peakYear',
+  },
+} as const;
+
+function dateLocale(language: Language) {
+  return language === 'th' ? 'th-TH-u-ca-gregory' : 'en-GB';
+}
+
+function formatBucketLabel(
+  granularity: SalesGranularity,
+  key: string,
+  language: Language,
+) {
+  if (granularity === 'hour') return hourRange(Number(key));
+  if (granularity === 'day') {
+    return new Intl.DateTimeFormat(dateLocale(language), {
+      timeZone: 'Asia/Bangkok',
+      day: 'numeric',
+      month: 'short',
+    }).format(new Date(`${key}T05:00:00Z`));
+  }
+  if (granularity === 'month') {
+    return new Intl.DateTimeFormat(dateLocale(language), {
+      timeZone: 'Asia/Bangkok',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date(`${key}-15T05:00:00Z`));
+  }
+  return key;
+}
+
+function buildAxisLabels(
+  granularity: SalesGranularity,
+  buckets: SalesBucket[],
+  language: Language,
+) {
+  if (granularity === 'hour') {
+    return {
+      aligned: false,
+      dense: false,
+      labels: [0, 6, 12, 18, 24].map((hour) =>
+        hour === 24 ? '24:00' : dashboardHour(hour),
+      ),
+    };
+  }
+  if (granularity === 'day') {
+    const totalDays = buckets.length;
+    return {
+      aligned: false,
+      dense: false,
+      labels: [1, 8, 15, 22, totalDays].map(String),
+    };
+  }
+  if (granularity === 'month') {
+    const monthShort = new Intl.DateTimeFormat(dateLocale(language), {
+      timeZone: 'Asia/Bangkok',
+      month: 'short',
+    });
+    return {
+      aligned: true,
+      dense: true,
+      labels: buckets.map((bucket) =>
+        monthShort.format(new Date(`${bucket.key}-15T05:00:00Z`)),
+      ),
+    };
+  }
+  if (buckets.length <= 12) {
+    return {
+      aligned: true,
+      dense: buckets.length > 6,
+      labels: buckets.map((bucket) => bucket.key),
+    };
+  }
+  const last = buckets.length - 1;
+  const indices = [
+    0,
+    Math.round(last / 4),
+    Math.round(last / 2),
+    Math.round((last * 3) / 4),
+    last,
+  ];
+  return {
+    aligned: false,
+    dense: false,
+    labels: indices.map((index) => buckets[index].key),
+  };
+}
+
 export function ManagementDashboard({
   organization,
 }: {
   organization: OrganizationContext['organization'];
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user, org, branch, csrf, can } = useRestaurantScope();
   const today = dashboardDay(new Date());
   const [currentYear, currentMonth] = today.split('-');
@@ -64,6 +183,7 @@ export function ManagementDashboard({
   const [selectedMonth, setSelectedMonth] = useState('');
   const year = selectedYear || currentYear;
   const month = selectedMonth || currentMonth;
+  const granularity = periodGranularity(periodKind);
   const period: SalesPeriod =
     periodKind === 'all'
       ? { kind: 'all' }
@@ -222,11 +342,15 @@ export function ManagementDashboard({
                         : undefined,
                   },
                   {
-                    label: t('dashboard.peakHour'),
+                    label: t(chartCopy[granularity].peak),
                     icon: TrendingUp,
                     value:
                       sales.data?.peak != null
-                        ? hourRange(sales.data.peak)
+                        ? formatBucketLabel(
+                            sales.data.granularity,
+                            sales.data.buckets[sales.data.peak].key,
+                            language,
+                          )
                         : undefined,
                   },
                 ].map(({ label, icon: Icon, value }, index) => (
@@ -248,7 +372,7 @@ export function ManagementDashboard({
                   </Card>
                 ))}
               </div>
-              <HourlySales sales={sales} />
+              <SalesChart sales={sales} granularity={granularity} />
             </>
           )}
           {!!branch && canReadOrders && <RecentOrders orders={orders} />}
@@ -287,16 +411,21 @@ export function ManagementDashboard({
   );
 }
 
-function HourlySales({
+function SalesChart({
   sales,
+  granularity,
 }: {
   sales: ReturnType<
     typeof useQuery<Awaited<ReturnType<typeof readDashboardSales>>>
   >;
+  granularity: SalesGranularity;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [metric, setMetric] = useState<'cents' | 'count'>('cents');
-  const values = sales.data?.hourly.map((hour) => BigInt(hour[metric])) ?? [];
+  const activeGranularity = sales.data?.granularity ?? granularity;
+  const copy = chartCopy[activeGranularity];
+  const buckets = sales.data?.buckets ?? [];
+  const values = buckets.map((bucket) => BigInt(bucket[metric]));
   const max = values.reduce(
     (highest, value) => (value > highest ? value : highest),
     0n,
@@ -304,6 +433,10 @@ function HourlySales({
   const peak = max > 0n ? values.indexOf(max) : -1;
   const format = (value: bigint) =>
     metric === 'cents' ? money(value) : value.toLocaleString();
+  const axis = buildAxisLabels(activeGranularity, buckets, language);
+  const barStyle = {
+    '--dashboard-bar-count': Math.max(buckets.length, 1),
+  } as CSSProperties;
 
   return (
     <Card className="dashboard-panel dashboard-chart">
@@ -311,15 +444,15 @@ function HourlySales({
         <div>
           <h2>
             <BarChart3 size={18} aria-hidden="true" />
-            {t('dashboard.hourlySales')}
+            {t(copy.title)}
           </h2>
-          <p>{t('dashboard.hourlyDescription')}</p>
+          <p>{t(copy.description)}</p>
         </div>
         {!sales.isError && !!sales.data?.count && (
           <div
             className="dashboard-segment"
             role="group"
-            aria-label={t('dashboard.hourlySales')}
+            aria-label={t(copy.title)}
           >
             <button
               type="button"
@@ -357,40 +490,48 @@ function HourlySales({
               <span>{format(0n)}</span>
             </div>
             <div>
-              <div className="dashboard-bars">
-                {values.map((value, hour) => (
-                  <div
-                    key={hour}
-                    title={`${hourRange(hour)} · ${format(value)}`}
-                  >
-                    <span
-                      className={
-                        hour === peak ? 'dashboard-bar-peak' : undefined
-                      }
-                      style={{
-                        height: max
-                          ? `${Number((value * 10000n) / max) / 100}%`
-                          : 0,
-                      }}
-                    />
-                  </div>
-                ))}
+              <div className="dashboard-bars" style={barStyle}>
+                {buckets.map((bucket, index) => {
+                  const value = values[index];
+                  const label = formatBucketLabel(
+                    activeGranularity,
+                    bucket.key,
+                    language,
+                  );
+                  return (
+                    <div key={bucket.key} title={`${label} · ${format(value)}`}>
+                      <span
+                        className={
+                          index === peak ? 'dashboard-bar-peak' : undefined
+                        }
+                        style={{
+                          height: max
+                            ? `${Number((value * 10000n) / max) / 100}%`
+                            : 0,
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
-              <div className="dashboard-plot-labels">
-                {[0, 6, 12, 18, 24].map((hour) => (
-                  <span key={hour}>
-                    {hour === 24 ? '24:00' : dashboardHour(hour)}
+              <div
+                className={`dashboard-plot-labels${axis.aligned ? ' dashboard-plot-labels-aligned' : ''}${axis.dense ? ' dashboard-plot-labels-dense' : ''}`}
+                style={axis.aligned ? barStyle : undefined}
+              >
+                {axis.labels.map((label, index) => (
+                  <span key={`${activeGranularity}-${index}-${label}`}>
+                    {label}
                   </span>
                 ))}
               </div>
             </div>
           </div>
           <details className="dashboard-hourly-details">
-            <summary>{t('dashboard.hourlyDetails')}</summary>
+            <summary>{t(copy.details)}</summary>
             <table>
               <thead>
                 <tr>
-                  <th scope="col">{t('dashboard.hour')}</th>
+                  <th scope="col">{t(copy.column)}</th>
                   <th scope="col">
                     {t(
                       metric === 'cents'
@@ -401,10 +542,16 @@ function HourlySales({
                 </tr>
               </thead>
               <tbody>
-                {values.map((value, hour) => (
-                  <tr key={hour}>
-                    <th scope="row">{hourRange(hour)}</th>
-                    <td>{format(value)}</td>
+                {buckets.map((bucket, index) => (
+                  <tr key={bucket.key}>
+                    <th scope="row">
+                      {formatBucketLabel(
+                        activeGranularity,
+                        bucket.key,
+                        language,
+                      )}
+                    </th>
+                    <td>{format(values[index])}</td>
                   </tr>
                 ))}
               </tbody>
@@ -771,11 +918,21 @@ function RestaurantHours({ user, org }: { user: string; org: string }) {
           />
         ) : (
           <p>
-            {hours?.length
-              ? hours.map(({ start, end }) => `${start}–${end}`).join(', ')
-              : data?.weekly_windows.length
-                ? t('dashboard.closedToday')
-                : t('dashboard.hoursUnset')}
+            {data?.manual_mode
+              ? `${t('organization.settingsOpeningManual')} · ${t(
+                  data.global_pause ? 'dashboard.paused' : 'dashboard.accepting',
+                )}`
+              : hours?.length
+                ? hours
+                    .map(({ start, end }) =>
+                      start === '00:00' && end === '24:00'
+                        ? t('organization.settingsOpenAllDay')
+                        : `${start}–${end}`,
+                    )
+                    .join(', ')
+                : data?.weekly_windows.length
+                  ? t('dashboard.closedToday')
+                  : t('dashboard.hoursUnset')}
           </p>
         )}
       </div>

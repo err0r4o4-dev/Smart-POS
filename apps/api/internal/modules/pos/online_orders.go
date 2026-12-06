@@ -230,7 +230,9 @@ func completeOnlineOrder(ctx context.Context, tx pgx.Tx, user, org, cart, sale s
 	if err != nil {
 		return dbError(err)
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO online_order_events(organization_id,order_id,status,message,actor_id) VALUES($1,$2,'COMPLETED','รับชำระและบันทึกขายที่ร้านเรียบร้อยแล้ว',$3)", org, id, user); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO online_order_events(organization_id,order_id,status,message,actor_id)
+ SELECT organization_id,id,'COMPLETED',CASE fulfillment WHEN 'DELIVERY' THEN 'จัดส่งสำเร็จ' ELSE 'รับชำระและบันทึกขายที่ร้านเรียบร้อยแล้ว' END,$3
+ FROM online_orders WHERE organization_id=$1 AND id=$2`, org, id, user); err != nil {
 		return err
 	}
 	return organization.RecordAudit(ctx, tx, org, user, "online_order.completed", id)

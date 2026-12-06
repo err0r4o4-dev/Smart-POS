@@ -713,7 +713,7 @@ COMMIT;`,
   const reRotated = slugState();
   if (version() !== '62|f' || !/^s-[0-9a-f]{16}$/.test(reRotated))
     throw new Error('Migration 62 re-upgrade did not rotate the slug again.');
-  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '66'));
   if (version() !== '66|f' || slugState() !== reRotated)
     throw new Error('Upgrade past 62 changed the rotated slug.');
   // Cash pickup (000066): legacy orders read as PROMPTPAY and down/up keeps
@@ -736,7 +736,7 @@ COMMIT;`,
     connectSnapshot() !== beforeCash
   )
     throw new Error('Migration 66 down did not restore version 65 cleanly.');
-  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '66'));
   if (
     version() !== '66|f' ||
     methods() !== 'PROMPTPAY' ||
@@ -780,6 +780,24 @@ COMMIT;`,
   console.log(
     'PASS: migration 62 rotates slugs, keeps old slugs as aliases, blocks slug edits, and down/up restores exactly.',
   );
+  const trackingTriggers = () =>
+    sql(
+      upgradeDatabase,
+      "SELECT count(*) FROM pg_trigger WHERE tgname IN ('storefront_tracking_order_updated','storefront_tracking_payment_updated') AND NOT tgisinternal",
+    );
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '67'));
+  if (version() !== '67|f' || trackingTriggers() !== '2' || connectSnapshot() !== beforeCash)
+    throw new Error('Migration 67 did not install the tracking triggers cleanly.');
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '68'));
+  if (version() !== '68|f' || trackingTriggers() !== '2' || connectSnapshot() !== beforeCash)
+    throw new Error('Migration 68 did not preserve the existing order history.');
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '67'));
+  if (version() !== '67|f' || trackingTriggers() !== '2' || connectSnapshot() !== beforeCash)
+    throw new Error('Migration 68 did not roll back cleanly before any completed delivery.');
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '66'));
+  if (version() !== '66|f' || trackingTriggers() !== '0' || connectSnapshot() !== beforeCash)
+    throw new Error('Migration 67 rollback did not remove the tracking triggers cleanly.');
+  console.log('PASS: migration 67 adds and removes tracking triggers without changing order history.');
   sql(
     upgradeDatabase,
     `BEGIN;
@@ -812,7 +830,7 @@ COMMIT;`,
   run('docker', migrationArgs(upgradeDatabase, 'force', '59'));
   run('docker', migrationArgs(upgradeDatabase, 'up'));
   const latestRotated = slugState();
-  if (version() !== '66|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
+  if (version() !== '68|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
     throw new Error(
       'Disposable Connect refusal recovery did not rotate again.',
     );
@@ -930,6 +948,22 @@ COMMIT;`,
   console.log(
     'PASS: selected integration acceptance cases completed without skips.',
   );
+  const completedDeliveries = () => sql(database, "SELECT count(*) FROM online_orders WHERE fulfillment='DELIVERY' AND status='COMPLETED'");
+  const completedBeforeRollback = completedDeliveries();
+  if (completedBeforeRollback !== '0') {
+    let refusal = '';
+    try {
+      sql(database, readFileSync(new URL('../database/migrations/000068_store_delivery_completion.down.sql', import.meta.url), 'utf8'));
+    } catch (error) {
+      refusal = error.message;
+    }
+    if (!refusal.includes('cannot roll back while completed delivery orders exist') ||
+        completedDeliveries() !== completedBeforeRollback ||
+        sql(database, 'SELECT version,dirty FROM schema_migrations') !== '68|f') {
+      throw new Error('Migration 68 rollback did not preserve completed delivery history.');
+    }
+    console.log('PASS: migration 68 refuses to roll back completed deliveries.');
+  }
   const ratingsCount = sql(database, 'SELECT count(*) FROM storefront_ratings');
   if (ratingsCount !== '0') {
     const schemaBeforeRollback = sql(

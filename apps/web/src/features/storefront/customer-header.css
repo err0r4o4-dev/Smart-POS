@@ -124,6 +124,29 @@
   border-radius: var(--radius-small);
 }
 
+.marketplace-notifications-list {
+  margin-block: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.marketplace-notifications-list a {
+  display: grid;
+  min-block-size: 44px;
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  color: var(--text-primary);
+}
+
+.marketplace-notifications-list a:hover {
+  text-decoration: underline;
+}
+
+.marketplace-notifications-list time {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
 .marketplace-header-tools .public-account-name,
 .marketplace-header-tools .public-account-sign-in > span {
   position: absolute;

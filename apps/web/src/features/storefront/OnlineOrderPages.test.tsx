@@ -118,6 +118,27 @@ it('filters the order table through a single status dropdown', async () => {
     ),
   );
 });
+it('shows the same paid ticket in the order list and order detail', async () => {
+  const paid = {
+    ...order,
+    payment_status: 'PAID_AT_STORE',
+    queue_number: '003',
+  };
+  mocks.request.mockImplementation(async (_org: string, path: string) => {
+    if (path.startsWith('/pos/terminals')) return { items: [terminal] };
+    if (path === '/online-orders/order') return paid;
+    return {
+      items: [paid, { ...order, id: 'unpaid', queue_number: '002' }],
+      total: 2,
+      page_size: 20,
+    };
+  });
+  view(false, true);
+  expect(await screen.findByText('เลขคิว: 003')).toBeVisible();
+  expect(screen.queryByText('เลขคิว: 002')).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole('link', { name: 'WEB-TEST' })[0]);
+  expect(await screen.findByText('เลขคิว: 003')).toBeVisible();
+});
 it('allows initial store setup when settings do not exist', async () => {
   mocks.request.mockImplementation(
     async (_org: string, path: string, options: { method?: string }) => {
@@ -678,6 +699,30 @@ it('settles a paid pickup using its revision and refreshes the order', async () 
     screen.queryByRole('button', { name: 'ส่งมอบและปิดยอด' }),
   ).not.toBeInTheDocument();
 });
+it('completes a paid delivery in one click and refreshes the order', async () => {
+  const delivery = { ...paidPickup, fulfillment: 'DELIVERY' };
+  let completed = false;
+  mocks.request.mockImplementation(async (_org: string, path: string) => {
+    if (path.endsWith('/settle-prepaid')) {
+      completed = true;
+      return {};
+    }
+    return completed
+      ? { ...delivery, status: 'COMPLETED', revision: 5 }
+      : delivery;
+  });
+  view();
+  fireEvent.click(await screen.findByRole('button', { name: 'สำเร็จ' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'สำเร็จ' })).toBeNull(),
+  );
+  expect(await screen.findByText('สำเร็จ')).toBeVisible();
+  expect(mocks.request).toHaveBeenCalledWith(
+    'org',
+    '/online-orders/order/settle-prepaid',
+    expect.objectContaining({ method: 'POST', body: { revision: 4 } }),
+  );
+});
 it('shows a settlement failure and allows retry after refreshing the order', async () => {
   mocks.request.mockImplementation(async (_org: string, path: string) => {
     if (path.endsWith('/settle-prepaid'))
@@ -723,7 +768,7 @@ it('prevents duplicate settlement while the request is pending', async () => {
 });
 it.each([
   ['unpaid', { payment_status: 'UNPAID' }],
-  ['delivery', { fulfillment: 'DELIVERY' }],
+  ['unpaid delivery', { fulfillment: 'DELIVERY', payment_status: 'UNPAID' }],
   ['unknown fulfillment', { fulfillment: undefined }],
   ['not ready', { status: 'PREPARING' }],
   ['linked cart', { cart_id: 'cart' }],
@@ -732,7 +777,7 @@ it.each([
   view();
   await screen.findByText('WEB-TEST');
   expect(
-    screen.queryByRole('button', { name: 'ส่งมอบและปิดยอด' }),
+    screen.queryByRole('button', { name: /^(ส่งมอบและปิดยอด|สำเร็จ)$/ }),
   ).not.toBeInTheDocument();
 });
 it.each(['online_orders.manage', 'pos.cart.manage', 'pos.checkout'])(

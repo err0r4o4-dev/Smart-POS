@@ -1,0 +1,65 @@
+.store-order-notifications {
+  position: relative;
+}
+
+.topbar-right .store-order-notifications .topbar-bell {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.store-order-notifications-panel {
+  position: absolute;
+  z-index: 25;
+  inset-block-start: calc(100% + var(--space-2));
+  inset-inline-end: 0;
+  inline-size: min(19rem, calc(100vw - 2 * var(--space-3)));
+  max-block-size: min(22rem, 60dvh);
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-floating);
+  overflow-wrap: anywhere;
+}
+
+.store-order-notifications-panel ul {
+  margin-block: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.store-order-notifications-panel li {
+  border-block-end: 1px solid var(--border);
+}
+
+.store-order-notifications-panel a {
+  display: grid;
+  align-content: center;
+  min-block-size: 44px;
+  padding: var(--space-2);
+  color: var(--text-primary);
+}
+
+.store-order-notifications-panel a:hover,
+.store-order-notifications-all {
+  text-decoration: underline;
+}
+
+.store-order-notifications-panel p,
+.store-order-notifications-panel time {
+  color: var(--text-secondary);
+}
+
+@media (max-width: 640px) {
+  .store-order-notifications-panel {
+    inset-inline-end: auto;
+    inset-inline-start: 50%;
+    inline-size: min(19rem, calc(100vw - 2 * var(--space-3)));
+    position: fixed;
+    inset-block-start: calc(var(--header-height) + var(--space-2));
+    transform: translateX(-50%);
+  }
+}

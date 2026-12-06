@@ -18,6 +18,7 @@ import { moneyText } from '../../lib/pos-api';
 import { ReviewStars } from './ReviewStars';
 import { ReviewRatingInput } from './ReviewRatingInput';
 import './shop-reviews.css';
+import './payment-waiting.css';
 import { ArrowLeft, FlaskConical, PencilLine, Send } from 'lucide-react';
 
 import {
@@ -221,9 +222,74 @@ function OrderReview({
     </section>
   );
 }
+/**
+ * Whether a returned payment is still settling. Right after checkout returns,
+ * OPEN may only mean the provider confirmation has not arrived yet, so the
+ * wait continues until the API reports PAID, EXPIRED or a released hold.
+ */
+function isPaymentChecking(attempt: PaymentStatus | undefined) {
+  return Boolean(
+    attempt &&
+    !attempt.stock_hold_released &&
+    (attempt.state === 'PROCESSING' ||
+      attempt.state === 'CHECKING' ||
+      attempt.state === 'OPEN'),
+  );
+}
+
+const paymentReturnHelpAfterMs = 60000;
+
+/** The single screen shown from checkout return until the order is shown. */
+function PaymentWaiting({ longWait = false }: { longWait?: boolean }) {
+  const { t } = useLanguage();
+  return (
+    <div className="shop-cart-page">
+      <Card className="shop-checkout payment-waiting-card">
+        <h1>{t('storefront.customer.paymentTitle')}</h1>
+        <div className="payment-waiting" role="status">
+          <span className="payment-waiting-ring" aria-hidden="true" />
+          <p className="payment-waiting-label">
+            {t('storefront.customer.checkingPayment')}
+          </p>
+          <p className="payment-waiting-hint">
+            {t('storefront.customer.checkingPaymentHint')}
+          </p>
+        </div>
+        {longWait && <PaymentCheckingHelp />}
+      </Card>
+    </div>
+  );
+}
+
+/** True once `ms` has passed since mount. */
+function useElapsed(ms: number) {
+  const [elapsed, setElapsed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setElapsed(true), ms);
+    return () => window.clearTimeout(timer);
+  }, [ms]);
+  return elapsed;
+}
+
+const paymentReturnRetry = {
+  retry: (_failureCount: number, error: Error) =>
+    error instanceof StorefrontError
+      ? error.status === 429 || error.status >= 500
+      : error instanceof TypeError,
+  retryDelay: (failureCount: number, error: Error) =>
+    Math.max(
+      Math.min(3000 * 2 ** failureCount, 30000),
+      error instanceof StorefrontError
+        ? (error.retryAfterSeconds ?? 0) * 1000
+        : 0,
+    ),
+};
+
 export function ShopTrackingPage() {
   const { slug = '', orderId = '' } = useParams();
-  const { hash, search, pathname } = useLocation();
+  const { hash, search, pathname, state } = useLocation();
+  const paymentVerified =
+    (state as { paymentVerified?: unknown } | null)?.paymentVerified === true;
   const navigate = useNavigate();
   const token = new URLSearchParams(hash.slice(1)).get('access') ?? '';
   const params = new URLSearchParams(search);
@@ -242,17 +308,60 @@ export function ShopTrackingPage() {
   const fromSavedOrders = savedLink || Boolean(savedOrder);
   const returnToken = saved?.token;
   const verify = saved?.verifyBeforeTracking ?? false;
+  const tableReturn = saved?.tableReturn;
+  const longWait = useElapsed(paymentReturnHelpAfterMs);
   const payment = useQuery({
     queryKey: ['storefront-payment-return', slug, orderId, returnToken],
-    queryFn: ({ signal }) =>
-      requestShopPayment(slug, orderId, returnToken ?? '', 'recover', signal),
+    queryFn: async ({ signal }) => {
+      const accessToken = returnToken ?? '';
+      try {
+        return await requestShopPayment(
+          slug,
+          orderId,
+          accessToken,
+          'recover',
+          signal,
+        );
+      } catch (error) {
+        if (
+          !(error instanceof StorefrontError) ||
+          error.status !== 409 ||
+          error.code !== 'CONFLICT'
+        ) {
+          throw error;
+        }
+        // Session recovery and the recorded payment status can disagree.
+        return requestShopPayment(slug, orderId, accessToken, 'status', signal);
+      }
+    },
     enabled: Boolean(returnToken && verify),
-    retry: false,
+    ...paymentReturnRetry,
     staleTime: 0,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
-  const paid = payment.data?.attempt.state === 'PAID';
+  // Kept stable once recovery answers so a later OPEN grace expiry cannot
+  // swap the newer status result back to the older recovery result.
+  const checkStatus = isPaymentChecking(payment.data?.attempt);
+  const status = useQuery({
+    queryKey: ['storefront-payment-return-status', slug, orderId, returnToken],
+    queryFn: ({ signal }) =>
+      requestShopPayment(slug, orderId, returnToken ?? '', 'status', signal),
+    enabled: Boolean(returnToken && verify && checkStatus),
+    refetchInterval: (query) =>
+      !query.state.error && isPaymentChecking(query.state.data?.attempt)
+        ? 3000
+        : false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    ...paymentReturnRetry,
+    gcTime: 0,
+  });
+  const current = checkStatus ? status : payment;
+  const attempt = (checkStatus ? (status.data ?? payment.data) : payment.data)
+    ?.attempt;
+  const paid = attempt?.state === 'PAID';
 
   useEffect(() => {
     if (!returnToken || (verify && !paid)) return;
@@ -260,6 +369,11 @@ export function ShopTrackingPage() {
       sessionStorage.removeItem(returnKey(slug, orderId));
     } catch {
       // Tracking can still open with the recovered token.
+    }
+    // A table guest returns to the table's own order list.
+    if (tableReturn) {
+      void navigate(tableReturn, { replace: true });
+      return;
     }
     const remaining = new URLSearchParams(search);
     remaining.delete('payment_return');
@@ -269,47 +383,58 @@ export function ShopTrackingPage() {
         search: remaining.toString(),
         hash: '#access=' + returnToken,
       },
-      { replace: true },
+      // Tracking keeps the payment loader until the order itself has loaded.
+      { replace: true, state: { paymentVerified: true } },
     );
-  }, [returnToken, verify, paid, slug, orderId, search, pathname, navigate]);
+  }, [
+    returnToken,
+    verify,
+    paid,
+    tableReturn,
+    slug,
+    orderId,
+    search,
+    pathname,
+    navigate,
+  ]);
 
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   if (returnToken && verify) {
-    const state = payment.data?.attempt.state;
+    // Transient failures retry inside the queries, so only a final error
+    // (for example an invalid link) ends the wait.
+    const waiting = !current.error && isPaymentChecking(attempt);
+    if (current.isPending || paid || waiting)
+      return <PaymentWaiting longWait={waiting && longWait} />;
+    const closed =
+      !current.error &&
+      (attempt?.state === 'EXPIRED' || attempt?.stock_hold_released);
     return (
       <div className="shop-cart-page">
         <Card className="shop-checkout">
           <h1>{t('storefront.customer.paymentTitle')}</h1>
-          {payment.isFetching || paid ? (
-            <Loading>{t('storefront.customer.checkingPayment')}</Loading>
-          ) : payment.error ? (
-            <ShopError error={payment.error} />
+          {current.error ? (
+            <ShopError error={current.error} />
           ) : (
-            state && (
-              <p role="status">{t(`storefront.paymentStates.${state}`)}</p>
+            attempt && (
+              <p role="status">
+                {t(`storefront.paymentStates.${attempt.state}`)}
+              </p>
             )
           )}
-          <div className="shop-actions">
-            {payment.data?.url && !payment.error && !payment.isFetching && (
-              <a className="button" href={payment.data.url} rel="noreferrer">
-                {language === 'th' ? 'ไปหน้าชำระเงิน' : 'Go to payment'}
-              </a>
-            )}
-            <Button
-              disabled={payment.isFetching || paid}
-              onClick={() => void payment.refetch()}
-            >
-              {language === 'th'
-                ? 'ตรวจสอบสถานะชำระเงิน'
-                : 'Check payment status'}
-            </Button>
-          </div>
+          {closed && (
+            <div className="shop-actions">
+              <Link className="shop-secondary-action" to={`/shop/${slug}`}>
+                {t('storefront.backToStorefront')}
+              </Link>
+            </div>
+          )}
         </Card>
       </div>
     );
   }
   return (
     <TrackingContents
+      paymentVerified={paymentVerified}
       key={JSON.stringify([
         slug,
         orderId,
@@ -341,38 +466,29 @@ function SavedOrderPayment({
   const payment = useQuery({
     queryKey: ['storefront-saved-payment', slug, orderId, token],
     queryFn: async ({ signal }) => {
+      let status;
       try {
-        return await requestShopPayment(
+        status = await requestShopPayment(
           slug,
           orderId,
           token,
-          'recover',
+          'status',
           signal,
         );
       } catch (error) {
-        if (
-          !(error instanceof StorefrontError) ||
-          ![404, 409].includes(error.status)
-        )
-          throw error;
-        try {
-          return await requestShopPayment(
-            slug,
-            orderId,
-            token,
-            'status',
-            signal,
-          );
-        } catch (statusError) {
-          if (
-            !(statusError instanceof StorefrontError) ||
-            statusError.status !== 404
-          )
-            throw statusError;
-          // Tracking already verified the order. No payment attempt exists.
+        if (error instanceof StorefrontError && error.status === 404) {
+          // Tracking already verified the order; there is no payment attempt yet.
           return null;
         }
+        throw error;
       }
+      const { state, stock_hold_released } = status.attempt;
+      if (
+        stock_hold_released ||
+        (state !== 'OPEN' && state !== 'PROCESSING' && state !== 'CHECKING')
+      )
+        return status;
+      return requestShopPayment(slug, orderId, token, 'recover', signal);
     },
     retry: false,
     gcTime: 0,
@@ -465,18 +581,104 @@ function SavedOrderPayment({
   );
 }
 
+function StoreQueue({
+  slug,
+  orderId,
+  token,
+}: {
+  slug: string;
+  orderId: string;
+  token: string;
+}) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const queue = useQuery({
+    queryKey: ['storefront-store-queue', slug, orderId, token],
+    queryFn: async ({ signal }) => {
+      const result = await storefrontRequest<OnlineOrder>(`/${slug}/track`, {
+        body: {
+          order_id: orderId,
+          access_token: token,
+          include_store_queue: true,
+        },
+        signal,
+      });
+      if (!result.store_queue) throw new Error('Store queue unavailable');
+      return result.store_queue;
+    },
+    enabled: open,
+    refetchInterval: open ? 30000 : false,
+    gcTime: 0,
+    retry: false,
+  });
+  const labels = {
+    PENDING: t('storefront.queueWaiting'),
+    PREPARING: t('storefront.queuePreparing'),
+    READY: t('storefront.queueReady'),
+  };
+  return (
+    <div>
+      <div className="shop-actions">
+        <Button
+          type="button"
+          aria-controls="tracked-store-queue"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {t('storefront.viewStoreQueue')}
+        </Button>
+      </div>
+      <div id="tracked-store-queue" hidden={!open}>
+        {open && (
+          <>
+            {queue.isPending && (
+              <p role="status">{t('storefront.storeQueueLoading')}</p>
+            )}
+            {queue.isError && (
+              <>
+                <p role="alert">{t('storefront.storeQueueError')}</p>
+                <Button type="button" onClick={() => void queue.refetch()}>
+                  {t('storefront.storeQueueRetry')}
+                </Button>
+              </>
+            )}
+            {queue.isSuccess &&
+              (queue.data.length === 0 ? (
+                <p>{t('storefront.storeQueueEmpty')}</p>
+              ) : (
+                <ul
+                  className="shop-order-lines"
+                  aria-label={t('storefront.viewStoreQueue')}
+                >
+                  {queue.data.map((item) => (
+                    <li key={item.queue_number}>
+                      <strong>{item.queue_number}</strong>
+                      <span>{labels[item.status]}</span>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function TrackingContents({
   slug,
   orderId,
   token,
   fromSavedOrders,
   resumePayment,
+  paymentVerified = false,
 }: {
   slug: string;
   orderId: string;
   token: string;
   fromSavedOrders: boolean;
   resumePayment: boolean;
+  paymentVerified?: boolean;
 }) {
   const { t, language } = useLanguage();
   const valid = /^[a-f0-9]{64}$/.test(token);
@@ -502,6 +704,66 @@ function TrackingContents({
         : false,
     gcTime: 0,
   });
+  const revision = order.data?.revision;
+  const status = order.data?.status;
+  const paymentStatus = order.data?.payment_status;
+  const refetch = order.refetch;
+  const canWatch = valid && !order.isError;
+  useEffect(() => {
+    if (
+      !canWatch ||
+      revision === undefined ||
+      !paymentStatus ||
+      (status !== 'PENDING' && status !== 'PREPARING' && status !== 'READY')
+    )
+      return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    async function watch() {
+      let delay = 500;
+      try {
+        const update = await storefrontRequest<{ changed: boolean }>(
+          `/${encodeURIComponent(slug)}/track/watch`,
+          {
+            body: {
+              order_id: orderId,
+              access_token: token,
+              revision,
+              status,
+              payment_status: paymentStatus,
+            },
+            signal: controller.signal,
+          },
+        );
+        if (!controller.signal.aborted && update.changed) await refetch();
+      } catch (error) {
+        if (error instanceof StorefrontError && error.status === 404) {
+          if (!controller.signal.aborted) await refetch();
+          return;
+        }
+        delay =
+          error instanceof StorefrontError && error.status === 429
+            ? Math.max(30, error.retryAfterSeconds ?? 0) * 1000
+            : 30000;
+      }
+      if (!controller.signal.aborted)
+        timer = window.setTimeout(() => void watch(), delay);
+    }
+    void watch();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [
+    canWatch,
+    orderId,
+    paymentStatus,
+    refetch,
+    revision,
+    slug,
+    status,
+    token,
+  ]);
   const shopMode = useShopPaymentMode(slug);
   const paymentMode = shopMode.mode;
   const paymentAction = useMutation({
@@ -527,6 +789,9 @@ function TrackingContents({
     order.data?.status === 'PENDING' &&
     order.data.payment_status === 'UNPAID' &&
     order.data.payment_method !== 'CASH';
+  // Right after a verified payment the same loader continues until the
+  // order can be shown, so the customer never sees an empty tracking shell.
+  if (paymentVerified && valid && order.isPending) return <PaymentWaiting />;
   return (
     <div className="shop-tracking-page customer-tracking-page">
       <div className="shop-page-heading">
@@ -672,7 +937,7 @@ function TrackingContents({
                         rel="noreferrer"
                         onClick={(event) => {
                           try {
-                            savePaymentReturn(slug, orderId, token);
+                            savePaymentReturn(slug, orderId, token, true);
                             setReturnError(false);
                           } catch {
                             event.preventDefault();
@@ -733,6 +998,14 @@ function TrackingContents({
                 )}
               <Card className="shop-tracking-card">
                 <OrderDetails order={order.data} variant="customer" />
+                {order.data.payment_status === 'PAID_AT_STORE' && (
+                  <StoreQueue
+                    key={orderId}
+                    slug={slug}
+                    orderId={orderId}
+                    token={token}
+                  />
+                )}
                 {order.data.status === 'COMPLETED' &&
                   order.data.review_eligible === true && (
                     <OrderReview

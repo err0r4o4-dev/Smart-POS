@@ -84,7 +84,7 @@ function snapshot(slug: string | undefined) {
     return memory.get(slug) ?? '[]';
   }
 }
-function readCart(value: string): ConfiguredCartEntry[] {
+export function readCart(value: string): ConfiguredCartEntry[] {
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed) || parsed.length > 100) return [];
@@ -131,8 +131,19 @@ export function writeShopCart(slug: string, next: ConfiguredCartEntry[]) {
   }
   window.dispatchEvent(new CustomEvent(cartEvent, { detail: slug }));
 }
-export function useShopCart(slug?: string, currentVisitOnly = false) {
-  const [visitItems, setVisitItems] = useState<ConfiguredCartEntry[]>([]);
+/** Optional storage for a visit-only cart, such as one table session. */
+export type VisitCartStore = {
+  read: () => ConfiguredCartEntry[];
+  write: (items: ConfiguredCartEntry[]) => void;
+};
+export function useShopCart(
+  slug?: string,
+  currentVisitOnly = false,
+  visitStore?: VisitCartStore,
+) {
+  const [visitItems, setVisitItems] = useState<ConfiguredCartEntry[]>(
+    () => visitStore?.read() ?? [],
+  );
   const visitSnapshot = useRef(visitItems);
   const value = useSyncExternalStore(
     (notify) => {
@@ -163,6 +174,7 @@ export function useShopCart(slug?: string, currentVisitOnly = false) {
     if (currentVisitOnly) {
       visitSnapshot.current = next;
       setVisitItems(next);
+      visitStore?.write(next);
       return;
     }
     if (!slug) return;

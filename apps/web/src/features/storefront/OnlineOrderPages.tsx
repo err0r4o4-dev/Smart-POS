@@ -747,7 +747,18 @@ export function OnlineOrdersPage() {
                   <tr key={order.id} role="row">
                     {[
                       (page - 1) * orders.data!.page_size + index + 1,
-                      <Link to={`/orders/${order.id}`}>{order.number}</Link>,
+                      <div>
+                        <Link to={`/orders/${order.id}`}>{order.number}</Link>
+                        {order.payment_status === 'PAID_AT_STORE' &&
+                          order.queue_number && (
+                            <div>
+                              <small>
+                                {t('storefront.queueNumber')}:{' '}
+                                {order.queue_number}
+                              </small>
+                            </div>
+                          )}
+                      </div>,
                       order.customer_name || '—',
                       order.contact_phone || '—',
                       <time dateTime={order.created_at}>
@@ -941,7 +952,7 @@ function OrderActions({
       {!cash &&
         order.status === 'READY' &&
         order.payment_status === 'PAID_AT_STORE' &&
-        order.fulfillment === 'PICKUP' &&
+        (order.fulfillment === 'PICKUP' || order.fulfillment === 'DELIVERY') &&
         !order.cart_id &&
         scope.tenant.can('online_orders.manage') &&
         scope.tenant.can('pos.cart.manage') &&
@@ -955,7 +966,9 @@ function OrderActions({
               })
             }
           >
-            {language === 'th' ? 'ส่งมอบและปิดยอด' : 'Hand over and settle'}
+            {order.fulfillment === 'DELIVERY'
+              ? language === 'th' ? 'สำเร็จ' : 'Complete delivery'
+              : language === 'th' ? 'ส่งมอบและปิดยอด' : 'Hand over and settle'}
           </Button>
         )}
       {!cash &&

@@ -12,6 +12,7 @@ import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { Brand } from '../../components/ui/primitives';
 import { PublicAccountMenu } from '../auth/PublicAccountMenu';
+import { CustomerOrderNotifications } from './CustomerOrderNotifications';
 import { myOrdersPath } from './shop-saved-orders';
 import './customer-header.css';
 
@@ -169,7 +170,11 @@ function OrderNotifications({ showTracking }: { showTracking: boolean }) {
       </summary>
       <div className="marketplace-notifications-panel" hidden={!open}>
         <strong>{t('shell.notifications')}</strong>
-        <p>{t('storefront.customer.notificationsUnavailable')}</p>
+        {showTracking ? (
+          <CustomerOrderNotifications />
+        ) : (
+          <p>{t('storefront.customer.notificationsEmpty')}</p>
+        )}
         {showTracking && (
           <Link className="marketplace-nav-link" to={myOrdersPath}>
             <ClipboardList size={19} aria-hidden="true" />

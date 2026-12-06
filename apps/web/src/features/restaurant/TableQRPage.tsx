@@ -80,6 +80,7 @@ function TableQRScan({
       <ShopCatalog
         table={{
           ...scan.table.restaurant,
+          restaurantID,
           tableToken: token,
           label: tableLabel,
           tableName:

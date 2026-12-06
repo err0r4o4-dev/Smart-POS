@@ -29,6 +29,7 @@ export function savePaymentReturn(
   orderId: string,
   token: string,
   verifyBeforeTracking = false,
+  tableReturn?: string,
 ) {
   sessionStorage.setItem(
     returnKey(slug, orderId),
@@ -38,9 +39,14 @@ export function savePaymentReturn(
       token,
       savedAt: Date.now(),
       verifyBeforeTracking,
+      ...(tableReturn ? { tableReturn } : {}),
     }),
   );
 }
+
+// Only an in-app table menu link may receive a returning table guest.
+const tableReturnPattern =
+  /^\/table\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\?orders=1#[a-f0-9]{64}$/;
 
 export function readPaymentReturn(slug: string, orderId: string) {
   try {
@@ -65,6 +71,11 @@ export function readPaymentReturn(slug: string, orderId: string) {
     return {
       token: data.token,
       verifyBeforeTracking: data.verifyBeforeTracking === true,
+      tableReturn:
+        typeof data.tableReturn === 'string' &&
+        tableReturnPattern.test(data.tableReturn)
+          ? data.tableReturn
+          : undefined,
     };
   } catch {
     return null;

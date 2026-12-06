@@ -56,6 +56,8 @@ import {
   type PaymentMode,
 } from './shop-payment';
 import { rememberShopOrder } from './shop-saved-orders';
+import { readCheckoutContact, saveCheckoutContact } from './checkout-contact';
+import { useOptionalAuth } from '../../app/AuthProvider';
 import type { DeliveryPoint } from './delivery-point';
 import { DeliveryLocationPicker } from './DeliveryLocationPicker';
 
@@ -380,6 +382,32 @@ function CartContents({ slug }: { slug: string }) {
     customer_note: '',
   });
 
+  // Remembered contact details: per account when signed in, else per device.
+  // `undefined` while the session is still loading so a guest entry is never
+  // offered to an account (or the reverse).
+  const auth = useOptionalAuth();
+  const contactOwner =
+    auth?.state.status === 'loading'
+      ? undefined
+      : (auth?.state.session?.user.id ?? null);
+  const [loadedContactOwner, setLoadedContactOwner] = useState<
+    string | null | undefined
+  >(undefined);
+  // Adjust state when the owner becomes known or changes (sign-in/out).
+  if (contactOwner !== undefined && contactOwner !== loadedContactOwner) {
+    setLoadedContactOwner(contactOwner);
+    const saved = readCheckoutContact(contactOwner);
+    if (saved) {
+      // Only fill fields the customer has not typed into yet.
+      setCustomer((current) => ({
+        ...current,
+        customer_name: current.customer_name || saved.customer_name,
+        contact_phone: current.contact_phone || saved.contact_phone,
+      }));
+      setDeliveryAddress((current) => current || saved.delivery_address);
+    }
+  }
+
   const [error, setError] = useState<unknown>(null);
 
   const queryClient = useQueryClient();
@@ -531,6 +559,14 @@ function CartContents({ slug }: { slug: string }) {
       scope,
     );
 
+    if (contactOwner !== undefined) {
+      saveCheckoutContact(contactOwner, {
+        customer_name: customer.customer_name,
+        contact_phone: customer.contact_phone,
+        delivery_address: diningType === 'delivery' ? deliveryAddress : '',
+      });
+    }
+
     cart.update([]);
     setRetryInput(null);
     setError(null);
@@ -538,6 +574,18 @@ function CartContents({ slug }: { slug: string }) {
       setSavedOrder(effectiveMode);
       payment.mutate(effectiveMode);
       return;
+    }
+    if (!tableToken) {
+      try {
+        rememberShopOrder(
+          slug,
+          identity.key,
+          identity.token,
+          effectiveMode !== 'off',
+        );
+      } catch {
+        // Confirmed orders can still be opened with the private tracking link.
+      }
     }
     finishOrder();
     navigate(trackingPath, { replace: true });

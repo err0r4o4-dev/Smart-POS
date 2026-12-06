@@ -436,6 +436,19 @@ func privateReadMFAAcceptance(t *testing.T, ctx context.Context, pool *pgxpool.P
 				if err != nil {
 					t.Fatal(err)
 				}
+				watch := httptest.NewRequest(http.MethodPost, "/storefronts/"+candidate.slug+"/track/watch", strings.NewReader(string(payload))).WithContext(ctx)
+				watch.Header.Set("Origin", testsupport.MFAOrigin)
+				watch.Header.Set("Content-Type", "application/json")
+				watchResponse := httptest.NewRecorder()
+				publicRouter.ServeHTTP(watchResponse, watch)
+				wantWatch := candidate.status
+				if wantWatch == http.StatusOK {
+					// This router has no subscriber; a valid proof can fall back to /track.
+					wantWatch = http.StatusServiceUnavailable
+				}
+				if watchResponse.Code != wantWatch || watchResponse.Header().Get("Cache-Control") != "no-store" {
+					t.Fatalf("watch status = %d, want %d and no-store", watchResponse.Code, wantWatch)
+				}
 				request := httptest.NewRequest(http.MethodPost, "/storefronts/"+candidate.slug+"/track", strings.NewReader(string(payload))).WithContext(ctx)
 				request.Header.Set("Origin", testsupport.MFAOrigin)
 				request.Header.Set("Content-Type", "application/json")

@@ -19,10 +19,11 @@ import (
 )
 
 type Handler struct {
-	Service        *Service
-	Authentication identity.Handler
-	Sandbox        *stripe.Client
-	Assistant      AssistantPlanner
+	Service         *Service
+	Authentication  identity.Handler
+	Sandbox         *stripe.Client
+	Assistant       AssistantPlanner
+	TrackingUpdates *TrackingUpdates
 }
 type operation func(context.Context, string, string, *http.Request) (any, error)
 
@@ -151,9 +152,10 @@ func (handler Handler) PublicRoutes(router chi.Router) {
 		public.With(handler.Authentication.RequirePublicWrite("storefront.order", 20, time.Hour)).Post("/orders", writeEndpoint(201, func(ctx context.Context, _, _ string, request *http.Request, input OrderInput) (any, error) {
 			return service.CreateOrder(ctx, chi.URLParam(request, "slug"), request.Header.Get("Idempotency-Key"), input)
 		}))
-		public.With(handler.Authentication.RequirePublicWrite("storefront.track", 120, time.Minute)).Post("/track", writeEndpoint(200, func(ctx context.Context, _, _ string, request *http.Request, input TrackingInput) (any, error) {
+		public.With(noStore, handler.Authentication.RequirePublicWrite("storefront.track", 120, time.Minute)).Post("/track", writeEndpoint(200, func(ctx context.Context, _, _ string, request *http.Request, input TrackingInput) (any, error) {
 			return service.Track(ctx, chi.URLParam(request, "slug"), input)
 		}))
+		public.With(noStore, handler.Authentication.RequirePublicWrite("storefront.track", 120, time.Minute)).Post("/track/watch", writeEndpoint(200, handler.watchTracking))
 		public.With(noStore, handler.Authentication.RequirePublicWrite("storefront.review", 30, time.Minute)).Post("/review", writeEndpoint(200, func(ctx context.Context, _, _ string, request *http.Request, input ReviewInput) (any, error) {
 			return service.ReviewOrder(ctx, chi.URLParam(request, "slug"), input)
 		}))

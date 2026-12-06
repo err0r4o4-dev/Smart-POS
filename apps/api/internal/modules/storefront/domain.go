@@ -190,42 +190,45 @@ type Event struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 type Order struct {
-	StockPolicy        string          `json:"stock_policy"`
-	Fulfillment        string          `json:"fulfillment"`
-	TableCode          string          `json:"table_code,omitempty"`
-	DeliveryAddress    string          `json:"delivery_address,omitempty"`
-	ShippingFee        string          `json:"shipping_fee"`
-	Subtotal           string          `json:"subtotal"`
-	ID                 string          `json:"id"`
-	Number             string          `json:"number"`
-	Status             string          `json:"status"`
-	PaymentStatus      string          `json:"payment_status"`
-	PaymentMethod      string          `json:"payment_method"`
-	CustomerName       string          `json:"customer_name,omitempty"`
-	ContactPhone       string          `json:"contact_phone,omitempty"`
-	CustomerNote       string          `json:"customer_note,omitempty"`
-	StoreName          string          `json:"store_name"`
-	StorePhone         string          `json:"store_phone"`
-	PickupInstructions string          `json:"pickup_instructions"`
-	EstimatedTotal     string          `json:"estimated_total"`
-	FinalTotal         *string         `json:"final_total"`
-	ReceiptNumber      *string         `json:"receipt_number"`
-	BranchID           string          `json:"branch_id,omitempty"`
-	TerminalID         string          `json:"terminal_id,omitempty"`
-	CartID             *string         `json:"cart_id,omitempty"`
-	SaleID             *string         `json:"sale_id,omitempty"`
-	Revision           int64           `json:"revision"`
-	CreatedAt          time.Time       `json:"created_at"`
-	ExpiresAt          time.Time       `json:"expires_at"`
-	Items              []Line          `json:"items"`
-	Events             []Event         `json:"events"`
-	ReviewEligible     bool            `json:"review_eligible,omitempty"`
-	Review             *CustomerReview `json:"review,omitempty"`
+	QueueNumber        string                       `json:"queue_number,omitempty"`
+	StoreQueue         *[]restaurant.StoreQueueItem `json:"store_queue,omitempty"`
+	StockPolicy        string                       `json:"stock_policy"`
+	Fulfillment        string                       `json:"fulfillment"`
+	TableCode          string                       `json:"table_code,omitempty"`
+	DeliveryAddress    string                       `json:"delivery_address,omitempty"`
+	ShippingFee        string                       `json:"shipping_fee"`
+	Subtotal           string                       `json:"subtotal"`
+	ID                 string                       `json:"id"`
+	Number             string                       `json:"number"`
+	Status             string                       `json:"status"`
+	PaymentStatus      string                       `json:"payment_status"`
+	PaymentMethod      string                       `json:"payment_method"`
+	CustomerName       string                       `json:"customer_name,omitempty"`
+	ContactPhone       string                       `json:"contact_phone,omitempty"`
+	CustomerNote       string                       `json:"customer_note,omitempty"`
+	StoreName          string                       `json:"store_name"`
+	StorePhone         string                       `json:"store_phone"`
+	PickupInstructions string                       `json:"pickup_instructions"`
+	EstimatedTotal     string                       `json:"estimated_total"`
+	FinalTotal         *string                      `json:"final_total"`
+	ReceiptNumber      *string                      `json:"receipt_number"`
+	BranchID           string                       `json:"branch_id,omitempty"`
+	TerminalID         string                       `json:"terminal_id,omitempty"`
+	CartID             *string                      `json:"cart_id,omitempty"`
+	SaleID             *string                      `json:"sale_id,omitempty"`
+	Revision           int64                        `json:"revision"`
+	CreatedAt          time.Time                    `json:"created_at"`
+	ExpiresAt          time.Time                    `json:"expires_at"`
+	Items              []Line                       `json:"items"`
+	Events             []Event                      `json:"events"`
+	ReviewEligible     bool                         `json:"review_eligible,omitempty"`
+	Review             *CustomerReview              `json:"review,omitempty"`
 }
 
 type TrackingInput struct {
-	OrderID     string `json:"order_id"`
-	AccessToken string `json:"access_token"`
+	OrderID           string `json:"order_id"`
+	AccessToken       string `json:"access_token"`
+	IncludeStoreQueue bool   `json:"include_store_queue,omitempty"`
 }
 type TransitionInput struct {
 	Status   string `json:"status"`
@@ -355,7 +358,10 @@ func (input *OrderInput) validate() error {
 	input.CustomerName = strings.TrimSpace(input.CustomerName)
 	input.ContactPhone = strings.TrimSpace(input.ContactPhone)
 	input.CustomerNote = strings.TrimSpace(input.CustomerNote)
-	if !text(input.CustomerName, 200, true) || !phonePattern.MatchString(input.ContactPhone) || !text(input.CustomerNote, 1000, false) || !tokenPattern.MatchString(input.AccessToken) || !tokenPattern.MatchString(input.QuoteID) {
+	// A table guest is identified by the scanned table, so name and phone are
+	// optional there; the server names the order after the table.
+	table := input.TableToken != ""
+	if !text(input.CustomerName, 200, !table) || !(table && input.ContactPhone == "" || phonePattern.MatchString(input.ContactPhone)) || !text(input.CustomerNote, 1000, false) || !tokenPattern.MatchString(input.AccessToken) || !tokenPattern.MatchString(input.QuoteID) {
 		return ErrInput
 	}
 	input.PaymentMethod = strings.ToUpper(strings.TrimSpace(input.PaymentMethod))
@@ -367,6 +373,9 @@ func (input *OrderInput) validate() error {
 	}
 	return normalizeItems(input.Items)
 }
+
+// tableCustomerName labels a table order that the guest did not name.
+func tableCustomerName(code string) string { return "โต๊ะ " + code }
 
 // maxDeliveryAddress leaves room in the 2000-character column for the map link.
 const maxDeliveryAddress = 1900

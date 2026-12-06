@@ -140,7 +140,7 @@ func ingredientReservationAcceptance(test *testing.T, ctx, unauthorizedCtx conte
 	}
 	service := &storefront.Service{Organization: organizations, CustomerPayments: client}
 	point := &pos.Service{Organization: organizations}
-	shop, err = service.SaveSettings(ctx, owner, org, storefront.SettingsInput{Slug: shop.Slug, Name: shop.Name, Description: shop.Description, ContactPhone: shop.ContactPhone, PickupInstructions: shop.PickupInstructions, TerminalID: shop.TerminalID, OnlineTerminalID: shop.OnlineTerminalID, Published: true, AcceptingOrders: true, DeliveryEnabled: true, ShippingFee: "0.00", Revision: shop.Revision})
+	shop, err = service.SaveSettings(ctx, owner, org, storefront.SettingsInput{Slug: shop.Slug, Name: shop.Name, Description: shop.Description, ContactPhone: shop.ContactPhone, PickupInstructions: shop.PickupInstructions, TerminalID: shop.TerminalID, OnlineTerminalID: shop.OnlineTerminalID, Published: true, AcceptingOrders: true, DeliveryEnabled: true, ShippingFee: "12.35", Revision: shop.Revision})
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -493,7 +493,7 @@ func ingredientReservationAcceptance(test *testing.T, ctx, unauthorizedCtx conte
 			current.Fatalf("direct snapshot settlement: %d %s %s %v", count, quantity, balance, problem)
 		}
 	})
-	test.Run("delivery settlement requires shipment and retains paid hold", func(current *testing.T) {
+	test.Run("store delivery settles once with its frozen fee and consumes paid hold", func(current *testing.T) {
 		write := begin(org)
 		defer write.Rollback(ctx)
 		var operation string
@@ -511,8 +511,8 @@ func ingredientReservationAcceptance(test *testing.T, ctx, unauthorizedCtx conte
 		}
 		items := []storefront.ItemInput{{VariantID: menus[1], Quantity: "1.000"}, {VariantID: ingredient, Quantity: "0.100"}}
 		quote, problem := service.Quote(ctx, shop.Slug, storefront.QuoteInput{Items: items, Fulfillment: "DELIVERY"})
-		if problem != nil {
-			current.Fatal(problem)
+		if problem != nil || quote.ShippingFee != "12.35" {
+			current.Fatalf("delivery quote: fee=%s err=%v", quote.ShippingFee, problem)
 		}
 		input := storefront.OrderInput{Items: items, QuoteID: quote.ID, Fulfillment: "DELIVERY", DeliveryAddress: "Synthetic delivery address", DeliveryLat: syntheticPinLat(), DeliveryLon: syntheticPinLon(), CustomerName: "Synthetic recipe buyer", ContactPhone: "0800000000", AccessToken: strings.Repeat("a", 64)}
 		next, problem := createLegacyIngredientFixture(ctx, organizations, owner, org, service, shop, "aecccccc-cccc-4ccc-8ccc-cccccccccccc", input, "")
@@ -547,20 +547,33 @@ func ingredientReservationAcceptance(test *testing.T, ctx, unauthorizedCtx conte
 			return result
 		}
 		before := readEffects()
-		if _, problem = point.SettlePrepaidOnlineOrder(ctx, owner, org, next.ID, pos.OnlineOrderInput{Revision: next.Revision}); !errors.Is(problem, pos.ErrConflict) {
-			current.Fatalf("delivery bypassed shipment guard: %v", problem)
+		if _, problem = point.SettlePrepaidOnlineOrder(ctx, owner, org, next.ID, pos.OnlineOrderInput{Revision: next.Revision + 1}); !errors.Is(problem, pos.ErrConflict) {
+			current.Fatalf("stale delivery settlement: %v", problem)
 		}
 		if after := readEffects(); after != before {
 			current.Fatalf("delivery failure changed transaction effects: before=%+v after=%+v", before, after)
+		}
+		command := pos.OnlineOrderInput{Revision: next.Revision}
+		settled, problem := point.SettlePrepaidOnlineOrder(ctx, owner, org, next.ID, command)
+		if problem != nil || settled.SaleID == "" || settled.Total != quote.Total {
+			current.Fatalf("delivery settlement: sale=%s total=%s expected=%s err=%v", settled.SaleID, settled.Total, quote.Total, problem)
+		}
+		after := readEffects()
+		if after.carts != before.carts+1 || after.checkouts != before.checkouts+1 || after.sales != before.sales+1 || after.movements <= before.movements {
+			current.Fatalf("delivery settlement effects: before=%+v after=%+v", before, after)
+		}
+		replay, problem := point.SettlePrepaidOnlineOrder(ctx, owner, org, next.ID, command)
+		if problem != nil || replay.ID != settled.ID || readEffects() != after {
+			current.Fatalf("delivery replay: checkout=%s err=%v", replay.ID, problem)
 		}
 		read := begin(org)
 		defer read.Rollback(ctx)
 		var status, paymentState string
 		var released, unlinked bool
-		if problem = read.QueryRow(ctx, `SELECT doc.status,attempt.state,attempt.stock_hold_released,doc.cart_id IS NULL AND doc.sale_id IS NULL FROM online_orders doc JOIN online_payment_attempts attempt ON attempt.organization_id=doc.organization_id AND attempt.order_id=doc.id WHERE doc.organization_id=$1 AND doc.id=$2`, org, next.ID).Scan(&status, &paymentState, &released, &unlinked); problem != nil || status != "READY" || paymentState != "PAID" || released || !unlinked {
-			current.Fatalf("delivery hold changed: status=%s payment=%s released=%v unlinked=%v error=%v", status, paymentState, released, unlinked, problem)
+		if problem = read.QueryRow(ctx, `SELECT doc.status,attempt.state,attempt.stock_hold_released,doc.sale_id IS DISTINCT FROM $3::uuid FROM online_orders doc JOIN online_payment_attempts attempt ON attempt.organization_id=doc.organization_id AND attempt.order_id=doc.id WHERE doc.organization_id=$1 AND doc.id=$2`, org, next.ID, settled.SaleID).Scan(&status, &paymentState, &released, &unlinked); problem != nil || status != "COMPLETED" || paymentState != "PAID" || released || unlinked {
+			current.Fatalf("delivery settlement state: status=%s payment=%s released=%v unlinked=%v error=%v", status, paymentState, released, unlinked, problem)
 		}
 		read.Rollback(ctx)
-		assertStock(current, "0.300", "0.300")
+		assertStock(current, "0.000", "0.000")
 	})
 }

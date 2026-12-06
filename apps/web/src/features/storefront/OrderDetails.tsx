@@ -88,6 +88,10 @@ export function OrderDetails({
         </Tag>
       </div>
 
+      {isPaid && order.queue_number && (
+        <p>{`${t('storefront.queueNumber')}: ${order.queue_number}`}</p>
+      )}
+
       {order.table_code && (
         <div
           style={{

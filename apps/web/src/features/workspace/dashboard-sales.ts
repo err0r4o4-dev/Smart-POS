@@ -25,7 +25,33 @@ export function dashboardHour(hour: number) {
 }
 
 export type SalesPeriod =
-  { kind: 'all' } | { kind: 'day' | 'month' | 'year'; value: string };
+  | { kind: 'all' }
+  | { kind: 'day' | 'month' | 'year'; value: string };
+
+export type SalesGranularity = 'hour' | 'day' | 'month' | 'year';
+
+export interface SalesBucket {
+  key: string;
+  cents: bigint;
+  count: number;
+}
+
+export function periodGranularity(kind: SalesPeriod['kind']): SalesGranularity {
+  switch (kind) {
+    case 'day':
+      return 'hour';
+    case 'month':
+      return 'day';
+    case 'year':
+      return 'month';
+    case 'all':
+      return 'year';
+  }
+}
+
+function daysInMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 
 function reportBounds(period: SalesPeriod) {
   if (period.kind === 'all') return null;
@@ -38,6 +64,34 @@ function reportBounds(period: SalesPeriod) {
     -7,
   );
   return { start, next };
+}
+
+function createBuckets(period: SalesPeriod): SalesBucket[] {
+  if (period.kind === 'day') {
+    return Array.from({ length: 24 }, (_, hour) => ({
+      key: String(hour).padStart(2, '0'),
+      cents: 0n,
+      count: 0,
+    }));
+  }
+  if (period.kind === 'month') {
+    const [year, month] = period.value.split('-').map(Number);
+    const totalDays = daysInMonth(year, month);
+    const prefix = `${year}-${String(month).padStart(2, '0')}`;
+    return Array.from({ length: totalDays }, (_, index) => ({
+      key: `${prefix}-${String(index + 1).padStart(2, '0')}`,
+      cents: 0n,
+      count: 0,
+    }));
+  }
+  if (period.kind === 'year') {
+    return Array.from({ length: 12 }, (_, index) => ({
+      key: `${period.value}-${String(index + 1).padStart(2, '0')}`,
+      cents: 0n,
+      count: 0,
+    }));
+  }
+  return [];
 }
 
 export async function readDashboardSales(
@@ -61,7 +115,9 @@ export async function readDashboardSales(
   }
   const pageSize = 100;
   filters.set('page_size', String(pageSize));
-  const hourly = Array.from({ length: 24 }, () => ({ cents: 0n, count: 0 }));
+  const granularity = periodGranularity(period.kind);
+  const fixedBuckets = createBuckets(period);
+  const yearlyMap = new Map<number, { cents: bigint; count: number }>();
   const seen = new Set<string>();
   let cents = 0n;
   let expected = 0;
@@ -95,25 +151,67 @@ export async function readDashboardSales(
         throw new Error('Invalid sales report data');
       seen.add(sale.id);
       cents += amount;
-      const bucket = hourly[Number(hourFormat.format(completed))];
-      bucket.cents += amount;
-      bucket.count++;
+      if (granularity === 'hour') {
+        const bucket = fixedBuckets[Number(hourFormat.format(completed))];
+        bucket.cents += amount;
+        bucket.count++;
+      } else {
+        const dayText = dayFormat.format(completed);
+        if (granularity === 'day') {
+          const bucket = fixedBuckets[Number(dayText.slice(8, 10)) - 1];
+          bucket.cents += amount;
+          bucket.count++;
+        } else if (granularity === 'month') {
+          const bucket = fixedBuckets[Number(dayText.slice(5, 7)) - 1];
+          bucket.cents += amount;
+          bucket.count++;
+        } else {
+          const saleYear = Number(dayText.slice(0, 4));
+          const existing = yearlyMap.get(saleYear);
+          if (existing) {
+            existing.cents += amount;
+            existing.count++;
+          } else {
+            yearlyMap.set(saleYear, { cents: amount, count: 1 });
+          }
+        }
+      }
     }
     if (seen.size === expected) break;
+  }
+  let buckets = fixedBuckets;
+  if (granularity === 'year' && yearlyMap.size > 0) {
+    const years = [...yearlyMap.keys()].sort((a, b) => a - b);
+    const minYear = years[0];
+    const maxYear = years[years.length - 1];
+    const keys =
+      maxYear - minYear <= 20
+        ? Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i)
+        : years;
+    buckets = keys.map((saleYear) => {
+      const totals = yearlyMap.get(saleYear);
+      return {
+        key: String(saleYear),
+        cents: totals?.cents ?? 0n,
+        count: totals?.count ?? 0,
+      };
+    });
   }
   const count = seen.size;
   const average = count
     ? (cents * 2n + BigInt(count)) / (2n * BigInt(count))
     : null;
-  const peak = count
-    ? hourly.reduce(
-        (best, hour, index) =>
-          hour.cents > hourly[best].cents ||
-          (hour.cents === hourly[best].cents && hour.count > hourly[best].count)
-            ? index
-            : best,
-        0,
-      )
-    : null;
-  return { cents, count, average, hourly, peak };
+  const peak =
+    count && buckets.length
+      ? buckets.reduce(
+          (best, bucket, index) =>
+            bucket.cents > buckets[best].cents ||
+            (bucket.cents === buckets[best].cents &&
+              bucket.count > buckets[best].count)
+              ? index
+              : best,
+          0,
+        )
+      : null;
+  return { cents, count, average, granularity, buckets, peak };
 }

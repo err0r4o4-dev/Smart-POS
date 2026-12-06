@@ -43,21 +43,6 @@ Policy defaults chosen (safe, reversible): I3 escalate once with a STUCK review 
 - [ ] /setup final step: online storefront details saved with launch; tests first
 - [ ] Checks + independent review + rendered check; cleanup this section
 
-## Storefront cash at pickup (owner: option 1, pickup/table only, no delivery; 2026-12-06)
-
-- [x] Investigate (found: delivery has no settlement path at all; POS import reprices; prepaid guards Stripe-only)
-- [x] Go tests first: OrderInput payment_method; requiresPrepayment; settle-cash HTTP validation; isolated acceptance cashOrderAcceptance
-- [x] Migration 000066 up/down (payment_method, cash_order_id, cash checkout/order guards, modifier snapshot); RequiredVersion 66; runner checks 66 down/up + refusal
-- [x] Go: create checks cash_enabled; payment start refused for cash; Transition skips prepay gate for CASH; ImportOnlineOrder refuses CASH; SettleCashOnlineOrder (frozen total, own shift); cash_available
-- [x] OpenAPI: payment_method (input/both orders), cash_available, settle-cash route + CashOrderSettlementInput; contract route list
-- [x] Web: checkout radios + no payment for cash + never for delivery; staff cash collection with change; order label; setup cash required + transfer hidden; settings transfer hidden
-- [x] Isolated cash settlement, migration 66 down/up/refusal, and legacy replay cases pass after fingerprint fix
-- [ ] Full isolated suite still red: known failures above/below plus inventory MFA context deadline; rerun affected cases after review fixes
-- [x] Independent read-only review of initial implementation; verified and triaged nine findings
-- [x] Review fixes: cash pricing snapshot and shift posting, line guards, expired order rejection, matching replay, tender permission, cash tracking, downgrade lock; focused cash acceptance passed with catalog repricing case
-- [ ] Legacy transfer-only draft launch now enables cash atomically and preserves existing transfer. Regression moved to the pickup setup fixture to avoid changing the separate post-launch payment-addition baseline; rerun after fixture move.
-- [ ] Final verification and independent re-review of revised financial controls before rollout; remaining acceptance gaps include QR + modifier settlement, concurrent cash replay, and explicit expiry/ledger rejection cases
-
 ## Known failing isolated integration tests (pre-existing on 1b4bafb, found 2026-12-05)
 
 - [ ] `npm run verify:single-store` fails the same 6 subtests before and after Stage A: QR menu image fields (branchless_setup_integration_test.go:353), POS cart create HTTP 405 (pos_cart_mutation_mfa_integration_test.go:531), private payment review "no rows" (single_store_integration_test.go:656), 3 menu-only refund/logout deadline tests (menu_only_returns_integration_test.go:416/556/931)

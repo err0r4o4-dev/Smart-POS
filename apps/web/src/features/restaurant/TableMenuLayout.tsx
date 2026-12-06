@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart } from 'lucide-react';
+import { ReceiptText, ShoppingCart } from 'lucide-react';
 import { useLanguage } from '../../app/language';
 import { paths } from '../../app/routes';
 import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
@@ -10,10 +10,12 @@ import './table-menu-layout.css';
 export function TableMenuLayout({
   children,
   cart,
+  orders,
 }: {
   children: ReactNode;
   tableLabel?: string;
   cart?: { count: number; open: () => void; expanded: boolean };
+  orders?: { count: number; open: () => void; expanded: boolean };
 }) {
   const { t, language } = useLanguage();
   const content = useRef<HTMLElement>(null);
@@ -38,6 +40,22 @@ export function TableMenuLayout({
           <Brand />
           <div className="table-menu-header-actions">
             <LanguageSwitcher />
+            {orders && orders.count > 0 && (
+              <button
+                type="button"
+                className="table-menu-orders-link"
+                aria-label={t('restaurant.tableQRMyOrdersCount', {
+                  count: orders.count,
+                })}
+                aria-expanded={orders.expanded}
+                onClick={orders.open}
+              >
+                <ReceiptText size={20} aria-hidden="true" />
+                <span className="table-menu-orders-text" aria-hidden="true">
+                  {t('restaurant.tableQRMyOrders')}
+                </span>
+              </button>
+            )}
             {cart && (
               <button
                 type="button"

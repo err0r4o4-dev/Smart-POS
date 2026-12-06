@@ -1,6 +1,8 @@
 import { organizationRequest } from '../../lib/organization-api';
 
 export type RestaurantAvailability = {
+  manual_mode?: boolean;
+  managed_hours?: boolean;
   timezone: string;
   weekly_windows: { weekday: number; start: string; end: string }[];
   global_pause: boolean;
@@ -13,6 +15,10 @@ export type RestaurantAvailability = {
 
 function availabilityPath(organizationID: string) {
   return `/organizations/${encodeURIComponent(organizationID)}/restaurant/availability`;
+}
+
+export function restaurantAvailabilityKey(user: string, organization: string) {
+  return ['tenant', user, organization, 'restaurant-availability'] as const;
 }
 
 export function getRestaurantAvailability(

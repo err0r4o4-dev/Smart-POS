@@ -488,10 +488,18 @@ export function addRestaurantPayments(
   ).then(normalizeState);
 }
 
-/** Returns the single-use Stripe-hosted onboarding URL for the owner. */
-export function startStripeOnboarding(context: SetupContext, csrf: string) {
+/**
+ * Returns the single-use Stripe-hosted onboarding URL for the owner. Stripe
+ * sends the owner back to /setup, or to /settings for a launched restaurant.
+ */
+export function startStripeOnboarding(
+  context: SetupContext,
+  csrf: string,
+  returnTo: 'setup' | 'settings' = 'setup',
+) {
+  const query = returnTo === 'settings' ? '?return_to=settings' : '';
   return organizationRequest<{ url: string }>(
-    setupPath(context, '/payments/stripe/onboarding'),
+    setupPath(context, '/payments/stripe/onboarding') + query,
     { method: 'POST', csrf },
   ).then((result) => {
     const url = new URL(result.url);
@@ -524,17 +532,26 @@ export interface SetupStorefrontDraft {
   shipping_fee: string;
 }
 
+export interface SetupOrderingHours {
+  weekly_windows: { weekday: number; start: string; end: string }[];
+}
+
 export function completeSetup(
   context: SetupContext,
   csrf: string,
   key: string,
   storefront?: SetupStorefrontDraft,
+  orderingHours?: SetupOrderingHours,
 ) {
   return organizationRequest<BackendSetupState>(
     setupPath(context, '/complete'),
     {
       method: 'POST',
-      body: { ...setupScope(context.branchID), ...(storefront ? { storefront } : {}) },
+      body: {
+        ...setupScope(context.branchID),
+        ...(storefront ? { storefront } : {}),
+        ...(orderingHours ? { ordering_hours: orderingHours } : {}),
+      },
       csrf,
       key,
     },

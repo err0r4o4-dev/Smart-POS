@@ -175,14 +175,14 @@ it('links every store, including closed ones, to its storefront', async () => {
     'href',
     '/shop/closed',
   );
-  expect(screen.getByText('ปิดรับออเดอร์ชั่วคราว')).toBeVisible();
+  expect(screen.getByText('ปิดร้าน')).toBeVisible();
 });
 
 it('restores filters from the URL and clears them when no shop matches', async () => {
   view('/shop?filter=open&q=ร้าน');
   expect(await screen.findByText('ไม่พบร้านที่ตรงกับคำค้น')).toBeVisible();
   expect(
-    screen.getByRole('button', { name: 'เปิดรับออเดอร์' }),
+    screen.getByRole('button', { name: 'เปิดร้าน' }),
   ).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'ล้างตัวกรอง' }));
   expect(screen.getByRole('heading', { name: 'ร้านพัก' })).toBeVisible();
@@ -276,7 +276,7 @@ it('filters by saved food category alongside search without treating closed stor
     typeGroup()
       .getAllByRole('button')
       .map((button) => button.textContent),
-  ).not.toContain('ปิดรับออเดอร์ชั่วคราว');
+  ).not.toContain('ปิดร้าน');
 });
 
 it('keeps uncategorized stores in All and ignores old type links', async () => {

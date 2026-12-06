@@ -5,6 +5,104 @@
   min-width: 0;
 }
 
+.storefront-profile-form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.settings-category-dropdown {
+  position: relative;
+  min-width: 0;
+}
+
+.settings-saved-address {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.settings-category-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  text-align: start;
+}
+
+.settings-category-chevron {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.settings-category-trigger[aria-expanded='true'] .settings-category-chevron {
+  rotate: 180deg;
+}
+
+.settings-category-count {
+  color: var(--text-secondary);
+}
+
+.settings-category-options {
+  position: absolute;
+  z-index: 2;
+  inset: calc(100% + var(--space-1)) 0 auto;
+  min-width: 0;
+  max-height: min(16rem, 45dvh);
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface, white);
+  box-shadow: 0 8px 24px rgb(16 24 40 / 14%);
+}
+
+.settings-category-options legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.settings-category-options label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.settings-category-options label:is(:hover, :focus-within, :has(:checked)) {
+  background: var(--surface-subtle, #f6f7f8);
+}
+
+.settings-category-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-category-tags li {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-caption);
+  overflow-wrap: anywhere;
+}
+
+.storefront-profile-form > button {
+  justify-self: start;
+}
+
 .availability-settings {
   margin-block-end: var(--card-gap);
 }
@@ -578,6 +676,10 @@
   display: contents;
 }
 
+.org-settings [aria-labelledby='store-info-title'] + .availability-settings {
+  margin-block-start: var(--card-gap);
+}
+
 .org-settings .settings-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -615,6 +717,10 @@
     margin-bottom: 0;
     padding-bottom: 0;
     border-bottom: 0;
+  }
+
+  .org-settings .storefront-profile-form {
+    grid-column: 2;
   }
 }
 

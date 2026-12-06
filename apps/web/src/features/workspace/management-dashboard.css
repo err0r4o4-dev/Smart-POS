@@ -19,6 +19,13 @@
   overflow-wrap: anywhere;
 }
 
+.dashboard-report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-width: 100%;
+}
+
 .dashboard-date {
   display: inline-flex;
   gap: var(--space-2);
@@ -182,7 +189,7 @@
 
 .dashboard-bars {
   display: grid;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--dashboard-bar-count, 24), minmax(0, 1fr));
   gap: clamp(2px, 0.65cqi, 8px);
   height: clamp(8rem, 19cqi, 13rem);
   border-block: 1px solid var(--border);
@@ -193,9 +200,11 @@
 .dashboard-bars > div {
   display: flex;
   align-items: end;
+  justify-content: center;
 }
 .dashboard-bars span {
   width: 100%;
+  max-width: 3rem;
   background: var(--primary-border);
   border-radius: 4px 4px 0 0;
 }
@@ -207,6 +216,13 @@
   display: flex;
   justify-content: space-between;
   margin-top: var(--space-2);
+}
+
+.dashboard-plot-labels-aligned {
+  display: grid;
+  grid-template-columns: repeat(var(--dashboard-bar-count, 12), minmax(0, 1fr));
+  gap: clamp(2px, 0.65cqi, 8px);
+  text-align: center;
 }
 
 .dashboard-hourly-details {
@@ -462,8 +478,13 @@
     color: var(--text-secondary);
     font-size: var(--ui-text-xs);
   }
-  .dashboard-plot-labels span:nth-child(even) {
+  .dashboard-plot-labels:not(.dashboard-plot-labels-aligned)
+    span:nth-child(even) {
     display: none;
+  }
+  .dashboard-plot-labels-aligned.dashboard-plot-labels-dense
+    span:nth-child(even) {
+    visibility: hidden;
   }
 }
 

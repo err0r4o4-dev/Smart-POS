@@ -155,7 +155,7 @@ func (service *Service) CreateProduct(ctx context.Context, user, org string, inp
 	}
 	return item, nil
 }
-func (service *Service) UpdateProduct(ctx context.Context, user, org, id string, input ProductInput) (Product, error) {
+func (service *Service) UpdateProduct(ctx context.Context, user, org, id string, input UpdateInput) (Product, error) {
 	authorization, err := service.Organization.AuthorizeMFA(ctx, user, org, "catalog.update")
 	if err != nil {
 		return Product{}, err
@@ -186,6 +186,12 @@ func (service *Service) UpdateProduct(ctx context.Context, user, org, id string,
 	if input.Revision != current.Revision {
 		return Product{}, ErrConflict
 	}
+	if input.MenuImage != nil {
+		input.MenuImage, err = normalizeMenuImage(input.MenuImage)
+		if err != nil {
+			return privateReadResult(ctx, authorization, Product{}, err)
+		}
+	}
 	if input.Status == "ACTIVE" {
 		active := false
 		for _, variant := range current.Variants {
@@ -195,7 +201,7 @@ func (service *Service) UpdateProduct(ctx context.Context, user, org, id string,
 			return Product{}, ErrConflict
 		}
 	}
-	if err = productReferences(ctx, tx, org, input); err != nil {
+	if err = productReferences(ctx, tx, org, input.ProductInput); err != nil {
 		return privateReadResult(ctx, authorization, Product{}, err)
 	}
 	before, err := catalogMenuState(ctx, tx, org, "products", id)
@@ -205,7 +211,7 @@ func (service *Service) UpdateProduct(ctx context.Context, user, org, id string,
 	if err = authorization.Recheck(ctx); err != nil {
 		return Product{}, err
 	}
-	_, err = tx.Exec(ctx, "UPDATE products SET name=$3,description=$4,category_id=$5,brand_id=$6,status=$7,revision=revision+1,updated_by=$8,updated_at=now() WHERE organization_id=$1 AND id=$2", org, id, input.Name, input.Description, input.CategoryID, input.BrandID, input.Status, user)
+	_, err = tx.Exec(ctx, "UPDATE products SET name=$3,description=$4,category_id=$5,brand_id=$6,status=$7,revision=revision+1,updated_by=$8,updated_at=now(),menu_image_jpeg=COALESCE($9::bytea,menu_image_jpeg) WHERE organization_id=$1 AND id=$2", org, id, input.Name, input.Description, input.CategoryID, input.BrandID, input.Status, user, input.MenuImage)
 	if err != nil {
 		return privateReadResult(ctx, authorization, Product{}, err)
 	}

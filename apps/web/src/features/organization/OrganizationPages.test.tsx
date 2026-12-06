@@ -705,7 +705,9 @@ it('removes a saved table and saves a separate replacement without reusing its c
   mocks.request.mockImplementation(
     (path: string, options?: { method?: string }) =>
       Promise.resolve(
-        options?.method === 'PUT' && path.endsWith('/tables') ? saved : original,
+        options?.method === 'PUT' && path.endsWith('/tables')
+          ? saved
+          : original,
       ),
   );
   renderSetup();
@@ -739,7 +741,9 @@ it('removes a saved table and saves a separate replacement without reusing its c
     '/organizations/org-1/restaurant/setup/tables',
     expect.objectContaining({
       body: expect.objectContaining({
-        tables: [{ code: 'TABLE_3', name: 'โต๊ะ 2', zone_code: 'MAIN', seats: 2 }],
+        tables: [
+          { code: 'TABLE_3', name: 'โต๊ะ 2', zone_code: 'MAIN', seats: 2 },
+        ],
       }),
     }),
   );
@@ -2140,7 +2144,6 @@ it('does not write menu data when revisiting payment settings', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'บันทึกและถัดไป' }));
   await screen.findByRole('button', { name: 'เปิดใช้งานร้าน' });
   fireEvent.click(screen.getByRole('button', { name: 'ย้อนกลับ' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: /เงินสด/ }));
   fireEvent.click(screen.getByRole('button', { name: 'บันทึกและถัดไป' }));
   await screen.findByRole('button', { name: 'เปิดใช้งานร้าน' });
   expect(
@@ -2149,10 +2152,39 @@ it('does not write menu data when revisiting payment settings', async () => {
   const payments = mocks.request.mock.calls.filter(([path]) =>
     path.endsWith('/payments'),
   );
-  expect(payments).toHaveLength(2);
-  expect(payments[1][1].body).toMatchObject({
-    cash: false,
-    bank_transfer: true,
+  // Unchanged payments are saved once; revisiting does not resend them.
+  expect(payments).toHaveLength(1);
+  expect(payments[0][1].body).toMatchObject({
+    cash: true,
+    bank_transfer: false,
+  });
+});
+
+it('requires cash and no longer offers bank transfer during setup', async () => {
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockResolvedValue({
+    ...setupState,
+    current_step: 'payments',
+  });
+  renderSetup();
+  await screen.findByRole('heading', { level: 2, name: 'การชำระเงิน' });
+  const cash = screen.getByRole('checkbox', { name: /เงินสด/ });
+  expect(cash).toBeChecked();
+  expect(cash).toBeDisabled();
+  expect(
+    screen.queryByRole('checkbox', { name: /โอนเงิน/ }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'บันทึกและถัดไป' }));
+  await screen.findByRole('button', { name: 'เปิดใช้งานร้าน' });
+  const payments = mocks.request.mock.calls.filter(([path]) =>
+    path.endsWith('/payments'),
+  );
+  expect(payments.at(-1)?.[1].body).toMatchObject({
+    cash: true,
+    bank_transfer: false,
   });
 });
 
@@ -2271,6 +2303,58 @@ it('shows required payment prerequisites and keeps activation disabled without a
   expect(
     mocks.request.mock.calls.some(([path]) => path.endsWith('/complete')),
   ).toBe(false);
+});
+
+it('adds valid ordering hours to the launch request and blocks overlapping windows', async () => {
+  mocks.branchID = '';
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockImplementation((path: string) =>
+    Promise.resolve({
+      ...setupState,
+      current_step: 'review',
+      completed: path.endsWith('/setup/complete'),
+    }),
+  );
+  renderSetup(['/setup'], true);
+  const launch = await screen.findByRole('button', { name: 'Open store' });
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: 'Set ordering hours now' }),
+  );
+  fireEvent.change(screen.getByLabelText('Opens at'), {
+    target: { value: '09:00' },
+  });
+  fireEvent.change(screen.getByLabelText('Closes at'), {
+    target: { value: '18:00' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add window' }));
+  fireEvent.change(screen.getAllByLabelText('Opens at')[1], {
+    target: { value: '17:00' },
+  });
+  fireEvent.change(screen.getAllByLabelText('Closes at')[1], {
+    target: { value: '19:00' },
+  });
+  fireEvent.click(launch);
+  expect(await screen.findByText(/avoid overlapping windows/)).toBeVisible();
+  expect(
+    mocks.request.mock.calls.some(([path]) => path.endsWith('/setup/complete')),
+  ).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove window 2' }));
+  fireEvent.click(launch);
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      '/organizations/org-1/restaurant/setup/complete',
+      expect.objectContaining({
+        body: {
+          ordering_hours: {
+            weekly_windows: [{ weekday: 1, start: '09:00', end: '18:00' }],
+          },
+        },
+      }),
+    ),
+  );
 });
 
 it('does not infer server readiness from an empty prerequisite list', async () => {

@@ -71,7 +71,12 @@ const order = {
 };
 const token = 'a'.repeat(64);
 
-async function fixture(page: Page, baseURL: string, directoryRows = directory) {
+async function fixture(
+  page: Page,
+  baseURL: string,
+  directoryRows = directory,
+  paid = false,
+) {
   const origin = new URL(baseURL).origin;
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
@@ -95,10 +100,53 @@ async function fixture(page: Page, baseURL: string, directoryRows = directory) {
           { id: product.category_id, name: 'อาหารตามสั่ง', count: 1 },
         ],
       };
-    else if (path.endsWith('/track')) data = order;
-    else if (path === `/api/v1/storefronts/${store.slug}`) data = store;
+    else if (path.endsWith('/track')) {
+      data = paid
+        ? {
+            ...order,
+            payment_status: 'PAID_AT_STORE',
+            queue_number: '003',
+            ...(route.request().postDataJSON().include_store_queue
+              ? {
+                  store_queue: [
+                    { queue_number: '002', status: 'PREPARING' },
+                    { queue_number: '003', status: 'PENDING' },
+                    { queue_number: '001', status: 'READY' },
+                  ],
+                }
+              : {}),
+          }
+        : order;
+    } else if (path === `/api/v1/storefronts/${store.slug}`) data = store;
     else return route.abort();
     return route.fulfill({ json: { data } });
+  });
+}
+
+for (const width of [360, 390, 1280]) {
+  test(`paid tracking opens its store queue at ${width}px`, async ({
+    page,
+    baseURL,
+  }) => {
+    await fixture(page, baseURL!, directory, true);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/shop/${store.slug}/orders/${order.id}#access=${token}`);
+    await expect(page.getByText('เลขคิว: 003')).toBeVisible();
+    const button = page.getByRole('button', { name: 'ดูคิวของร้าน' });
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const queue = page.getByRole('list', { name: 'ดูคิวของร้าน' });
+    await expect(queue.getByRole('listitem')).toHaveCount(3);
+    await expect(queue.getByText('กำลังทำ')).toBeVisible();
+    await page.addStyleTag({ content: 'html { font-size: 200%; }' });
+    const size = await queue.evaluate((list) => [
+      list.scrollWidth,
+      list.clientWidth,
+    ]);
+    expect(size[0]).toBeLessThanOrEqual(size[1]);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    await expect(queue).toBeHidden();
   });
 }
 

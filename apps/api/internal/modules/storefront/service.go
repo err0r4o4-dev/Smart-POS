@@ -316,6 +316,9 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	} else {
 		result.PromptPayAvailable = result.PaymentMode == "test"
 	}
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM restaurant_profiles WHERE organization_id=$1 AND cash_enabled)", org).Scan(&result.CashAvailable); err != nil {
+		return Settings{}, dbError(err)
+	}
 	return result, nil
 }
 func (service *Service) Settings(ctx context.Context, user, org string) (*Settings, error) {

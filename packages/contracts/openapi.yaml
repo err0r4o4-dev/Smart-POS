@@ -181,7 +181,7 @@ paths:
       operationId: settlePrepaidOnlineOrder
       security:
         - sessionCookie: []
-      description: Requires live MFA, online_orders.manage, pos.cart.manage, pos.checkout and branch access. A new settlement also requires an own open shift and an eligible READY order with verified paid funds and an unreleased hold. An authorized replay with the same revision returns the existing checkout. Delivery remains subject to shipment rules. Errors return no checkout data; reconcile uncertain commit outcomes before retrying.
+      description: Requires live MFA, online_orders.manage, pos.cart.manage, pos.checkout and branch access. A new settlement also requires an own open shift and an eligible READY order with verified paid funds and an unreleased hold. For store delivery, call after handing the order to the customer; the sale includes the frozen delivery fee, and no carrier details are required. An authorized replay with the same revision returns the existing checkout. Errors return no checkout data; reconcile uncertain commit outcomes before retrying.
       parameters:
         - $ref: '#/components/parameters/CSRF'
       requestBody:
@@ -238,6 +238,89 @@ paths:
         '409':
           {
             description: 'Revision, payment, shift, stock, price or fulfillment conflict',
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '503':
+          {
+            description: Dependency unavailable,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+  /api/v1/organizations/{id}/online-orders/{orderId}/settle-cash:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+      - name: orderId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: settleCashOnlineOrder
+      security:
+        - sessionCookie: []
+      description: Requires live MFA, online_orders.manage, pos.cart.manage, pos.checkout, pos.payment.cash and branch access. Settles an unexpired READY CASH pickup order as one CASH sale in the caller's own open shift at the ordered total. received must cover the total (400 otherwise). An authorized replay with matching revision and cash received returns the existing checkout. Errors return no checkout data; reconcile uncertain commit outcomes before retrying.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CashOrderSettlementInput' }
+      responses:
+        '200':
+          description: Completed cash checkout or matching replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/POSCheckout' }
+        '400':
+          {
+            description: Invalid input or cash below the order total,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '401':
+          {
+            description: Session required,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '403':
+          {
+            description: MFA required or permission / Origin / CSRF denied,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '404':
+          {
+            description: Order not accessible,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '409':
+          {
+            description: 'Revision, payment method, shift, stock or price conflict',
             content:
               {
                 application/json:
@@ -1347,6 +1430,13 @@ paths:
                                   type: string
                                   maxLength: 300
                                   pattern: '^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif|svg)$'
+                                modifier_groups:
+                                  type: array
+                                  description: Saleable option groups for count or packaging items; omitted when none. Table orders must send choices that satisfy each group before quoting.
+                                  items:
+                                    {
+                                      $ref: '#/components/schemas/PublicMenuModifierGroup',
+                                    }
         '400':
           description: Invalid JSON body
         '403':
@@ -1430,6 +1520,52 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StorefrontTrackingInput'
+  /api/v1/storefronts/{slug}/track/watch:
+    post:
+      operationId: watchGuestOnlineOrder
+      security: []
+      description: Allowed Origin, shared guest tracking budget of 120/IP/minute. Holds a verified request for up to 12 seconds or until the order changes. Proof is in the body only. Fetch the latest snapshot from /track when changed is true; /track remains available when watching is unavailable.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z][a-z0-9-]{2,49}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order_id, access_token, revision, status, payment_status]
+              properties:
+                order_id: { type: string, format: uuid }
+                access_token: { type: string, pattern: '^[a-f0-9]{64}$' }
+                revision: { type: integer, format: int64 }
+                status: { type: string }
+                payment_status: { type: string }
+      responses:
+        '200':
+          description: Whether the client should fetch a fresh snapshot
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [changed]
+                    properties:
+                      changed: { type: boolean }
+        '400': { description: Invalid request body }
+        '403': { description: Origin denied }
+        '404': { description: Tracking proof does not match }
+        '429': { description: Rate limited }
+        '503': { description: Watch unavailable; use regular tracking }
   /api/v1/storefronts/{slug}/orders:
     parameters:
       - name: slug
@@ -18622,6 +18758,11 @@ paths:
       security: [{ sessionCookie: [] }]
       parameters:
         - $ref: '#/components/parameters/CSRF'
+        - name: return_to
+          in: query
+          required: false
+          description: Allowlisted SmartPOS page Stripe returns the owner to (`/setup` or `/settings`, with `?stripe=return` or `?stripe=refresh`). Defaults to `setup`. Any other or repeated value is 400 INVALID_INPUT. Returning never enables PromptPay by itself.
+          schema: { type: string, enum: [setup, settings], default: setup }
       responses:
         '200':
           description: Single-use Stripe onboarding link.
@@ -19574,6 +19715,14 @@ components:
                   type: string,
                   pattern: '^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$',
                 }
+        manual_mode:
+          type: boolean
+          default: false
+          description: Bypass weekly hours for new online and table QR orders. Global and per-service pauses still apply.
+        managed_hours:
+          type: boolean
+          default: false
+          description: Apply this configuration to storefront quotes and new public orders.
         global_pause: { type: boolean }
         dine_in_paused: { type: boolean }
         takeaway_paused: { type: boolean }
@@ -19728,6 +19877,24 @@ components:
       additionalProperties: false
       properties:
         branch_id: { type: string, format: uuid }
+        ordering_hours:
+          description: Optional weekly hours in Asia/Bangkok for organization-scope setup. Saved atomically with launch; omission leaves existing availability unchanged.
+          type: object
+          additionalProperties: false
+          required: [weekly_windows]
+          properties:
+            weekly_windows:
+              type: array
+              minItems: 1
+              maxItems: 10080
+              items:
+                type: object
+                additionalProperties: false
+                required: [weekday, start, end]
+                properties:
+                  weekday: { type: integer, minimum: 1, maximum: 7, description: ISO weekday (Monday is 1). }
+                  start: { type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' }
+                  end: { type: string, pattern: '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' }
         storefront:
           description: Optional unpublished storefront draft for organization-scope setup only. Saved atomically with launch; never replaces an existing storefront.
           type: object
@@ -19995,6 +20162,9 @@ components:
         promptpay_available:
           type: boolean
           description: Present as true in public storefront settings when this shop can offer PromptPay in the current payment mode. Omitted otherwise.
+        cash_available:
+          type: boolean
+          description: Present as true in public storefront settings when the restaurant accepts cash at pickup or at the table. Omitted otherwise. Never applies to delivery.
         rating_summary:
           type: object
           description: Present on public storefront settings. An unrated store has a null average and a zero count.
@@ -20635,11 +20805,12 @@ components:
           pattern: ^[a-f0-9]{64}$
         customer_name:
           type: string
-          minLength: 1
           maxLength: 200
+          description: Required and nonblank except with table_token, where it may be empty and the server names the order after the table (e.g. "โต๊ะ T1").
         contact_phone:
           type: string
-          pattern: ^[0-9+() .-]{3,30}$
+          pattern: ^(|[0-9+() .-]{3,30})$
+          description: Required except with table_token, where it may be empty.
         customer_note:
           type: string
           maxLength: 1000
@@ -20647,6 +20818,11 @@ components:
           type: string
           pattern: ^[a-f0-9]{64}$
           writeOnly: true
+        payment_method:
+          type: string
+          enum: [PROMPTPAY, CASH]
+          default: PROMPTPAY
+          description: PROMPTPAY is prepaid online (the default for older clients). CASH is paid at pickup or at the table, only when public settings report cash_available, never with DELIVERY (400 INVALID_INPUT). Included in the idempotency fingerprint. A CASH order never starts an online payment.
     PublicPaymentAttempt:
       type: object
       additionalProperties: false
@@ -20695,6 +20871,9 @@ components:
           type: string
           pattern: ^[a-f0-9]{64}$
           writeOnly: true
+        include_store_queue:
+          type: boolean
+          description: On the tracking endpoint, request active numbered queues for the branch of this paid order. Ignored by payment endpoints.
     StorefrontCustomerReview:
       type: object
       additionalProperties: false
@@ -20738,6 +20917,24 @@ components:
         - items
         - events
       properties:
+        queue_number:
+          type: string
+          pattern: '^[0-9]{3,}$'
+          description: Assigned restaurant ticket, present after confirmed payment if a ticket exists.
+        store_queue:
+          type: array
+          description: Present on tracking only when requested for a paid order. Contains active numbered tickets from the order's branch and current business period.
+          items:
+            type: object
+            additionalProperties: false
+            required: [queue_number, status]
+            properties:
+              queue_number:
+                type: string
+                pattern: '^[0-9]{3,}$'
+              status:
+                type: string
+                enum: [PENDING, PREPARING, READY]
         review_eligible:
           type: boolean
           description: Set to true on authenticated tracking of a completed order. Omitted on other responses.
@@ -20772,6 +20969,10 @@ components:
           enum:
             - UNPAID
             - PAID_AT_STORE
+        payment_method:
+          type: string
+          enum: [PROMPTPAY, CASH]
+          description: How the customer pays. CASH orders are paid at pickup or at the table and are settled by staff through settle-cash.
         store_name:
           type: string
         store_phone:
@@ -20830,6 +21031,10 @@ components:
         - branch_id
         - terminal_id
       properties:
+        queue_number:
+          type: string
+          pattern: '^[0-9]{3,}$'
+          description: Assigned restaurant ticket, present after confirmed payment if a ticket exists.
         stock_policy:
           $ref: '#/components/schemas/StockPolicy'
         table_code:
@@ -20864,6 +21069,10 @@ components:
           enum:
             - UNPAID
             - PAID_AT_STORE
+        payment_method:
+          type: string
+          enum: [PROMPTPAY, CASH]
+          description: How the customer pays. CASH orders are paid at pickup or at the table and are settled by staff through settle-cash.
         store_name:
           type: string
         store_phone:
@@ -20963,6 +21172,18 @@ components:
         revision:
           type: integer
           minimum: 1
+    CashOrderSettlementInput:
+      type: object
+      additionalProperties: false
+      required: [revision, received]
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        received:
+          type: string
+          pattern: ^[0-9]{1,16}(\.[0-9]{1,2})?$
+          description: Cash taken from the customer in THB. Must be at least the order total; change is returned in the checkout.
     OnlineOrderLink:
       type: object
       additionalProperties: false
@@ -23419,6 +23640,13 @@ components:
         - status
         - revision
       properties:
+        menu_image:
+          type:
+            - string
+            - 'null'
+          contentEncoding: base64
+          maxLength: 1398104
+          description: Optional base64 JPEG or PNG, up to 1 MiB decoded and 2048 pixels per side. Re-encoded as JPEG. Omission or null keeps the existing photo.
         name:
           type: string
           maxLength: 200

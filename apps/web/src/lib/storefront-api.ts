@@ -9,8 +9,11 @@ export interface ShopSummary {
   customer_checkout_enabled?: boolean;
   payment_mode?: 'off' | 'test' | 'live';
   promptpay_available?: boolean;
+  /** True when the restaurant accepts cash at pickup or at the table. */
+  cash_available?: boolean;
   cover_image_url?: string;
 }
+export type OrderPaymentMethod = 'PROMPTPAY' | 'CASH';
 export interface ShopDirectoryEntry extends ShopSummary {
   category_codes?: string[];
   delivery_enabled?: boolean;
@@ -147,6 +150,11 @@ export type OrderStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 export interface OnlineOrder {
+  queue_number?: string;
+  store_queue?: {
+    queue_number: string;
+    status: 'PENDING' | 'PREPARING' | 'READY';
+  }[];
   review_eligible?: boolean;
   review?: CustomerReview;
   readonly stock_policy: StockPolicy;
@@ -156,6 +164,7 @@ export interface OnlineOrder {
   number: string;
   status: OrderStatus;
   payment_status: 'UNPAID' | 'PAID_AT_STORE';
+  payment_method?: OrderPaymentMethod;
   customer_name?: string;
   contact_phone?: string;
   customer_note?: string;
@@ -188,6 +197,8 @@ export interface ShopOrderInput {
   contact_phone: string;
   customer_note: string;
   access_token: string;
+  /** Defaults to PROMPTPAY on the server; CASH is pickup or table only. */
+  payment_method?: OrderPaymentMethod;
 }
 export const orderStatusLabels: Record<OrderStatus, string> = {
   PENDING: 'รอร้านตรวจสอบ',

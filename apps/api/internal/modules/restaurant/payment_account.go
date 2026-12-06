@@ -17,7 +17,7 @@ type PaymentAccountGateway interface {
 	Enabled() bool
 	Live() bool
 	CreateConnectedAccount(ctx context.Context, org string) (stripe.ConnectedAccount, error)
-	AccountOnboardingLink(ctx context.Context, account, org string) (string, error)
+	AccountOnboardingLink(ctx context.Context, account, org string, target stripe.OnboardingReturn) (string, error)
 	RetrieveConnectedAccount(ctx context.Context, account string) (stripe.ConnectedAccount, error)
 }
 
@@ -136,7 +136,11 @@ func (service *Service) currentPaymentAccount(ctx context.Context, user, org str
 // link. A new account is created only when none is bound; Stripe's
 // organization-scoped idempotency key makes a retried create return the same
 // account, and the binding is persisted only after the owner is rechecked.
-func (service *Service) StartPaymentAccountOnboarding(ctx context.Context, user, org string) (string, error) {
+// target picks the allowlisted page Stripe returns to (setup or settings).
+func (service *Service) StartPaymentAccountOnboarding(ctx context.Context, user, org string, target stripe.OnboardingReturn) (string, error) {
+	if !target.Valid() {
+		return "", ErrInput
+	}
 	gateway, err := service.paymentsGateway()
 	if err != nil {
 		return "", err
@@ -158,7 +162,7 @@ func (service *Service) StartPaymentAccountOnboarding(ctx context.Context, user,
 			return "", problem
 		}
 	}
-	return gateway.AccountOnboardingLink(ctx, row.AccountID, org)
+	return gateway.AccountOnboardingLink(ctx, row.AccountID, org, target)
 }
 
 func (service *Service) bindPaymentAccount(ctx context.Context, user, org string, live bool, created stripe.ConnectedAccount) (paymentAccountRow, error) {

@@ -57,6 +57,35 @@ func (service *Service) Quote(ctx context.Context, user, org, id, approval strin
 	}
 	return cart.Pricing, nil
 }
+
+// cashOrderPricing restores prices from the persisted order/cart snapshot, not
+// from today's price lists or promotions. Cart reads still check saleability.
+func cashOrderPricing(cart *Cart, orderID string) error {
+	quote := pricing.Quote{
+		Lines: make([]pricing.Line, 0, len(cart.Items)), Promotions: []pricing.Applied{},
+		Discount: "0.00", Revision: "cash-order:" + orderID,
+	}
+	var sum int64
+	for i := range cart.Items {
+		line := &cart.Items[i]
+		base, err := lineTotal(line.PreviousPrice, line.Quantity)
+		if err != nil || base <= 0 || base > maxDecimal-sum {
+			return ErrPrice
+		}
+		sum += base
+		line.UnitPrice = line.PreviousPrice
+		line.LineTotal, line.GrossTotal, line.DiscountTotal = money(base), money(base), "0.00"
+		line.PriceChanged, line.PricingRevision = false, quote.Revision
+		quote.Lines = append(quote.Lines, pricing.Line{
+			VariantID: line.VariantID, Quantity: line.Quantity, CatalogPrice: line.UnitPrice,
+			UnitPrice: line.UnitPrice, Gross: line.GrossTotal, Net: line.LineTotal, Discount: "0.00",
+		})
+	}
+	quote.Subtotal, quote.Total = money(sum), money(sum)
+	cart.Total, cart.Pricing = quote.Total, quote
+	return nil
+}
+
 func revalidate(ctx context.Context, tx pgx.Tx, org string, item Checkout) error {
 	if err := validateCheckoutCustomer(ctx, tx, org, item); err != nil {
 		return err
@@ -75,6 +104,19 @@ func revalidate(ctx context.Context, tx pgx.Tx, org string, item Checkout) error
 		if err := addPrepaidModifierTotals(ctx, tx, org, &cart); err != nil {
 			return err
 		}
+		var fee string
+		if err := tx.QueryRow(ctx, `SELECT doc.shipping_fee::text FROM pos_checkouts checkout
+ JOIN online_orders doc ON doc.organization_id=checkout.organization_id AND doc.id=checkout.prepaid_order_id
+ WHERE checkout.organization_id=$1 AND checkout.id=$2`, org, item.ID).Scan(&fee); err != nil {
+			return err
+		}
+		merchandise, merchandiseErr := scaled(cart.Total, 2)
+		shipping, shippingErr := scaled(fee, 2)
+		paid, paidErr := scaled(item.Total, 2)
+		if merchandiseErr != nil || shippingErr != nil || paidErr != nil || merchandise+shipping != paid {
+			return ErrPrice
+		}
+		cart.Total = item.Total
 	}
 	if item.Pricing.Loyalty != nil {
 		var err error

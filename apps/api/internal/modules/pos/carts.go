@@ -27,6 +27,10 @@ func cartHeader(ctx context.Context, tx pgx.Tx, actor organization.Member, user,
 	return item, scope(ctx, tx, actor, org, item.BranchID, false)
 }
 func readCart(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org, id string) (Cart, error) {
+	return readCartItems(ctx, tx, actor, user, org, id, true)
+}
+
+func readCartItems(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org, id string, quoteLivePrices bool) (Cart, error) {
 	item, err := cartHeader(ctx, tx, actor, user, org, id)
 	if err != nil {
 		return item, err
@@ -111,8 +115,10 @@ func readCart(ctx context.Context, tx pgx.Tx, actor organization.Member, user, o
 		item.Items = append(item.Items, value)
 	}
 	item.Total = money(total)
-	if err = priceCart(ctx, tx, org, &item, ""); err != nil {
-		return item, err
+	if quoteLivePrices {
+		if err = priceCart(ctx, tx, org, &item, ""); err != nil {
+			return item, err
+		}
 	}
 	if item.StoredPricingRevision != "" && item.StoredPricingRevision != item.Pricing.Revision {
 		item.ReviewRequired = true

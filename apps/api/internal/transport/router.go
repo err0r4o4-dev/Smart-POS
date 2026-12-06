@@ -31,6 +31,7 @@ type Options struct {
 	Platform                  *stripe.Platform
 	SingleStoreOrganizationID string
 	StoreAssistant            storefront.AssistantPlanner
+	TrackingUpdates           *storefront.TrackingUpdates
 }
 
 func Router(checker Readiness, logger *slog.Logger, authentication ...identity.Handler) http.Handler {
@@ -69,7 +70,7 @@ func RouterWithOptions(checker Readiness, logger *slog.Logger, options Options, 
 			pricingHandler := pricing.Handler{Service: &pricing.Service{Organization: organizations}}
 			customerHandler := customers.Handler{Service: &customers.Service{Organization: organizations}}
 			loyaltyHandler := loyalty.Handler{Service: &loyalty.Service{Organization: organizations}}
-			storefrontHandler := storefront.Handler{Service: &storefront.Service{Organization: organizations, CustomerPayments: options.CustomerPayments, CheckoutLogger: logger}, Authentication: authentication[0], Sandbox: options.PaymentSandbox, Assistant: options.StoreAssistant}
+			storefrontHandler := storefront.Handler{Service: &storefront.Service{Organization: organizations, CustomerPayments: options.CustomerPayments, CheckoutLogger: logger}, Authentication: authentication[0], Sandbox: options.PaymentSandbox, Assistant: options.StoreAssistant, TrackingUpdates: options.TrackingUpdates}
 			restaurantService := &restaurant.Service{Organization: organizations, SaveSetupStorefront: storefront.SaveSetupDraft}
 			if options.Platform != nil && options.Platform.Enabled() {
 				restaurantService.Payments = options.Platform

@@ -143,7 +143,7 @@ func catalogMutationDomainAcceptance(t *testing.T, ctx context.Context, organiza
 	deny("stale product", catalog.ErrConflict, func() (any, error) {
 		input := f.product.ProductInput
 		input.Revision++
-		return service.UpdateProduct(owner.Context, user, org, f.product.ID, input)
+		return service.UpdateProduct(owner.Context, user, org, f.product.ID, catalog.UpdateInput{ProductInput: input})
 	})
 	deny("used unit type", catalog.ErrConflict, func() (any, error) {
 		input := f.unit.TaxonomyInput
@@ -183,7 +183,7 @@ func catalogMutationDomainAcceptance(t *testing.T, ctx context.Context, organiza
 		return service.SaveVariant(owner.Context, user, org, f.product.ID, v.ID, input)
 	})
 	deny("foreign product ID", catalog.ErrNotFound, func() (any, error) {
-		return service.UpdateProduct(owner.Context, user, org, otherProduct.ID, otherProduct.ProductInput)
+		return service.UpdateProduct(owner.Context, user, org, otherProduct.ID, catalog.UpdateInput{ProductInput: otherProduct.ProductInput})
 	})
 	deny("foreign nested variant", catalog.ErrNotFound, func() (any, error) {
 		return service.RegisterBarcode(owner.Context, user, org, f.product.ID, otherProduct.Variants[0].ID, catalog.BarcodeInput{Code: "FOREIGN", Symbology: "CODE128", Source: "ALIAS"}, false)
@@ -470,7 +470,7 @@ func catalogMutationOperations(fixture catalogMutationFixture) []catalogMutation
 			return s.CreateProduct(c, u, o, catalog.CreateInput{ProductInput: catalog.ProductInput{Name: fixture.code + " new product", Status: "ACTIVE"}, Variants: []catalog.VariantInput{newVariant}})
 		}},
 		catalogMutationOperation{"product update", func(c context.Context, s *catalog.Service, u, o string) (any, error) {
-			return s.UpdateProduct(c, u, o, fixture.product.ID, productInput)
+			return s.UpdateProduct(c, u, o, fixture.product.ID, catalog.UpdateInput{ProductInput: productInput})
 		}},
 		catalogMutationOperation{"variant create", func(c context.Context, s *catalog.Service, u, o string) (any, error) {
 			return s.SaveVariant(c, u, o, fixture.product.ID, "", newVariant)

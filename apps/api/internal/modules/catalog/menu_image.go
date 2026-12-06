@@ -16,6 +16,7 @@ import (
 
 const maxMenuImageBytes = 1 << 20
 const maxMenuImageDimension = 2048
+const maxMenuImageRequestBytes = (256 << 10) + ((maxMenuImageBytes+2)/3)*4
 
 func normalizeMenuImage(input []byte) ([]byte, error) {
 	if len(input) == 0 || len(input) > maxMenuImageBytes {

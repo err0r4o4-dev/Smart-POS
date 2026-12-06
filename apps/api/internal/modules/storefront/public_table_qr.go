@@ -28,6 +28,9 @@ type qrMenuItem struct {
 	Category  string `json:"category"`
 	Price     string `json:"price"`
 	ImageURL  string `json:"image_url,omitempty"`
+	// Saleable choices let a guest build the same line the quote prices.
+	ModifierGroups []restaurant.SaleableModifierGroup `json:"modifier_groups,omitempty"`
+	unitType       string
 }
 
 var tableMenuImagePattern = regexp.MustCompile(`^/images/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*[.](webp|jpg|jpeg|png|avif|svg)$`)
@@ -86,7 +89,7 @@ func (service *Service) PublicTableQR(ctx context.Context, org, token string) (p
 }
 
 func readQRMenu(ctx context.Context, tx pgx.Tx, org string) ([]qrMenuItem, error) {
-	rows, err := tx.Query(ctx, `SELECT v.id::text,p.name,v.name,c.name,v.selling_price::text,COALESCE(v.attributes->>'storefront_image_url','')
+	rows, err := tx.Query(ctx, `SELECT v.id::text,p.name,v.name,c.name,v.selling_price::text,COALESCE(v.attributes->>'storefront_image_url',''),u.unit_type
 		FROM restaurant_menu_items m
 		JOIN products p ON (p.organization_id,p.id)=(m.organization_id,m.product_id)
 		JOIN product_variants v ON (v.organization_id,v.product_id,v.id)=(m.organization_id,m.product_id,m.variant_id)
@@ -104,11 +107,26 @@ func readQRMenu(ctx context.Context, tx pgx.Tx, org string) ([]qrMenuItem, error
 	menu := []qrMenuItem{}
 	for rows.Next() {
 		var item qrMenuItem
-		if err := rows.Scan(&item.VariantID, &item.Name, &item.Variant, &item.Category, &item.Price, &item.ImageURL); err != nil {
+		if err := rows.Scan(&item.VariantID, &item.Name, &item.Variant, &item.Category, &item.Price, &item.ImageURL, &item.unitType); err != nil {
 			return nil, err
 		}
 		item.ImageURL = tableMenuImage(item.ImageURL)
 		menu = append(menu, item)
 	}
-	return menu, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for index := range menu {
+		item := &menu[index]
+		if item.unitType != "COUNT" && item.unitType != "PACKAGING" {
+			continue
+		}
+		groups, err := restaurant.ReadSaleableModifierGroups(ctx, tx, org, item.VariantID)
+		if err != nil && !errors.Is(err, restaurant.ErrNotFound) {
+			return nil, err
+		}
+		item.ModifierGroups = groups
+	}
+	return menu, nil
 }

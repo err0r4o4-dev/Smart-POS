@@ -78,6 +78,10 @@ type CreateInput struct {
 	Variants  []VariantInput `json:"variants"`
 	MenuImage []byte         `json:"menu_image,omitempty"`
 }
+type UpdateInput struct {
+	ProductInput
+	MenuImage []byte `json:"menu_image,omitempty"`
+}
 type BarcodeInput struct {
 	Code      string `json:"code"`
 	Symbology string `json:"symbology"`

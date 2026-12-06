@@ -78,10 +78,13 @@ type Settings struct {
 	// PaymentMode is "off", "test" or "live" in public settings only.
 	PaymentMode string `json:"payment_mode,omitempty"`
 	// PromptPayAvailable is exposed only when public checkout can offer PromptPay.
-	PromptPayAvailable bool   `json:"promptpay_available,omitempty"`
-	Revision           int64  `json:"revision"`
-	BranchID           string `json:"branch_id,omitempty"`
-	LocationID         string `json:"stock_location_id,omitempty"`
+	PromptPayAvailable bool `json:"promptpay_available,omitempty"`
+	// CashAvailable is exposed in public settings when customers may pay cash
+	// at pickup or at the table (never for delivery).
+	CashAvailable bool   `json:"cash_available,omitempty"`
+	Revision      int64  `json:"revision"`
+	BranchID      string `json:"branch_id,omitempty"`
+	LocationID    string `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`
@@ -144,7 +147,20 @@ type OrderInput struct {
 	ContactPhone string      `json:"contact_phone"`
 	CustomerNote string      `json:"customer_note"`
 	AccessToken  string      `json:"access_token"`
+	// PaymentMethod is PROMPTPAY (prepaid online, the legacy default) or CASH
+	// (paid at handover). Cash is pickup-only until delivery settlement exists.
+	PaymentMethod string `json:"payment_method,omitempty"`
 }
+
+const (
+	PaymentPromptPay = "PROMPTPAY"
+	PaymentCash      = "CASH"
+)
+
+// requiresPrepayment reports whether staff must see a paid online attempt
+// before preparing the order. Cash is collected when the order is handed over.
+func requiresPrepayment(method string) bool { return method != PaymentCash }
+
 type Line struct {
 	VariantID       string                          `json:"variant_id"`
 	ProductName     string                          `json:"product_name"`
@@ -174,41 +190,45 @@ type Event struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 type Order struct {
-	StockPolicy        string          `json:"stock_policy"`
-	Fulfillment        string          `json:"fulfillment"`
-	TableCode          string          `json:"table_code,omitempty"`
-	DeliveryAddress    string          `json:"delivery_address,omitempty"`
-	ShippingFee        string          `json:"shipping_fee"`
-	Subtotal           string          `json:"subtotal"`
-	ID                 string          `json:"id"`
-	Number             string          `json:"number"`
-	Status             string          `json:"status"`
-	PaymentStatus      string          `json:"payment_status"`
-	CustomerName       string          `json:"customer_name,omitempty"`
-	ContactPhone       string          `json:"contact_phone,omitempty"`
-	CustomerNote       string          `json:"customer_note,omitempty"`
-	StoreName          string          `json:"store_name"`
-	StorePhone         string          `json:"store_phone"`
-	PickupInstructions string          `json:"pickup_instructions"`
-	EstimatedTotal     string          `json:"estimated_total"`
-	FinalTotal         *string         `json:"final_total"`
-	ReceiptNumber      *string         `json:"receipt_number"`
-	BranchID           string          `json:"branch_id,omitempty"`
-	TerminalID         string          `json:"terminal_id,omitempty"`
-	CartID             *string         `json:"cart_id,omitempty"`
-	SaleID             *string         `json:"sale_id,omitempty"`
-	Revision           int64           `json:"revision"`
-	CreatedAt          time.Time       `json:"created_at"`
-	ExpiresAt          time.Time       `json:"expires_at"`
-	Items              []Line          `json:"items"`
-	Events             []Event         `json:"events"`
-	ReviewEligible     bool            `json:"review_eligible,omitempty"`
-	Review             *CustomerReview `json:"review,omitempty"`
+	QueueNumber        string                       `json:"queue_number,omitempty"`
+	StoreQueue         *[]restaurant.StoreQueueItem `json:"store_queue,omitempty"`
+	StockPolicy        string                       `json:"stock_policy"`
+	Fulfillment        string                       `json:"fulfillment"`
+	TableCode          string                       `json:"table_code,omitempty"`
+	DeliveryAddress    string                       `json:"delivery_address,omitempty"`
+	ShippingFee        string                       `json:"shipping_fee"`
+	Subtotal           string                       `json:"subtotal"`
+	ID                 string                       `json:"id"`
+	Number             string                       `json:"number"`
+	Status             string                       `json:"status"`
+	PaymentStatus      string                       `json:"payment_status"`
+	PaymentMethod      string                       `json:"payment_method"`
+	CustomerName       string                       `json:"customer_name,omitempty"`
+	ContactPhone       string                       `json:"contact_phone,omitempty"`
+	CustomerNote       string                       `json:"customer_note,omitempty"`
+	StoreName          string                       `json:"store_name"`
+	StorePhone         string                       `json:"store_phone"`
+	PickupInstructions string                       `json:"pickup_instructions"`
+	EstimatedTotal     string                       `json:"estimated_total"`
+	FinalTotal         *string                      `json:"final_total"`
+	ReceiptNumber      *string                      `json:"receipt_number"`
+	BranchID           string                       `json:"branch_id,omitempty"`
+	TerminalID         string                       `json:"terminal_id,omitempty"`
+	CartID             *string                      `json:"cart_id,omitempty"`
+	SaleID             *string                      `json:"sale_id,omitempty"`
+	Revision           int64                        `json:"revision"`
+	CreatedAt          time.Time                    `json:"created_at"`
+	ExpiresAt          time.Time                    `json:"expires_at"`
+	Items              []Line                       `json:"items"`
+	Events             []Event                      `json:"events"`
+	ReviewEligible     bool                         `json:"review_eligible,omitempty"`
+	Review             *CustomerReview              `json:"review,omitempty"`
 }
 
 type TrackingInput struct {
-	OrderID     string `json:"order_id"`
-	AccessToken string `json:"access_token"`
+	OrderID           string `json:"order_id"`
+	AccessToken       string `json:"access_token"`
+	IncludeStoreQueue bool   `json:"include_store_queue,omitempty"`
 }
 type TransitionInput struct {
 	Status   string `json:"status"`
@@ -338,11 +358,24 @@ func (input *OrderInput) validate() error {
 	input.CustomerName = strings.TrimSpace(input.CustomerName)
 	input.ContactPhone = strings.TrimSpace(input.ContactPhone)
 	input.CustomerNote = strings.TrimSpace(input.CustomerNote)
-	if !text(input.CustomerName, 200, true) || !phonePattern.MatchString(input.ContactPhone) || !text(input.CustomerNote, 1000, false) || !tokenPattern.MatchString(input.AccessToken) || !tokenPattern.MatchString(input.QuoteID) {
+	// A table guest is identified by the scanned table, so name and phone are
+	// optional there; the server names the order after the table.
+	table := input.TableToken != ""
+	if !text(input.CustomerName, 200, !table) || !(table && input.ContactPhone == "" || phonePattern.MatchString(input.ContactPhone)) || !text(input.CustomerNote, 1000, false) || !tokenPattern.MatchString(input.AccessToken) || !tokenPattern.MatchString(input.QuoteID) {
+		return ErrInput
+	}
+	input.PaymentMethod = strings.ToUpper(strings.TrimSpace(input.PaymentMethod))
+	if input.PaymentMethod == "" {
+		input.PaymentMethod = PaymentPromptPay
+	}
+	if input.PaymentMethod != PaymentPromptPay && input.PaymentMethod != PaymentCash || input.PaymentMethod == PaymentCash && input.Fulfillment != "PICKUP" {
 		return ErrInput
 	}
 	return normalizeItems(input.Items)
 }
+
+// tableCustomerName labels a table order that the guest did not name.
+func tableCustomerName(code string) string { return "โต๊ะ " + code }
 
 // maxDeliveryAddress leaves room in the 2000-character column for the map link.
 const maxDeliveryAddress = 1900

@@ -20,11 +20,11 @@ import { Button, Card, Loading } from '../../components/ui/primitives';
 import { moneyText } from '../../lib/pos-api';
 import {
   orderStatusLabels,
-  storefrontRequest,
   type OnlineOrder,
   type OrderStatus,
 } from '../../lib/storefront-api';
 import { timelineSteps } from './customer-order-timeline';
+import { savedOrderQuery } from './saved-order-query';
 import {
   readSavedOrders,
   savedOrderKey,
@@ -225,16 +225,7 @@ export function ShopSavedOrders() {
   const [history, setHistory] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string>();
   const results = useQueries({
-    queries: (entries ?? []).map(({ slug, orderId, token }) => ({
-      queryKey: ['storefront-saved-order', slug, orderId, token],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        storefrontRequest<OnlineOrder>(`/${encodeURIComponent(slug)}/track`, {
-          body: { order_id: orderId, access_token: token },
-          signal,
-        }),
-      retry: false as const,
-      gcTime: 0,
-    })),
+    queries: (entries ?? []).map(savedOrderQuery),
   });
   const rows = (entries ?? []).map((entry, index) => ({
     entry,

@@ -88,6 +88,10 @@ export function OrderDetails({
         </Tag>
       </div>
 
+      {isPaid && order.queue_number && (
+        <p>{`${t('storefront.queueNumber')}: ${order.queue_number}`}</p>
+      )}
+
       {order.table_code && (
         <div
           style={{
@@ -146,9 +150,11 @@ export function OrderDetails({
             : language === 'th'
               ? 'ยืนยันการชำระเงินแล้ว'
               : 'Payment verified'
-          : language === 'th'
-            ? 'ยังไม่ชำระเงิน'
-            : 'Unpaid'}
+          : order.payment_method === 'CASH'
+            ? t('storefront.cashOrderLabel')
+            : language === 'th'
+              ? 'ยังไม่ชำระเงิน'
+              : 'Unpaid'}
       </p>
 
       {staff && (

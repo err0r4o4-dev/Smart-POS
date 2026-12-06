@@ -1,10 +1,15 @@
 import { render, renderInEnglish } from '../../test/render';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SettingsPage } from './SettingsPage';
-import { ApiError } from '../../lib/api';
 import { useLanguage } from '../../app/language';
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   canUpdate: true,
   userID: 'user-1',
   branch: 'branch-1',
+  businessType: 'restaurant',
+  getSetup: vi.fn(),
   refresh: vi.fn(),
 }));
 
@@ -35,7 +42,7 @@ vi.mock('../../app/OrganizationProvider', () => ({
         id: 'org-123',
         name: 'Test Restaurant',
         code: 'VELO-01',
-        business_type: 'restaurant',
+        business_type: mocks.businessType,
         contact_phone: '',
         contact_email: 'owner@example.test',
         address: '123 ถ.สุขุมวิท ต.คลองตัน อ.คลองตัน จ.กรุงเทพฯ 26120',
@@ -55,6 +62,11 @@ vi.mock('../../lib/pos-api', () => ({
 
 vi.mock('../../lib/organization-api', () => ({
   organizationRequest: mocks.orgRequest,
+}));
+
+vi.mock('./setup-api', async (original) => ({
+  ...(await original<typeof import('./setup-api')>()),
+  getSetup: mocks.getSetup,
 }));
 
 function LanguageSwitch() {
@@ -78,6 +90,93 @@ function renderPage(english = false) {
     </QueryClientProvider>,
   );
 }
+
+it('shows the saved Setup address inside Store information', async () => {
+  mocks.businessType = 'RESTAURANT';
+  mocks.getSetup.mockResolvedValue({
+    complete: true,
+    capabilities: { promptPay: false },
+    profile: { organization: { address: 'Setup address' } },
+  });
+  mocks.orgRequest.mockResolvedValue({
+    timezone: 'Asia/Bangkok',
+    weekly_windows: [],
+  });
+  renderPage(true);
+  const info = screen.getByRole('region', { name: 'Store information' });
+  expect(await within(info).findByText('Setup address')).toBeInTheDocument();
+  expect(mocks.getSetup).toHaveBeenCalledTimes(1);
+  expect(
+    screen.queryByRole('region', { name: 'Store address' }),
+  ).not.toBeInTheDocument();
+});
+
+it('shows only the store profile controls and preserves existing storefront settings', async () => {
+  const existing = {
+    slug: 'current-shop',
+    name: 'Public restaurant',
+    description: 'Old description',
+    contact_phone: '',
+    pickup_instructions: 'Back door',
+    delivery_enabled: true,
+    shipping_fee: '25.00',
+    terminal_id: 'existing-terminal',
+    online_terminal_id: 'online-terminal',
+    published: true,
+    accepting_orders: true,
+    category_codes: ['noodles'],
+    revision: 7,
+  };
+  mocks.posRequest.mockImplementation(async (_org, path, options) =>
+    path === '/storefront' && options?.method === 'PUT'
+      ? { ...existing, ...options.body, revision: 8 }
+      : existing,
+  );
+  renderPage();
+  fireEvent.change(await screen.findByLabelText('อธิบายร้าน'), {
+    target: { value: 'New description' },
+  });
+  const categories = screen.getByRole('button', { name: 'เลือกหมวดอาหาร (1)' });
+  expect(categories).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(categories);
+  expect(categories).toHaveAttribute('aria-expanded', 'true');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ซีฟู้ด' }));
+  fireEvent.keyDown(screen.getByRole('checkbox', { name: 'ซีฟู้ด' }), {
+    key: 'Escape',
+  });
+  expect(categories).toHaveFocus();
+  expect(categories).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'บันทึกข้อมูลหน้าร้าน' }));
+  await waitFor(() =>
+    expect(mocks.posRequest).toHaveBeenCalledWith(
+      'org-123',
+      '/storefront',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          description: 'New description',
+          category_codes: ['noodles', 'seafood'],
+          revision: 7,
+          terminal_id: 'existing-terminal',
+          online_terminal_id: 'online-terminal',
+          delivery_enabled: true,
+          published: true,
+          accepting_orders: true,
+          shipping_fee: '25.00',
+        }),
+      }),
+    ),
+  );
+  for (const label of [
+    'เครื่องขายและแหล่งสต็อก',
+    'การรับสินค้าและจัดส่ง',
+    'การเผยแพร่',
+  ]) {
+    expect(
+      screen.queryByRole('heading', { name: label }),
+    ).not.toBeInTheDocument();
+  }
+});
 
 it('changes language without losing edited store details', () => {
   renderPage(true);
@@ -114,6 +213,8 @@ beforeEach(() => {
   mocks.canUpdate = true;
   mocks.userID = 'user-1';
   mocks.branch = 'branch-1';
+  mocks.businessType = 'restaurant';
+  mocks.getSetup.mockReset();
   mockHours();
 });
 
@@ -148,46 +249,6 @@ it('sends the existing organization code and does not save branch hours with sto
   ).toBe(false);
 });
 
-it('loads branch hours and retains edited hours after the server rejects the save', async () => {
-  const saved = {
-    branch_id: 'branch-1',
-    closing_time: '21:45',
-    timezone: 'Asia/Bangkok',
-    revision: 7,
-  };
-  mocks.posRequest.mockImplementation(async (_org, path, options) => {
-    if (options?.method === 'PATCH')
-      throw new Error('Another user changed these hours');
-    return path.startsWith('/restaurant/settings?') ? saved : null;
-  });
-  renderPage(true);
-  expect(await screen.findByText('Closing time: 21:45')).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Business day closing time'), {
-    target: { value: '23:15' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Save closing time' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Another user changed these hours',
-  );
-  expect(screen.getByLabelText('Business day closing time')).toHaveValue(
-    '23:15',
-  );
-  expect(screen.queryByText('Closing time saved')).not.toBeInTheDocument();
-  expect(mocks.posRequest).toHaveBeenCalledWith(
-    'org-123',
-    '/restaurant/settings',
-    expect.objectContaining({
-      method: 'PATCH',
-      body: {
-        branch_id: 'branch-1',
-        closing_time: '23:15',
-        timezone: 'Asia/Bangkok',
-        revision: 7,
-      },
-    }),
-  );
-});
-
 it('renders the supported settings without exposing controls that cannot be saved', async () => {
   renderPage(true);
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
@@ -202,102 +263,25 @@ it('renders the supported settings without exposing controls that cannot be save
     screen.queryByRole('link', { name: 'Go to online store settings' }),
   ).not.toBeInTheDocument();
   expect(
-    screen.getByRole('heading', { name: 'Online storefront settings' }),
-  ).toBeInTheDocument();
-});
-
-it('formats the current business period in the selected language and time zone', async () => {
-  const period = { start: '2026-11-04T15:00:00Z', end: '2026-11-05T15:00:00Z' };
-  mockHours({ period });
-  renderPage(true);
-  const format = (value: string, locale: string) =>
-    new Date(value).toLocaleString(locale, { timeZone: 'Asia/Bangkok' });
-  expect(
-    await screen.findByText(
-      `Current period: ${format(period.start, 'en-GB')} to ${format(period.end, 'en-GB')}`,
-    ),
-  ).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Thai' }));
-  expect(
-    screen.getByText(
-      `รอบปัจจุบัน: ${format(period.start, 'th-TH')} ถึง ${format(period.end, 'th-TH')}`,
-    ),
-  ).toBeInTheDocument();
-});
-
-it('does not request or write operating hours for a restaurant without a branch', () => {
-  mocks.branch = '';
-  renderPage();
-  expect(screen.getByText('เลือกสาขาก่อนจัดการร้านอาหาร')).toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: 'บันทึกเวลาปิดร้าน' }),
+    screen.queryByRole('heading', { name: 'Online storefront settings' }),
   ).not.toBeInTheDocument();
-  expect(
-    mocks.posRequest.mock.calls.some(([, path]) =>
-      path.startsWith('/restaurant/settings'),
-    ),
-  ).toBe(false);
 });
 
-it('uses the revision returned by each successful hours save', async () => {
-  let revision = 7;
-  mocks.posRequest.mockImplementation(async (_org, path, options) => {
-    if (options?.method === 'PATCH') {
-      expect(options.body.revision).toBe(revision);
-      return {
-        ...hours,
-        closing_time: options.body.closing_time,
-        revision: ++revision,
-      };
-    }
-    return path.startsWith('/restaurant/settings?') ? hours : null;
-  });
-  renderPage(true);
-  const input = await screen.findByLabelText('Business day closing time');
-  for (const time of ['23:00', '23:30']) {
-    fireEvent.change(input, { target: { value: time } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save closing time' }));
+it.each(['', 'branch-1'])(
+  'does not load the old branch closing-time form (%s)',
+  (branch) => {
+    mocks.branch = branch;
+    renderPage();
     expect(
-      await screen.findByText('Closing time: ' + time),
-    ).toBeInTheDocument();
-  }
-  expect(screen.getByText('Closing time saved')).toBeInTheDocument();
-});
-
-it('reloads a conflicting revision without discarding the owner’s draft', async () => {
-  let current = hours;
-  mocks.posRequest.mockImplementation(async (_org, path, options) => {
-    if (options?.method === 'PATCH') {
-      if (options.body.revision !== current.revision)
-        throw new ApiError(409, 'The hours changed');
-      current = {
-        ...current,
-        revision: current.revision + 1,
-        closing_time: options.body.closing_time,
-      };
-      return current;
-    }
-    return path.startsWith('/restaurant/settings?') ? current : null;
-  });
-  renderPage(true);
-  const input = await screen.findByLabelText('Business day closing time');
-  fireEvent.change(input, { target: { value: '23:30' } });
-  current = { ...current, closing_time: '20:00', revision: 8 };
-  fireEvent.click(screen.getByRole('button', { name: 'Save closing time' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'The hours changed',
-  );
-  expect(
-    screen.getByRole('button', { name: 'Save closing time' }),
-  ).toBeDisabled();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Reload current closing time' }),
-  );
-  expect(await screen.findByText('Closing time: 20:00')).toBeInTheDocument();
-  expect(input).toHaveValue('23:30');
-  fireEvent.click(screen.getByRole('button', { name: 'Save closing time' }));
-  expect(await screen.findByText('Closing time: 23:30')).toBeInTheDocument();
-});
+      screen.queryByRole('button', { name: 'บันทึกเวลาปิดร้าน' }),
+    ).not.toBeInTheDocument();
+    expect(
+      mocks.posRequest.mock.calls.some(([, path]) =>
+        path.startsWith('/restaurant/settings'),
+      ),
+    ).toBe(false);
+  },
+);
 
 it('links the storefront button to the store website using active slug', async () => {
   mocks.posRequest.mockImplementation((_org: string, path: string) => {

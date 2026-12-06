@@ -1,21 +1,24 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   Check,
   CheckCircle2,
   ClipboardList,
   CreditCard,
   Minus,
   Plus,
+  QrCode,
   ShoppingBag,
   ShoppingCart,
   Trash2,
   UtensilsCrossed,
 } from 'lucide-react';
 import { useLanguage } from '../../app/language';
-import { Button } from '../../components/ui/primitives';
+import { Button, Loading } from '../../components/ui/primitives';
 import { exactDecimal, MAX_LINE_QUANTITY, moneyText } from '../../lib/pos-api';
 import {
   centsText,
@@ -24,6 +27,7 @@ import {
   storefrontRequest,
   type OnlineOrder,
   type ShopQuote,
+  type ShopSettings,
 } from '../../lib/storefront-api';
 import {
   cartLineInput,
@@ -31,10 +35,19 @@ import {
   type ConfiguredCartEntry,
 } from '../storefront/shop-cart';
 import { ShopError } from '../storefront/shop-feedback';
+import {
+  openPaymentPage,
+  requestShopPayment,
+  savePaymentReturn,
+  shopPaymentMode,
+} from '../storefront/shop-payment';
+import { rememberShopOrder } from '../storefront/shop-saved-orders';
+import { rememberTableOrder } from './table-session';
 import '../storefront/shop-customer.css';
 
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const phonePattern = /^[0-9+\-() ]{6,30}$/;
+
+type TablePayment = 'promptpay' | 'cash';
 
 function displayQuantity(value: string) {
   const numeric = Number(value);
@@ -46,19 +59,26 @@ export function TableOrderCart({
   update,
   slug,
   tableToken,
+  restaurantID,
+  tableScope,
   tableLabel,
   tableName,
   onBack,
+  onOrderSent,
 }: {
   items: ConfiguredCartEntry[];
   update: (items: ConfiguredCartEntry[]) => void;
   slug?: string;
   tableToken?: string;
+  restaurantID?: string;
+  tableScope?: string;
   tableLabel: string;
   tableName?: string;
   onBack: () => void;
+  onOrderSent?: () => void;
 }) {
   const { t } = useLanguage();
+  const navigate = useNavigate();
   const [staffView, setStaffView] = useState(false);
   const [diningType, setDiningType] = useState<'dine-in' | 'takeaway'>(
     'dine-in',
@@ -67,11 +87,10 @@ export function TableOrderCart({
   const [submittedOrder, setSubmittedOrder] = useState<OnlineOrder | null>(
     null,
   );
-  const [customerName, setCustomerName] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
   const [customerNote, setCustomerNote] = useState('');
-  const [reviewedConfirmed, setReviewedConfirmed] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [selectedPayment, setSelectedPayment] = useState<TablePayment | null>(
+    null,
+  );
   const [attempt, setAttempt] = useState(() => ({
     key: crypto.randomUUID(),
     token: newTrackingToken(),
@@ -83,6 +102,77 @@ export function TableOrderCart({
     items.length > 0 &&
     items.every((item) => uuidPattern.test(item.variant_id)),
   );
+
+  // Offer the same payment methods as the online shop's pickup checkout.
+  const shop = useQuery({
+    queryKey: ['storefront', slug, 'settings'],
+    queryFn: ({ signal }) =>
+      storefrontRequest<ShopSettings>(`/${slug}`, { signal }),
+    enabled: Boolean(slug && reviewedQuote),
+    retry: false,
+  });
+  const paymentMode = shopPaymentMode(shop.data);
+  const onlineAvailable =
+    shop.isSuccess &&
+    paymentMode !== 'off' &&
+    shop.data.promptpay_available === true;
+  const paymentChoices: TablePayment[] = shop.isSuccess
+    ? [
+        ...(onlineAvailable ? (['promptpay'] as const) : []),
+        ...(shop.data.cash_available === true ? (['cash'] as const) : []),
+      ]
+    : [];
+  const chosenPayment =
+    selectedPayment && paymentChoices.includes(selectedPayment)
+      ? selectedPayment
+      : paymentChoices.length === 1
+        ? paymentChoices[0]
+        : null;
+
+  const pay = useMutation({
+    retry: false,
+    mutationFn: async () => {
+      if (!slug) throw new Error('Table order context is incomplete');
+      const mode = paymentMode === 'live' ? 'live' : 'test';
+      const { attempt: state, url } = await requestShopPayment(
+        slug,
+        attempt.key,
+        attempt.token,
+        'checkout',
+        undefined,
+        mode,
+      );
+      if (state.state === 'PAID' || (!url && state.state === 'PROCESSING')) {
+        openTracking();
+        return;
+      }
+      if (!url)
+        throw new Error(t('storefront.customer.paymentLinkUnavailable'));
+      // After paying, the guest comes back to this table's order list.
+      savePaymentReturn(
+        slug,
+        attempt.key,
+        attempt.token,
+        true,
+        restaurantID && tableToken && onOrderSent
+          ? `/table/${restaurantID}?orders=1#${tableToken}`
+          : undefined,
+      );
+      openPaymentPage(url);
+    },
+  });
+
+  // Table orders stay at the table: show its order list when available.
+  const openTracking = () => {
+    if (!slug) return;
+    if (onOrderSent) {
+      onOrderSent();
+      return;
+    }
+    navigate(
+      `/shop/${encodeURIComponent(slug)}/orders/${attempt.key}#access=${attempt.token}`,
+    );
+  };
 
   const quote = useMutation({
     mutationFn: () =>
@@ -97,42 +187,66 @@ export function TableOrderCart({
         },
       ),
     onSuccess: (result) => {
-      setFormError(null);
-      setReviewedConfirmed(false);
+      setSelectedPayment(null);
       setReviewedQuote(result);
     },
   });
 
   const submission = useMutation({
     mutationFn: () => {
-      if (!slug || !tableToken || !reviewedQuote) {
+      if (!slug || !tableToken || !reviewedQuote || !chosenPayment) {
         throw new Error('Table order context is incomplete');
       }
+      // The table identifies the guest; the server names the order after it.
       return storefrontRequest<OnlineOrder>(`/${slug}/orders`, {
         key: attempt.key,
         body: {
           fulfillment: 'PICKUP',
           table_token: tableToken,
           quote_id: reviewedQuote.quote_id,
-          customer_name: customerName.trim(),
-          contact_phone: contactPhone.trim(),
+          customer_name: '',
+          contact_phone: '',
           customer_note: customerNote.trim(),
           access_token: attempt.token,
           items: items.map(cartLineInput),
+          payment_method: chosenPayment === 'cash' ? 'CASH' : 'PROMPTPAY',
         },
       });
     },
     onSuccess: (order) => {
-      setSubmittedOrder(order);
-      setReviewedQuote(null);
-      setFormError(null);
-      setAttempt({
-        key: crypto.randomUUID(),
-        token: newTrackingToken(),
-      });
       update([]);
+      if (!slug) {
+        setSubmittedOrder(order);
+        setReviewedQuote(null);
+        setAttempt({ key: crypto.randomUUID(), token: newTrackingToken() });
+        return;
+      }
+      const online =
+        order.payment_method !== 'CASH' &&
+        order.payment_status !== 'PAID_AT_STORE';
+      // Saved for "My orders" at this table and in the shop's order list.
+      if (tableScope) {
+        rememberTableOrder(tableScope, {
+          slug,
+          orderId: attempt.key,
+          token: attempt.token,
+          online,
+        });
+      }
+      try {
+        rememberShopOrder(slug, attempt.key, attempt.token, online);
+      } catch {
+        // The tracking link still opens the order in this browser.
+      }
+      if (online) {
+        pay.mutate();
+        return;
+      }
+      openTracking();
     },
   });
+
+  const busy = submission.isPending || pay.isPending;
 
   const focusHeading = useCallback((node: HTMLHeadingElement | null) => {
     node?.focus();
@@ -171,20 +285,16 @@ export function TableOrderCart({
 
   const backToTableCart = () => {
     setReviewedQuote(null);
-    setFormError(null);
     submission.reset();
   };
 
   const submitTableOrder = () => {
-    if (!customerName.trim() || !phonePattern.test(contactPhone.trim())) {
-      setFormError(t('restaurant.tableQRMissingCustomerDetails'));
+    if (!chosenPayment || submission.isPending || pay.isPending) return;
+    // A failed payment start keeps the sent order; retry only the payment.
+    if (submission.isSuccess) {
+      pay.mutate();
       return;
     }
-    if (!reviewedConfirmed) {
-      setFormError(t('restaurant.tableQRMissingConfirmCheck'));
-      return;
-    }
-    setFormError(null);
     submission.mutate();
   };
 
@@ -334,83 +444,126 @@ export function TableOrderCart({
                 ฿{moneyText(reviewedQuote.estimated_total)}
               </strong>
             </div>
-
-            <p className="table-qr-review-payment-note">
-              {t('restaurant.tableQRPaymentStatusHint')}
-            </p>
           </section>
 
           <section
             className="table-qr-review-card"
-            aria-label={t('restaurant.tableQRCustomerDetails')}
+            aria-label={t('restaurant.tableQRPaymentTitle')}
           >
             <h3 className="table-qr-review-title">
-              <span>{t('restaurant.tableQRCustomerDetails')}</span>
+              <CreditCard size={21} aria-hidden="true" />
+              <span>{t('restaurant.tableQRPaymentTitle')}</span>
             </h3>
 
-            <div className="table-qr-review-fields">
-              <label className="table-qr-field">
-                <span>{t('restaurant.tableQRCustomerName')}</span>
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(event) => setCustomerName(event.target.value)}
-                  disabled={submission.isPending}
-                />
-              </label>
+            <fieldset
+              className="shop-payment-method"
+              disabled={busy || submission.isSuccess}
+            >
+              <legend className="sr-only">
+                {t('restaurant.tableQRPaymentTitle')}
+              </legend>
+              {paymentChoices.length ? (
+                <div className="shop-payment-options">
+                  {paymentChoices.map((choice) => {
+                    const selected = chosenPayment === choice;
+                    const descId = `table-payment-desc-${choice}`;
+                    const cash = choice === 'cash';
+                    const Icon = cash ? Banknote : QrCode;
+                    return (
+                      <label
+                        key={choice}
+                        className="shop-payment-option"
+                        data-method={cash ? 'cash' : 'promptpay'}
+                        data-selected={selected || undefined}
+                      >
+                        <span
+                          className="shop-payment-option-icon"
+                          aria-hidden="true"
+                        >
+                          <Icon size={24} />
+                        </span>
+                        <span className="shop-payment-option-copy">
+                          <span className="shop-payment-option-header">
+                            <span className="shop-payment-option-title">
+                              {cash
+                                ? t('restaurant.tableQRPayCash')
+                                : t('restaurant.tableQRPayPromptPay')}
+                            </span>
+                            {!cash && paymentMode === 'test' && (
+                              <span className="shop-payment-option-badge">
+                                {t('restaurant.tableQRPayTestBadge')}
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            id={descId}
+                            className="shop-payment-option-desc"
+                          >
+                            {cash
+                              ? t('restaurant.tableQRPayCashHint')
+                              : t('restaurant.tableQRPayPromptPayHint')}
+                          </span>
+                        </span>
+                        <span className="shop-payment-option-indicator">
+                          <input
+                            type="radio"
+                            name="table-payment-method"
+                            aria-describedby={descId}
+                            checked={selected}
+                            onChange={() => setSelectedPayment(choice)}
+                          />
+                          {selected && (
+                            <Check
+                              className="shop-payment-option-check"
+                              size={16}
+                              strokeWidth={3}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : shop.isSuccess ? (
+                <p role="status" className="shop-payment-unavailable">
+                  {t('storefront.customer.paymentsUnavailable')}
+                </p>
+              ) : shop.error ? (
+                <ShopError error={shop.error} />
+              ) : (
+                <Loading>{t('storefront.loadingSettings')}</Loading>
+              )}
+            </fieldset>
 
-              <label className="table-qr-field">
-                <span>{t('storefront.contactPhone')}</span>
-                <input
-                  type="tel"
-                  value={contactPhone}
-                  onChange={(event) => setContactPhone(event.target.value)}
-                  disabled={submission.isPending}
-                />
-              </label>
-
-              <label className="table-qr-field">
-                <span>{t('storefront.noteToStore')}</span>
-                <textarea
-                  rows={3}
-                  value={customerNote}
-                  onChange={(event) => setCustomerNote(event.target.value)}
-                  disabled={submission.isPending}
-                />
-              </label>
-
-              <label className="table-qr-confirm-checkbox">
-                <input
-                  type="checkbox"
-                  checked={reviewedConfirmed}
-                  onChange={(event) =>
-                    setReviewedConfirmed(event.target.checked)
-                  }
-                  disabled={submission.isPending}
-                />
-                <span>{t('restaurant.tableQRConfirmCheckbox')}</span>
-              </label>
-            </div>
-
-            {formError && (
-              <div className="error-state" role="alert">
-                <p>{formError}</p>
-              </div>
-            )}
+            <label className="table-qr-field">
+              <span>{t('storefront.noteToStore')}</span>
+              <textarea
+                rows={2}
+                value={customerNote}
+                onChange={(event) => setCustomerNote(event.target.value)}
+                disabled={busy || submission.isSuccess}
+              />
+            </label>
 
             {submission.error && <ShopError error={submission.error} />}
+            {pay.error && <ShopError error={pay.error} />}
 
             <div className="table-qr-review-actions">
               <Button
                 type="button"
                 className="table-qr-primary-cta"
-                disabled={submission.isPending}
+                disabled={busy || !chosenPayment}
                 onClick={submitTableOrder}
               >
                 <span>
-                  {submission.isPending
+                  {busy
                     ? t('common.loading')
-                    : t('restaurant.tableQRConfirmAndSend')}
+                    : submission.isSuccess
+                      ? t('storefront.customer.retryOpeningPayment')
+                      : chosenPayment === 'promptpay'
+                        ? t('restaurant.tableQRSendAndPay')
+                        : t('restaurant.tableQRConfirmAndSend')}
                 </span>
                 <ArrowRight size={18} aria-hidden="true" />
               </Button>
@@ -418,8 +571,8 @@ export function TableOrderCart({
               <button
                 type="button"
                 className="shop-secondary-action table-qr-review-back-btn"
-                onClick={backToTableCart}
-                disabled={submission.isPending}
+                onClick={submission.isSuccess ? openTracking : backToTableCart}
+                disabled={busy}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
                 {t('restaurant.tableQRBackToCart')}

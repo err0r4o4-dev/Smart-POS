@@ -5,7 +5,7 @@ const maxOrders = 20;
 export const myOrdersPath = '/shop?view=orders';
 
 type OrderRef = { slug: string; orderId: string };
-type SavedOrder = OrderRef & {
+export type SavedOrder = OrderRef & {
   token: string;
   savedAt: number;
   onlinePayment: boolean;

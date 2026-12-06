@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/jackc/pgx/v5"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/modules/restaurant"
@@ -41,7 +42,7 @@ func readOrder(ctx context.Context, tx pgx.Tx, org, id string, public bool) (Ord
 	if err != nil {
 		return result, dbError(err)
 	}
-	if err = tx.QueryRow(ctx, `SELECT doc.fulfillment,doc.shipping_fee::text,(doc.estimated_total-doc.shipping_fee)::text,doc.delivery_address,COALESCE(table_map.table_code,''),doc.stock_policy FROM online_orders doc LEFT JOIN restaurant_order_tables table_map ON table_map.organization_id=doc.organization_id AND table_map.order_id=doc.id WHERE doc.organization_id=$1 AND doc.id=$2`, org, id).Scan(&result.Fulfillment, &result.ShippingFee, &result.Subtotal, &result.DeliveryAddress, &result.TableCode, &result.StockPolicy); err != nil {
+	if err = tx.QueryRow(ctx, `SELECT doc.fulfillment,doc.shipping_fee::text,(doc.estimated_total-doc.shipping_fee)::text,doc.delivery_address,COALESCE(table_map.table_code,''),doc.stock_policy,doc.payment_method FROM online_orders doc LEFT JOIN restaurant_order_tables table_map ON table_map.organization_id=doc.organization_id AND table_map.order_id=doc.id WHERE doc.organization_id=$1 AND doc.id=$2`, org, id).Scan(&result.Fulfillment, &result.ShippingFee, &result.Subtotal, &result.DeliveryAddress, &result.TableCode, &result.StockPolicy, &result.PaymentMethod); err != nil {
 		return result, dbError(err)
 	}
 	var paymentState string
@@ -50,6 +51,15 @@ func readOrder(ctx context.Context, tx pgx.Tx, org, id string, public bool) (Ord
 		result.PaymentStatus = "PAID_AT_STORE"
 	} else if result.Status == "COMPLETED" {
 		result.PaymentStatus = "PAID_AT_STORE"
+	}
+	if result.PaymentStatus == "PAID_AT_STORE" {
+		var number int64
+		err = tx.QueryRow(ctx, `SELECT queue_number FROM restaurant_order_queue WHERE organization_id=$1 AND branch_id=$2 AND order_id=$3`, org, result.BranchID, id).Scan(&number)
+		if err == nil {
+			result.QueueNumber = fmt.Sprintf("%03d", number)
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return result, dbError(err)
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT variant_id::text,product_name,variant_name,sku,unit,quantity::text,unit_price::text,line_total::text,modifier_lines FROM online_order_items WHERE organization_id=$1 AND order_id=$2 ORDER BY variant_id`, org, id)
 	if err != nil {
@@ -108,7 +118,13 @@ func (service *Service) CreateOrder(ctx context.Context, slug, key string, input
 		return Order{}, err
 	}
 	defer tx.Rollback(ctx)
-	fingerprint := digest(input)
+	// PromptPay is the legacy default: keep it out of the fingerprint so orders
+	// created before payment_method existed still replay. Cash is included.
+	fingerprinted := input
+	if fingerprinted.PaymentMethod == PaymentPromptPay {
+		fingerprinted.PaymentMethod = ""
+	}
+	fingerprint := digest(fingerprinted)
 	var previous, hash string
 	err = tx.QueryRow(ctx, "SELECT request_fingerprint,access_hash FROM online_orders WHERE organization_id=$1 AND id=$2", org, key).Scan(&previous, &hash)
 	if err == nil {
@@ -134,11 +150,24 @@ func (service *Service) CreateOrder(ctx context.Context, slug, key string, input
 	if quote.ID != input.QuoteID {
 		return Order{}, ErrQuote
 	}
+	if input.TableToken != "" && input.CustomerName == "" {
+		input.CustomerName = tableCustomerName(quote.TableCode)
+	}
+	if input.PaymentMethod == PaymentCash {
+		// Cash is offered only when the restaurant turned it on.
+		var cash bool
+		if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM restaurant_profiles WHERE organization_id=$1 AND cash_enabled)", org).Scan(&cash); err != nil {
+			return Order{}, dbError(err)
+		}
+		if !cash {
+			return Order{}, ErrInput
+		}
+	}
 	snapshots, err := makeOrderItemSnapshots(quote.Items)
 	if err != nil {
 		return Order{}, err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO online_orders(id,organization_id,branch_id,terminal_id,stock_location_id,customer_name,contact_phone,customer_note,pickup_instructions,store_name,store_phone,estimated_total,access_hash,request_fingerprint,fulfillment,shipping_fee,delivery_address,stock_policy) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'MENU_ONLY')`, key, org, shop.BranchID, shop.orderTerminalID(), shop.LocationID, input.CustomerName, input.ContactPhone, input.CustomerNote, shop.PickupInstructions, shop.Name, shop.ContactPhone, quote.Total, accessHash(input.AccessToken), fingerprint, input.Fulfillment, quote.ShippingFee, input.storedDeliveryAddress())
+	_, err = tx.Exec(ctx, `INSERT INTO online_orders(id,organization_id,branch_id,terminal_id,stock_location_id,customer_name,contact_phone,customer_note,pickup_instructions,store_name,store_phone,estimated_total,access_hash,request_fingerprint,fulfillment,shipping_fee,delivery_address,stock_policy,payment_method) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,'MENU_ONLY',$18)`, key, org, shop.BranchID, shop.orderTerminalID(), shop.LocationID, input.CustomerName, input.ContactPhone, input.CustomerNote, shop.PickupInstructions, shop.Name, shop.ContactPhone, quote.Total, accessHash(input.AccessToken), fingerprint, input.Fulfillment, quote.ShippingFee, input.storedDeliveryAddress(), input.PaymentMethod)
 	if err != nil {
 		return Order{}, dbError(err)
 	}
@@ -185,8 +214,18 @@ func (service *Service) Track(ctx context.Context, slug string, input TrackingIn
 	}
 	defer tx.Rollback(ctx)
 	result, err := readOrder(ctx, tx, org, input.OrderID, true)
-	if err != nil || result.Status != "COMPLETED" {
+	if err != nil {
 		return result, err
+	}
+	if input.IncludeStoreQueue && result.PaymentStatus == "PAID_AT_STORE" {
+		queue, err := restaurant.TrackedStoreQueue(ctx, tx, org, input.OrderID)
+		if err != nil {
+			return Order{}, dbError(err)
+		}
+		result.StoreQueue = &queue
+	}
+	if result.Status != "COMPLETED" {
+		return result, nil
 	}
 	result.ReviewEligible = true
 	var review CustomerReview
@@ -336,7 +375,7 @@ func (service *Service) Transition(ctx context.Context, user, org, id string, in
 	if (input.Status == "REJECTED" || input.Status == "CANCELLED") && !text(input.Message, 1000, true) {
 		return Order{}, ErrInput
 	}
-	if input.Status == "PREPARING" || input.Status == "READY" {
+	if (input.Status == "PREPARING" || input.Status == "READY") && requiresPrepayment(current.PaymentMethod) {
 		var paymentState string
 		var holdReleased bool
 		err = tx.QueryRow(ctx, "SELECT state, stock_hold_released FROM online_payment_attempts WHERE organization_id=$1 AND order_id=$2", org, id).Scan(&paymentState, &holdReleased)
@@ -351,6 +390,8 @@ func (service *Service) Transition(ctx context.Context, user, org, id string, in
 		if paymentState != "PAID" || holdReleased {
 			return Order{}, ErrConflict
 		}
+	}
+	if input.Status == "PREPARING" || input.Status == "READY" {
 		var blocked bool
 		err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM online_refund_intents WHERE organization_id=$1 AND order_id=$2 AND state IN ('REQUESTED','PENDING','REQUIRES_ACTION','SUCCEEDED')) OR EXISTS(SELECT 1 FROM online_payment_reconciliations WHERE organization_id=$1 AND order_id=$2 AND action='FULFILLMENT_REVIEW')", org, id).Scan(&blocked)
 		if failure := recheck(); failure != nil {

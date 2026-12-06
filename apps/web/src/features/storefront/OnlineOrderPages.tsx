@@ -22,12 +22,14 @@ import {
 } from '../../components/ui/StandardPage';
 import { ApiError } from '../../lib/api';
 import {
+  exactDecimal,
   posRequest,
   moneyText,
   type POSTerminal,
   type POSPage,
 } from '../../lib/pos-api';
 import {
+  centsText,
   orderStatusLabels,
   type OnlineOrder,
   type OrderStatus,
@@ -745,7 +747,18 @@ export function OnlineOrdersPage() {
                   <tr key={order.id} role="row">
                     {[
                       (page - 1) * orders.data!.page_size + index + 1,
-                      <Link to={`/orders/${order.id}`}>{order.number}</Link>,
+                      <div>
+                        <Link to={`/orders/${order.id}`}>{order.number}</Link>
+                        {order.payment_status === 'PAID_AT_STORE' &&
+                          order.queue_number && (
+                            <div>
+                              <small>
+                                {t('storefront.queueNumber')}:{' '}
+                                {order.queue_number}
+                              </small>
+                            </div>
+                          )}
+                      </div>,
                       order.customer_name || '—',
                       order.contact_phone || '—',
                       <time dateTime={order.created_at}>
@@ -760,7 +773,10 @@ export function OnlineOrdersPage() {
                       </Tag>,
                       <>
                         <strong>
-                          ฿{moneyText(order.final_total ?? order.estimated_total)}
+                          ฿
+                          {moneyText(
+                            order.final_total ?? order.estimated_total,
+                          )}
                         </strong>
                         <small>
                           {order.payment_status === 'UNPAID'
@@ -854,6 +870,8 @@ function OrderActions({
 
   const [message, setMessage] = useState('');
   const scope = useScope();
+  // Cash orders are paid at handover, so they can be prepared before payment.
+  const cash = order.payment_method === 'CASH';
   const transitions: { status: OrderStatus; label: string }[] =
     order.status === 'PENDING'
       ? [
@@ -900,6 +918,7 @@ function OrderActions({
                 disabled={
                   command.isPending ||
                   (['PREPARING', 'READY'].includes(action.status) &&
+                    !cash &&
                     order.payment_status !== 'PAID_AT_STORE') ||
                   (['REJECTED', 'CANCELLED'].includes(action.status) &&
                     !message.trim())
@@ -921,9 +940,19 @@ function OrderActions({
           </div>
         </>
       )}
-      {order.status === 'READY' &&
-        order.payment_status === 'PAID_AT_STORE' &&
+      {cash &&
+        order.status === 'READY' &&
         order.fulfillment === 'PICKUP' &&
+        !order.cart_id &&
+        scope.tenant.can('pos.cart.manage') &&
+        scope.tenant.can('pos.checkout') &&
+        scope.tenant.can('pos.payment.cash') && (
+          <CashCollection order={order} command={command} />
+        )}
+      {!cash &&
+        order.status === 'READY' &&
+        order.payment_status === 'PAID_AT_STORE' &&
+        (order.fulfillment === 'PICKUP' || order.fulfillment === 'DELIVERY') &&
         !order.cart_id &&
         scope.tenant.can('online_orders.manage') &&
         scope.tenant.can('pos.cart.manage') &&
@@ -937,10 +966,13 @@ function OrderActions({
               })
             }
           >
-            {language === 'th' ? 'ส่งมอบและปิดยอด' : 'Hand over and settle'}
+            {order.fulfillment === 'DELIVERY'
+              ? language === 'th' ? 'สำเร็จ' : 'Complete delivery'
+              : language === 'th' ? 'ส่งมอบและปิดยอด' : 'Hand over and settle'}
           </Button>
         )}
-      {order.status === 'READY' &&
+      {!cash &&
+        order.status === 'READY' &&
         order.payment_status === 'UNPAID' &&
         order.fulfillment === 'PICKUP' &&
         scope.tenant.can('pos.access') &&
@@ -965,5 +997,58 @@ function OrderActions({
           </>
         )}
     </section>
+  );
+}
+
+/**
+ * Staff take cash for a READY cash pickup order. The sale is recorded at the
+ * frozen order total; the entered amount only proves enough cash was received.
+ */
+function CashCollection({
+  order,
+  command,
+}: {
+  order: OnlineOrder;
+  command: Command;
+}) {
+  const { t } = useLanguage();
+  const [received, setReceived] = useState(order.estimated_total);
+  const total = exactDecimal(order.estimated_total);
+  const amount = exactDecimal(received.trim());
+  const enough = total !== null && amount !== null && amount >= total;
+  return (
+    <div className="online-order-cash">
+      <p>{t('storefront.cashCollectHint')}</p>
+      <label>
+        {t('storefront.cashReceived')}
+        <input
+          inputMode="decimal"
+          value={received}
+          onChange={(event) => setReceived(event.target.value)}
+          aria-describedby="online-order-cash-change"
+        />
+      </label>
+      <p id="online-order-cash-change" role="status">
+        {amount === null || total === null
+          ? t('storefront.cashEnterAmount')
+          : enough
+            ? t('storefront.cashChange', {
+                amount: moneyText(centsText(amount - total)),
+              })
+            : t('storefront.cashNotEnough')}
+      </p>
+      <Button
+        disabled={command.isPending || !enough}
+        onClick={() =>
+          command.mutate({
+            path: `/online-orders/${order.id}/settle-cash`,
+            body: { revision: order.revision, received: centsText(amount!) },
+          })
+        }
+      >
+        {t('storefront.cashCollect')}
+      </Button>
+      <p>{t('storefront.staffMustOpenAShiftAtThe')}</p>
+    </div>
   );
 }

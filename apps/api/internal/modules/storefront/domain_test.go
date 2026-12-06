@@ -37,6 +37,42 @@ func TestOrderInputValidation(t *testing.T) {
 	}
 }
 
+func TestOrderInputPaymentMethod(t *testing.T) {
+	base := OrderInput{Items: []ItemInput{{VariantID: "11111111-1111-4111-8111-111111111111", Quantity: "1.000"}}, QuoteID: strings.Repeat("a", 64), AccessToken: strings.Repeat("b", 64), CustomerName: "ลูกค้า", ContactPhone: "0812345678"}
+	for _, tc := range []struct {
+		name, method, fulfillment, want string
+		ok                              bool
+	}{
+		{"legacy default is PromptPay", "", "PICKUP", "PROMPTPAY", true},
+		{"PromptPay pickup", "PROMPTPAY", "PICKUP", "PROMPTPAY", true},
+		{"cash pickup", "CASH", "PICKUP", "CASH", true},
+		{"lower case normalized", "cash", "PICKUP", "CASH", true},
+		{"cash delivery not supported yet", "CASH", "DELIVERY", "", false},
+		{"bank transfer removed", "BANK_TRANSFER", "PICKUP", "", false},
+		{"unknown", "CARD", "PICKUP", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := base
+			input.Items = append([]ItemInput{}, base.Items...)
+			input.PaymentMethod, input.Fulfillment = tc.method, tc.fulfillment
+			if tc.fulfillment == "DELIVERY" {
+				lat, lon := 13.75, 100.5
+				input.DeliveryAddress, input.DeliveryLat, input.DeliveryLon = "Synthetic road", &lat, &lon
+			}
+			err := input.validate()
+			if tc.ok != (err == nil) || (tc.ok && input.PaymentMethod != tc.want) {
+				t.Fatalf("method=%q err=%v", input.PaymentMethod, err)
+			}
+		})
+	}
+}
+
+func TestCashOrdersSkipPrepaymentGate(t *testing.T) {
+	if !requiresPrepayment("PROMPTPAY") || requiresPrepayment("CASH") {
+		t.Fatal("only PromptPay orders need a paid attempt before preparation")
+	}
+}
+
 func TestSeparateSourceInputAndTerminalSelection(t *testing.T) {
 	front := "11111111-1111-4111-8111-111111111111"
 	back := "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"

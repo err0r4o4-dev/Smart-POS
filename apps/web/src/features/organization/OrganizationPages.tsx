@@ -26,7 +26,6 @@ import {
   LoaderCircle,
   QrCode,
   Store,
-  WalletCards,
 } from 'lucide-react';
 import { WorkspaceLink as Link } from '../../app/WorkspaceNavigation';
 import { useWorkspaceNavigate as useNavigate } from '../../app/useWorkspaceNavigate';
@@ -49,6 +48,10 @@ import '../../styles/settings-surfaces.css';
 import { SetupAddressFields } from './SetupAddressFields';
 import { SetupTablesEditor } from './SetupTablesEditor';
 import {
+  SetupOrderingHoursEditor,
+  validSetupOrderingHours,
+} from './SetupOrderingHoursEditor';
+import {
   saveSetupSections,
   seedSavedSetupSection,
   setupScreenForStep,
@@ -58,6 +61,7 @@ import { SettingsPage } from './SettingsPage';
 import {
   completeSetup,
   type SetupStorefrontDraft,
+  type SetupOrderingHours,
   createOrganization,
   getSetup,
   refreshStripeAccount,
@@ -148,7 +152,7 @@ const createSetupForm = (): SetupFormState => ({
     tables: [{ name: 'โต๊ะ 1', zone: 'พื้นที่หลัก', seats: 2 }],
     qr_enabled: true,
   },
-  payments: { cash: true, bank_transfer: true, promptpay: false, card: false },
+  payments: { cash: true, bank_transfer: false, promptpay: false, card: false },
   orders: {
     qr_ordering: true,
     kitchen_queue: true,
@@ -690,38 +694,14 @@ function SetupStepFields({
           {t('organization.setupPaymentLead')}
         </p>
         <div className="setup-payment-grid">
+          {/* Cash is the required base method (owner decision 2026-12-06);
+              bank transfer is no longer offered. */}
           <label className="setup-payment-option">
-            <input
-              type="checkbox"
-              checked={form.payments.cash}
-              onChange={(event) =>
-                update('payments', {
-                  ...form.payments,
-                  cash: event.target.checked,
-                })
-              }
-            />
+            <input type="checkbox" checked disabled readOnly />
             <Banknote size={22} aria-hidden="true" />
             <span>
               <strong>{t('organization.setupCash')}</strong>
-              <small>{t('organization.setupAvailable')}</small>
-            </span>
-          </label>
-          <label className="setup-payment-option">
-            <input
-              type="checkbox"
-              checked={form.payments.bank_transfer}
-              onChange={(event) =>
-                update('payments', {
-                  ...form.payments,
-                  bank_transfer: event.target.checked,
-                })
-              }
-            />
-            <WalletCards size={22} aria-hidden="true" />
-            <span>
-              <strong>{t('organization.setupTransfer')}</strong>
-              <small>{t('organization.setupAvailable')}</small>
+              <small>{t('organization.setupCashRequired')}</small>
             </span>
           </label>
           <label
@@ -868,7 +848,9 @@ function ScopedSetupPage({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<SetupFormState>(createSetupForm);
-  const [storefrontDraft, setStorefrontDraft] = useState<SetupStorefrontDraft>();
+  const [storefrontDraft, setStorefrontDraft] =
+    useState<SetupStorefrontDraft>();
+  const [orderingHours, setOrderingHours] = useState<SetupOrderingHours>();
   // const [savedTableCount, setSavedTableCount] = useState(0);
   const [foodCategoryDraft, setFoodCategoryDraft] = useState<string[] | null>(
     null,
@@ -1112,7 +1094,16 @@ function ScopedSetupPage({
           ...(data.profile ? { profile: data.profile } : {}),
           ...(data.services ? { services: data.services } : {}),
           ...(data.tables ? { tables: data.tables } : {}),
-          ...(data.payments ? { payments: data.payments } : {}),
+          // Cash is required for launch. Preserve the legacy bank transfer
+          // setting on existing drafts even though it is no longer editable.
+          ...(data.payments
+            ? {
+                payments: {
+                  ...data.payments,
+                  cash: true,
+                },
+              }
+            : {}),
           ...(data.orders ? { orders: data.orders } : {}),
         }));
       setStep(setupScreenForStep(data.current_step));
@@ -1282,10 +1273,20 @@ function ScopedSetupPage({
         setError(t('organization.setupNoContext'));
         return;
       }
-      const draft = !setupContext.branchID && !serverState?.has_storefront
-        ? storefrontDraft
-        : undefined;
-      if (draft && (!draft.name.trim() || !/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(draft.shipping_fee))) {
+      const draft =
+        !setupContext.branchID && !serverState?.has_storefront
+          ? storefrontDraft
+          : undefined;
+      const hours = setupContext.branchID ? undefined : orderingHours;
+      if (hours && !validSetupOrderingHours(hours)) {
+        setError(t('organization.setupOrderingHoursInvalid'));
+        return;
+      }
+      if (
+        draft &&
+        (!draft.name.trim() ||
+          !/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(draft.shipping_fee))
+      ) {
         setError(t('organization.setupStorefrontInvalid'));
         return;
       }
@@ -1302,6 +1303,7 @@ function ScopedSetupPage({
           state.session.csrf_token,
           completionKey,
           draft,
+          hours,
         );
         if (!activeRef.current) return;
         if (!result.ready) {
@@ -1885,31 +1887,111 @@ function ScopedSetupPage({
                     </div>
                   ) : (
                     <>
-                      {setupContext && !setupContext.branchID && !serverState?.has_storefront && (
-                        <section className="setup-form-section" aria-labelledby="setup-storefront-title">
-                          <h3 id="setup-storefront-title">{t('storefront.onlineStorefrontSettings')}</h3>
-                          <p className="setup-hint">{t('organization.setupStorefrontDraftHelp')}</p>
-                          <label>
-                            <input type="checkbox" checked={Boolean(storefrontDraft)} onChange={(event) => setStorefrontDraft(event.target.checked ? {
-                              name: form.profile.organization.name,
-                              contact_phone: form.profile.organization.contact_phone,
-                              description: form.profile.organization.description ?? '',
-                              pickup_instructions: '',
-                              shipping_fee: '0.00',
-                            } : undefined)} />{' '}
-                            {t('organization.setupAddStorefrontDraft')}
-                          </label>
-                          {storefrontDraft && (
-                            <div className="setup-form-grid">
-                              <SetupInput label={t('storefront.storeDisplayName')} value={storefrontDraft.name} onChange={(name) => setStorefrontDraft({ ...storefrontDraft, name })} required />
-                              <SetupInput label={t('storefront.storePhone')} value={storefrontDraft.contact_phone} onChange={(contact_phone) => setStorefrontDraft({ ...storefrontDraft, contact_phone })} type="tel" />
-                              <SetupInput label={t('storefront.aboutTheStore')} value={storefrontDraft.description} onChange={(description) => setStorefrontDraft({ ...storefrontDraft, description })} />
-                              <SetupInput label={t('storefront.pickupLocationHoursAndInstructions')} value={storefrontDraft.pickup_instructions} onChange={(pickup_instructions) => setStorefrontDraft({ ...storefrontDraft, pickup_instructions })} />
-                              <SetupInput label={t('storefront.deliveryFee')} value={storefrontDraft.shipping_fee} onChange={(shipping_fee) => setStorefrontDraft({ ...storefrontDraft, shipping_fee })} required />
-                            </div>
-                          )}
-                        </section>
+                      {setupContext && !setupContext.branchID && (
+                        <SetupOrderingHoursEditor
+                          value={orderingHours}
+                          onChange={setOrderingHours}
+                          disabled={pending}
+                        />
                       )}
+                      {setupContext &&
+                        !setupContext.branchID &&
+                        !serverState?.has_storefront && (
+                          <section
+                            className="setup-form-section"
+                            aria-labelledby="setup-storefront-title"
+                          >
+                            <h3 id="setup-storefront-title">
+                              {t('storefront.onlineStorefrontSettings')}
+                            </h3>
+                            <p className="setup-hint">
+                              {t('organization.setupStorefrontDraftHelp')}
+                            </p>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={Boolean(storefrontDraft)}
+                                onChange={(event) =>
+                                  setStorefrontDraft(
+                                    event.target.checked
+                                      ? {
+                                          name: form.profile.organization.name,
+                                          contact_phone:
+                                            form.profile.organization
+                                              .contact_phone,
+                                          description:
+                                            form.profile.organization
+                                              .description ?? '',
+                                          pickup_instructions: '',
+                                          shipping_fee: '0.00',
+                                        }
+                                      : undefined,
+                                  )
+                                }
+                              />{' '}
+                              {t('organization.setupAddStorefrontDraft')}
+                            </label>
+                            {storefrontDraft && (
+                              <div className="setup-form-grid">
+                                <SetupInput
+                                  label={t('storefront.storeDisplayName')}
+                                  value={storefrontDraft.name}
+                                  onChange={(name) =>
+                                    setStorefrontDraft({
+                                      ...storefrontDraft,
+                                      name,
+                                    })
+                                  }
+                                  required
+                                />
+                                <SetupInput
+                                  label={t('storefront.storePhone')}
+                                  value={storefrontDraft.contact_phone}
+                                  onChange={(contact_phone) =>
+                                    setStorefrontDraft({
+                                      ...storefrontDraft,
+                                      contact_phone,
+                                    })
+                                  }
+                                  type="tel"
+                                />
+                                <SetupInput
+                                  label={t('storefront.aboutTheStore')}
+                                  value={storefrontDraft.description}
+                                  onChange={(description) =>
+                                    setStorefrontDraft({
+                                      ...storefrontDraft,
+                                      description,
+                                    })
+                                  }
+                                />
+                                <SetupInput
+                                  label={t(
+                                    'storefront.pickupLocationHoursAndInstructions',
+                                  )}
+                                  value={storefrontDraft.pickup_instructions}
+                                  onChange={(pickup_instructions) =>
+                                    setStorefrontDraft({
+                                      ...storefrontDraft,
+                                      pickup_instructions,
+                                    })
+                                  }
+                                />
+                                <SetupInput
+                                  label={t('storefront.deliveryFee')}
+                                  value={storefrontDraft.shipping_fee}
+                                  onChange={(shipping_fee) =>
+                                    setStorefrontDraft({
+                                      ...storefrontDraft,
+                                      shipping_fee,
+                                    })
+                                  }
+                                  required
+                                />
+                              </div>
+                            )}
+                          </section>
+                        )}
                       <ReadinessReview
                         items={readinessItems}
                         form={form}

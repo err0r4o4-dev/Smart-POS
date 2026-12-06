@@ -1,8 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { render } from '../../test/render';
 import { CustomerHeader } from './CustomerHeader';
+import { rememberShopOrder } from './shop-saved-orders';
 
 const mocks = vi.hoisted(() => ({ status: 'anonymous' }));
 vi.mock('../../app/AuthProvider', () => ({
@@ -15,9 +17,11 @@ function header(
   entry = '/shop',
 ) {
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <CustomerHeader tableQuery="" cartCount={0} {...props} />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={[entry]}>
+        <CustomerHeader tableQuery="" cartCount={0} {...props} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -27,6 +31,8 @@ function customerNavigation() {
 
 beforeEach(() => {
   mocks.status = 'anonymous';
+  localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 it('links to real customer pages and marks the orders view as current', () => {
@@ -117,4 +123,54 @@ it('opens order tracking from the notification panel and returns focus on Escape
   fireEvent.keyDown(tracking, { key: 'Escape' });
   expect(details.open).toBe(false);
   expect(summary).toHaveFocus();
+});
+
+it('shows each tracked status change once and links without exposing the access token', async () => {
+  const orderId = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
+  const token = 'a'.repeat(64);
+  rememberShopOrder('noodle-shop', orderId, token, false);
+  const fetchOrder = vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (url, init) => {
+      if (
+        url !== '/api/v1/storefronts/noodle-shop/track' ||
+        init?.body !==
+          JSON.stringify({ order_id: orderId, access_token: token })
+      )
+        throw new Error('Unexpected tracking request');
+      return Response.json({
+        data: {
+          number: 'WEB-101',
+          store_name: 'ร้านก๋วยเตี๋ยว',
+          status: 'READY',
+          events: [
+            { status: 'PENDING', created_at: '2026-12-01T10:00:00Z' },
+            { status: 'PREPARING', created_at: '2026-12-01T10:01:00Z' },
+            { status: 'READY', created_at: '2026-12-01T10:02:00Z' },
+            { status: 'READY', created_at: '2026-12-01T10:03:00Z' },
+          ],
+        },
+      });
+    });
+  header();
+  const summary = screen.getByRole('button', { name: 'การแจ้งเตือน' });
+  const details = summary.closest('details')!;
+  details.open = true;
+  fireEvent(details, new Event('toggle'));
+
+  const ready = await within(details).findByRole('link', {
+    name: /พร้อมรับสินค้า.*WEB-101/,
+  });
+  expect(ready).toHaveAttribute(
+    'href',
+    `/shop/noodle-shop/orders/${orderId}?saved=1`,
+  );
+  expect(
+    within(details).getAllByRole('link', { name: /พร้อมรับสินค้า/ }),
+  ).toHaveLength(1);
+  expect(
+    within(details).getByRole('link', { name: /กำลังเตรียมสินค้า/ }),
+  ).toBeVisible();
+  expect(within(details).queryByText('รอร้านตรวจสอบ')).toBeNull();
+  expect(fetchOrder).toHaveBeenCalledTimes(1);
 });

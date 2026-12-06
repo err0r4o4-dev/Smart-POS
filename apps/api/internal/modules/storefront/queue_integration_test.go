@@ -109,6 +109,12 @@ func restaurantQueueAcceptance(test *testing.T, ctx context.Context, organizatio
 		return result
 	}
 	tickets := readTickets(test)
+	test.Run("unpaid tracking does not disclose the ticket or branch queue", func(test *testing.T) {
+		tracked, problem := service.Track(ctx, shop.Slug, storefront.TrackingInput{OrderID: first.ID, AccessToken: input.AccessToken, IncludeStoreQueue: true})
+		if problem != nil || tracked.QueueNumber != "" || tracked.StoreQueue != nil {
+			test.Fatalf("unpaid queue disclosure: %v, %v", tracked.QueueNumber, problem)
+		}
+	})
 	test.Run("concurrent orders receive unique durable numbers and retry does not advance", func(test *testing.T) {
 		if len(tickets) != 3 || tickets[first.ID] != 1 || tickets[orders[1].ID]+tickets[orders[2].ID] != 5 || tickets[orders[1].ID] == tickets[orders[2].ID] {
 			test.Fatalf("unexpected concurrent allocation: %+v", tickets)
@@ -215,6 +221,29 @@ func restaurantQueueAcceptance(test *testing.T, ctx context.Context, organizatio
 			if item.QueueNumber != fmt.Sprintf("%03d", tickets[item.OrderID]) || item.QueueNumber == "001" {
 				test.Fatalf("visible queue renumbered: %+v", item)
 			}
+		}
+		tracking := storefront.TrackingInput{OrderID: orders[1].ID, AccessToken: input.AccessToken, IncludeStoreQueue: true}
+		tracked, problem := service.Track(ctx, shop.Slug, tracking)
+		if problem != nil || tracked.QueueNumber != fmt.Sprintf("%03d", tickets[orders[1].ID]) || tracked.StoreQueue == nil || len(*tracked.StoreQueue) != len(actual) {
+			test.Fatalf("paid tracking queue unavailable: %v", problem)
+		}
+		for index, item := range *tracked.StoreQueue {
+			if item.QueueNumber != actual[index].QueueNumber || item.Status != actual[index].Status {
+				test.Fatalf("tracking and kitchen queue disagree at index %d", index)
+			}
+		}
+		tracking.IncludeStoreQueue = false
+		own, problem := service.Track(ctx, shop.Slug, tracking)
+		if problem != nil || own.QueueNumber != tracked.QueueNumber || own.StoreQueue != nil {
+			test.Fatalf("default tracking should return only its own ticket: %v", problem)
+		}
+		tracking.IncludeStoreQueue = true
+		if _, problem = service.Track(ctx, "unrelated-queue-store", tracking); !errors.Is(problem, storefront.ErrNotFound) {
+			test.Fatalf("wrong tracking store: %v", problem)
+		}
+		tracking.AccessToken = strings.Repeat("0", 64)
+		if _, problem = service.Track(ctx, shop.Slug, tracking); !errors.Is(problem, storefront.ErrNotFound) {
+			test.Fatalf("wrong tracking token: %v", problem)
 		}
 		write, _, problem := organizations.Authorized(ctx, owner, org, "online_orders.read")
 		if problem != nil {

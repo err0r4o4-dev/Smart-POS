@@ -156,6 +156,24 @@ function renderSalesPage(receipts = false) {
 }
 
 describe('SalesPage standardized design and behavior', () => {
+  it.each([false, true])('displays an online Stripe payment in sales or receipts (receipts=%s)', async (receipts) => {
+    mocks.request.mockImplementation(async (path: string) => ({
+      items: path.includes('/pos/terminals')
+        ? []
+        : [{ ...sampleSales[0], method: 'ONLINE_STRIPE' }],
+      page: 1,
+      page_size: 10,
+      total: path.includes('/pos/terminals') ? 0 : 1,
+    }));
+
+    renderSalesPage(receipts);
+
+    expect(await screen.findByText('ชำระออนไลน์ผ่าน Stripe')).toBeVisible();
+    expect(
+      screen.queryByRole('columnheader', { name: 'สาขา / เครื่อง' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('renders KPI summary cards with exact decimal totals, averages, and completion ratio', async () => {
     renderSalesPage();
 
@@ -173,7 +191,7 @@ describe('SalesPage standardized design and behavior', () => {
     expect(within(kpiRegion).getByText('100.0% ของทั้งหมด')).toBeVisible();
   });
 
-  it('filters by payment method tabs, supports resetting filters, and renders standardized table actions and pagination', async () => {
+  it('filters by payment method tabs, renders standardized table actions and pagination', async () => {
     renderSalesPage();
 
     expect(
@@ -188,16 +206,8 @@ describe('SalesPage standardized design and behavior', () => {
     expect(screen.getByRole('tab', { name: /โอนเงิน/ })).toBeVisible();
     expect(screen.getByRole('tab', { name: /คืนสินค้า/ })).toBeVisible();
 
-    // Cashier avatar and name
-    const cashierNames = screen.getAllByText('Thirawat Duangta');
-    expect(cashierNames).toHaveLength(3);
-    expect(cashierNames[0]).toHaveClass('sales-cashier-name');
-    expect(cashierNames[0].closest('.sales-cashier-cell')).toBeInTheDocument();
-    expect(
-      cashierNames[0]
-        .closest('.sales-cashier-cell')
-        ?.querySelector('.sales-cashier-avatar'),
-    ).toHaveTextContent('T');
+    expect(screen.queryByRole('columnheader', { name: 'สาขา / เครื่อง' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'แคชเชียร์' })).not.toBeInTheDocument();
     expect(screen.getByText('฿28.00')).toBeVisible();
     expect(screen.getByText('฿36.00')).toBeVisible();
     expect(screen.getByText('฿57.00')).toBeVisible();
@@ -211,32 +221,15 @@ describe('SalesPage standardized design and behavior', () => {
       '/sales/sale-1',
     );
 
-    // Filter by search and reset
-    const searchInput = screen.getByLabelText('ค้นหาเลขรายการ');
-    fireEvent.change(searchInput, { target: { value: 'SAL-75b94e59' } });
-    await waitFor(() =>
-      expect(mocks.request).toHaveBeenCalledWith(
-        expect.stringContaining('search=SAL-75b94e59'),
-        expect.anything(),
-      ),
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'ล้างตัวกรอง' }));
-    expect(searchInput).toHaveValue('');
-
     // Pagination summary
     expect(screen.getByText('แสดง 1 – 3 จาก 3 รายการ')).toBeVisible();
   });
 
-  it('translates KPI cards, filters, tabs, and table headers to English while keeping filter state', async () => {
+  it('translates sales history and KPI cards to English', async () => {
     renderSalesPage();
     expect(
       await screen.findByText('SAL-75b94e59-6859-490d-95ab-efb082b376b8'),
     ).toBeVisible();
-
-    fireEvent.change(screen.getByLabelText('ค้นหาเลขรายการ'), {
-      target: { value: 'SAL-75' },
-    });
 
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
 
@@ -245,9 +238,6 @@ describe('SalesPage standardized design and behavior', () => {
     ).toBeVisible();
     expect(screen.getByText('Total sales')).toBeVisible();
     expect(screen.getByText('Average per sale')).toBeVisible();
-    expect(screen.getByLabelText('Search transaction number')).toHaveValue(
-      'SAL-75',
-    );
   });
 
   it.each([true, false])(
@@ -412,54 +402,6 @@ describe('SalesPage standardized design and behavior', () => {
       }
     },
   );
-
-  it('resolves corrupted terminal names containing question marks using active terminals list', async () => {
-    mocks.request.mockImplementation(async (path: string) => {
-      if (path.includes('/pos/terminals')) {
-        return {
-          items: [
-            {
-              id: 'term-1',
-              branch_id: 'branch-main',
-              code: 'TERM-01',
-              name: 'เคาน์เตอร์แคชเชียร์ 1 (หน้าร้าน)',
-              stock_location_id: 'loc-1',
-              status: 'ACTIVE',
-              revision: 1,
-            },
-          ],
-          total: 1,
-          page: 1,
-          page_size: 100,
-        };
-      }
-      return {
-        items: [
-          {
-            ...sampleSales[0],
-            terminal_name:
-              '????????????????????????? 1 (??????????????????????????)',
-          },
-        ],
-        total: 1,
-        page: 1,
-        page_size: 10,
-      };
-    });
-
-    renderSalesPage();
-
-    const matches = await screen.findAllByText(
-      'เคาน์เตอร์แคชเชียร์ 1 (หน้าร้าน)',
-    );
-    expect(matches.length).toBeGreaterThanOrEqual(2);
-    expect(matches[1]).toBeVisible();
-    expect(
-      screen.queryByText(
-        '????????????????????????? 1 (??????????????????????????)',
-      ),
-    ).not.toBeInTheDocument();
-  });
 
   it('renders sale number with copy button and copies sale number to clipboard', async () => {
     const writeTextMock = vi.fn().mockResolvedValue(undefined);

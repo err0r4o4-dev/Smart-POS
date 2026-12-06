@@ -51,6 +51,13 @@ import {
 import { useShopCart } from './shop-cart';
 import { useShopFavorites } from './shop-favorites';
 import { tableCatalogPage, type TableCatalog } from './table-catalog';
+import { TableOrdersPanel } from '../restaurant/TableOrdersPanel';
+import {
+  readTableCart,
+  readTableOrders,
+  tableSessionScope,
+  writeTableCart,
+} from '../restaurant/table-session';
 import { ShopError, ShopPagination } from './shop-feedback';
 import {
   ShopCategorySheet,
@@ -126,7 +133,30 @@ export function ShopCatalog({
   const [searchParams, setSearchParams] = useSearchParams();
   const initialQuery = searchParams.get('q')?.trim() ?? '';
 
-  const cart = useShopCart(slug, table !== undefined);
+  // A table cart lives for this tab's visit, keyed by restaurant and table.
+  const tableScope =
+    table?.restaurantID && table.tableToken
+      ? tableSessionScope(table.restaurantID, table.tableToken)
+      : undefined;
+  const cart = useShopCart(
+    slug,
+    table !== undefined,
+    tableScope
+      ? {
+          read: () => readTableCart(tableScope),
+          write: (items) => writeTableCart(tableScope, items),
+        }
+      : undefined,
+  );
+  const [tableOrderCount, setTableOrderCount] = useState(() =>
+    tableScope ? readTableOrders(tableScope).length : 0,
+  );
+  const [showTableOrders, setShowTableOrders] = useState(
+    () =>
+      Boolean(tableScope) &&
+      searchParams.get('orders') === '1' &&
+      tableOrderCount > 0,
+  );
   const savedFavorites = useShopFavorites(slug);
   const [tableFavorites, setTableFavorites] = useState<Set<string>>(
     () => new Set(),
@@ -145,13 +175,20 @@ export function ShopCatalog({
   const closeTableCart = () => {
     returnFocus.current = true;
     setShowTableCart(false);
+    setShowTableOrders(false);
   };
+  const openTableOrders = () => {
+    if (tableScope) setTableOrderCount(readTableOrders(tableScope).length);
+    setShowTableCart(false);
+    setShowTableOrders(true);
+  };
+  const tableOverlay = showTableCart || showTableOrders;
   useEffect(() => {
-    if (!showTableCart && returnFocus.current) {
+    if (!tableOverlay && returnFocus.current) {
       returnFocus.current = false;
       catalogRef.current?.querySelector('h1')?.focus();
     }
-  }, [showTableCart]);
+  }, [tableOverlay]);
   const detailOpener = useRef<HTMLButtonElement | null>(null);
   const [addResult, setAddResult] = useState<{
     productName: string;
@@ -374,7 +411,7 @@ export function ShopCatalog({
       ? 'ดูรายการที่เลือก (' + cartItemCount + ')'
       : 'View Order (' + cartItemCount + ')';
   const content = (
-    <div className="shop-catalog" ref={catalogRef} hidden={showTableCart}>
+    <div className="shop-catalog" ref={catalogRef} hidden={tableOverlay}>
       <div
         role="status"
         aria-label={t('storefront.addProductResult')}
@@ -690,9 +727,21 @@ export function ShopCatalog({
       tableLabel={table.label}
       cart={{
         count: cartItemCount,
-        open: () => setShowTableCart(true),
+        open: () => {
+          setShowTableOrders(false);
+          setShowTableCart(true);
+        },
         expanded: showTableCart,
       }}
+      orders={
+        tableScope
+          ? {
+              count: tableOrderCount,
+              open: openTableOrders,
+              expanded: showTableOrders,
+            }
+          : undefined
+      }
     >
       {content}
       {showTableCart && (
@@ -701,9 +750,19 @@ export function ShopCatalog({
           update={cart.update}
           slug={table.slug}
           tableToken={table.tableToken}
+          restaurantID={table.restaurantID}
+          tableScope={tableScope}
           tableLabel={table.label}
           tableName={table.tableName}
           onBack={closeTableCart}
+          onOrderSent={openTableOrders}
+        />
+      )}
+      {showTableOrders && tableScope && (
+        <TableOrdersPanel
+          scope={tableScope}
+          tableLabel={table.tableName ?? table.label}
+          onOrderMore={closeTableCart}
         />
       )}
     </TableMenuLayout>

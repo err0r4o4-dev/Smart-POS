@@ -114,8 +114,15 @@ export const organization = defineMessages({
     setupAddressExample: 'เช่น 99/9 หมู่ 3 ถนน...',
     setupStoreDescription: 'คำอธิบายร้าน',
     setupAddStorefrontDraft: 'เตรียมข้อมูลหน้าร้านออนไลน์',
-    setupStorefrontDraftHelp: 'ไม่บังคับ ระบบจะบันทึกฉบับร่างเมื่อเปิดร้าน โดยยังไม่เผยแพร่หรือเปิดรับออเดอร์',
-    setupStorefrontInvalid: 'กรุณากรอกชื่อหน้าร้านและค่าจัดส่งเป็นจำนวนเงินที่ถูกต้อง',
+    setupStorefrontDraftHelp:
+      'ไม่บังคับ ระบบจะบันทึกฉบับร่างเมื่อเปิดร้าน โดยยังไม่เผยแพร่หรือเปิดร้าน',
+    setupOrderingHoursHelp:
+      'ไม่บังคับ ใช้กับออเดอร์ใหม่จากหน้าร้านออนไลน์และ QR โต๊ะ พนักงานยังขายผ่าน POS ได้',
+    setupAddOrderingHours: 'กำหนดช่วงเวลาเปิดร้านตอนนี้',
+    setupOrderingHoursInvalid:
+      'เพิ่มอย่างน้อยหนึ่งช่วงเวลา ใช้รูปแบบ HH:mm โดยเวลาเปิดต้องก่อนเวลาปิด และช่วงเวลาต้องไม่ซ้อนกัน',
+    setupStorefrontInvalid:
+      'กรุณากรอกชื่อหน้าร้านและค่าจัดส่งเป็นจำนวนเงินที่ถูกต้อง',
     setupDescriptionExample:
       'เช่น ร้านอาหารและคาเฟ่ อาหารไทย เครื่องดื่ม และเบเกอรี่',
     setupServiceModes: 'รูปแบบบริการ',
@@ -124,7 +131,7 @@ export const organization = defineMessages({
     setupDineInHint: 'รับลูกค้าที่โต๊ะ พร้อมเพิ่มชื่อโต๊ะด้านล่าง',
     setupTakeawayHint: 'ลูกค้ารับอาหารกลับ ไม่ต้องตั้งค่าโต๊ะ',
     setupPickupHint:
-      'ตั้งค่าให้ลูกค้าสั่งล่วงหน้าแล้วมารับเมื่ออาหารพร้อม การบันทึกยังไม่เปิดรับออเดอร์',
+      'ตั้งค่าให้ลูกค้าสั่งล่วงหน้าแล้วมารับเมื่ออาหารพร้อม การบันทึกยังไม่เปิดร้าน',
     setupDeliveryHint: 'จัดส่งอาหารให้ลูกค้า ไม่ต้องตั้งค่าโต๊ะ',
     setupDefaultZone: 'พื้นที่หลัก',
     setupDefaultZoneNumber: 'โซน {number}',
@@ -158,6 +165,7 @@ export const organization = defineMessages({
     setupCash: 'เงินสด',
     setupTransfer: 'โอนเงิน',
     setupAvailable: 'พร้อมใช้งาน',
+    setupCashRequired: 'เปิดใช้เสมอ ลูกค้าจ่ายตอนรับอาหารหรือที่โต๊ะ',
     setupPromptpayUnavailable: 'ยังไม่พร้อมใช้งาน · ยังไม่ได้เชื่อม Stripe',
     setupStripeConnect: 'เชื่อมบัญชี Stripe',
     setupStripeConnectPrompt:
@@ -234,6 +242,20 @@ export const organization = defineMessages({
     settingsSaving: 'กำลังบันทึก...',
     settingsSave: 'บันทึกการเปลี่ยนแปลง',
     settingsStoreInfo: 'ข้อมูลร้าน',
+    settingsPublicDescription: 'อธิบายร้าน',
+    settingsSaveStorefrontProfile: 'บันทึกข้อมูลหน้าร้าน',
+    settingsOpeningSchedule: 'ช่วงเวลาเปิดร้าน',
+    settingsOpeningScheduleHelp:
+      'ใช้กับออเดอร์ใหม่จากหน้าร้านออนไลน์และ QR โต๊ะ พนักงานยังขายผ่าน POS ได้',
+    settingsOpeningMode: 'วิธีเปิด–ปิดร้าน',
+    settingsOpeningManual: 'เปิด–ปิดเอง',
+    settingsOpeningAutomatic: 'เปิด–ปิดอัตโนมัติ',
+    settingsOrderingClosed: 'ปิดรับออเดอร์ออนไลน์และ QR โต๊ะ',
+    settingsOrderingOpen: 'เปิดรับออเดอร์ตามบริการที่เปิดใช้',
+    settingsOrderingModePending: 'ยังไม่ได้บันทึกโหมดเปิด–ปิดเอง',
+    settingsOpenStore: 'เปิดร้าน',
+    settingsCloseStore: 'ปิดร้าน',
+    settingsOpenAllDay: 'เปิด 24 ชั่วโมง',
     settingsStoreInfoDescription: 'ข้อมูลพื้นฐานของร้านอาหารที่แสดงในระบบ POS',
     settingsRestaurantName: 'ชื่อร้านอาหาร',
     settingsBusinessType: 'ประเภทธุรกิจ',
@@ -248,6 +270,10 @@ export const organization = defineMessages({
     settingsChangeLogo: 'เปลี่ยนโลโก้ร้าน',
     settingsRemove: 'ลบ',
     settingsAddress: 'ที่อยู่ร้าน',
+    settingsSetupAddressHelp: 'ที่อยู่ที่บันทึกไว้ตอนตั้งค่าร้าน',
+    settingsSetupAddressEmpty: 'ยังไม่ได้บันทึกที่อยู่ร้าน',
+    settingsSetupAddressUnavailable:
+      'โหลดที่อยู่ร้านไม่ได้ ลองโหลดข้อมูลอีกครั้งในส่วนบริการและการชำระเงิน',
     settingsStoreDescription: 'คำอธิบายร้าน',
     settingsServices: 'การให้บริการ',
     settingsServicesDescription: 'กำหนดรูปแบบการให้บริการของร้าน',
@@ -298,7 +324,7 @@ export const organization = defineMessages({
       'เปลี่ยนรอบตามเวลาปิดร้านที่ตั้งไว้ ไม่ล้างสต็อก ไม่ลบประวัติ และไม่ต้องรีเซ็ตตอน 00:00',
     settingsOfferings: 'บริการและการชำระเงิน',
     settingsOfferingsHelp:
-      'เปิดใช้เพิ่มได้ แต่ที่เปิดไว้แล้วปิดหรือแก้ไม่ได้ หากต้องการหยุดชั่วคราว ให้ใช้การพักรับออเดอร์',
+      'เปิดใช้เพิ่มได้ แต่ที่เปิดไว้แล้วปิดหรือแก้ไม่ได้ หากต้องการหยุดชั่วคราว ให้ใช้การปิดร้านชั่วคราว',
     settingsServiceModes: 'รูปแบบบริการ',
     settingsPaymentMethods: 'ช่องทางชำระเงิน',
     settingsOfferingOn: 'เปิดแล้ว',
@@ -308,6 +334,15 @@ export const organization = defineMessages({
       'เปิดใช้ {name} ใช่ไหม? เมื่อเปิดแล้วจะปิดหรือแก้ไขภายหลังไม่ได้',
     settingsPromptPayNeedsAccount:
       'ต้องเชื่อมบัญชีรับเงินให้พร้อมก่อนจึงจะเปิดพร้อมเพย์ได้',
+    settingsPayoutAccount: 'บัญชีรับเงิน',
+    settingsPayoutNotConnected: 'ยังไม่ได้เชื่อม',
+    settingsPayoutConnecting: 'ยังกรอกข้อมูลที่ Stripe ไม่ครบ',
+    settingsPayoutConnect: 'เชื่อมบัญชีรับเงิน',
+    settingsPayoutContinue: 'ดำเนินการต่อที่ Stripe',
+    settingsPayoutRecheck: 'ตรวจสถานะอีกครั้ง',
+    settingsPayoutChecking: 'กำลังตรวจสถานะ…',
+    settingsPayoutReadyHint:
+      'บัญชีพร้อมแล้ว กดเปิดใช้พร้อมเพย์ด้านล่างเมื่อพร้อมรับเงิน',
     settingsNeedsLaunch: 'แก้ไขได้หลังเปิดร้านแล้ว',
     settingsLocationTitle: 'ที่อยู่และตำแหน่งบนแผนที่',
     settingsLocationHelp:
@@ -524,7 +559,13 @@ export const organization = defineMessages({
     setupAddressExample: 'For example, 99/9 Moo 3, ...',
     setupStoreDescription: 'Store description',
     setupAddStorefrontDraft: 'Prepare online storefront details',
-    setupStorefrontDraftHelp: 'Optional. Launch saves a draft without publishing the storefront or accepting orders.',
+    setupStorefrontDraftHelp:
+      'Optional. Launch saves a draft without publishing the storefront or accepting orders.',
+    setupOrderingHoursHelp:
+      'Optional. Applies to new online and table QR orders. Staff can still sell through POS.',
+    setupAddOrderingHours: 'Set ordering hours now',
+    setupOrderingHoursInvalid:
+      'Add at least one window. Use HH:mm, close after opening, and avoid overlapping windows.',
     setupStorefrontInvalid: 'Enter a storefront name and a valid delivery fee.',
     setupDescriptionExample:
       'For example, a restaurant and cafe serving food and drinks',
@@ -568,6 +609,8 @@ export const organization = defineMessages({
     setupCash: 'Cash',
     setupTransfer: 'Bank transfer',
     setupAvailable: 'Available',
+    setupCashRequired:
+      'Always on. Customers pay on collection or at the table.',
     setupPromptpayUnavailable: 'Unavailable · Stripe not connected',
     setupStripeConnect: 'Connect Stripe account',
     setupStripeConnectPrompt:
@@ -648,6 +691,20 @@ export const organization = defineMessages({
     settingsSaving: 'Saving...',
     settingsSave: 'Save changes',
     settingsStoreInfo: 'Store information',
+    settingsPublicDescription: 'Store description',
+    settingsSaveStorefrontProfile: 'Save storefront profile',
+    settingsOpeningSchedule: 'Store opening hours',
+    settingsOpeningScheduleHelp:
+      'Applies to new online and table QR orders. Staff can still sell through POS.',
+    settingsOpeningMode: 'Opening mode',
+    settingsOpeningManual: 'Manual',
+    settingsOpeningAutomatic: 'Automatic',
+    settingsOrderingClosed: 'Closed for online and table QR orders',
+    settingsOrderingOpen: 'Accepting orders for enabled services',
+    settingsOrderingModePending: 'Manual mode has not been saved',
+    settingsOpenStore: 'Open store',
+    settingsCloseStore: 'Close store',
+    settingsOpenAllDay: 'Open 24 hours',
     settingsStoreInfoDescription: 'Basic restaurant details shown in the POS',
     settingsRestaurantName: 'Restaurant name',
     settingsBusinessType: 'Business type',
@@ -662,6 +719,10 @@ export const organization = defineMessages({
     settingsChangeLogo: 'Change store logo',
     settingsRemove: 'Remove',
     settingsAddress: 'Store address',
+    settingsSetupAddressHelp: 'Address saved during restaurant setup.',
+    settingsSetupAddressEmpty: 'No store address has been saved.',
+    settingsSetupAddressUnavailable:
+      'Could not load the address. Retry in Services and payments.',
     settingsStoreDescription: 'Store description',
     settingsServices: 'Services',
     settingsServicesDescription: 'Choose how your restaurant serves customers',
@@ -721,6 +782,15 @@ export const organization = defineMessages({
       'Turn on {name}? Once on, it cannot be turned off or changed later.',
     settingsPromptPayNeedsAccount:
       'Connect a ready payout account before turning on PromptPay.',
+    settingsPayoutAccount: 'Payout account',
+    settingsPayoutNotConnected: 'Not connected',
+    settingsPayoutConnecting: 'Stripe details are not complete yet',
+    settingsPayoutConnect: 'Connect payout account',
+    settingsPayoutContinue: 'Continue on Stripe',
+    settingsPayoutRecheck: 'Check status again',
+    settingsPayoutChecking: 'Checking status…',
+    settingsPayoutReadyHint:
+      'The account is ready. Turn on PromptPay below when you want to accept it.',
     settingsNeedsLaunch: 'Available after the restaurant opens',
     settingsLocationTitle: 'Address and map location',
     settingsLocationHelp:

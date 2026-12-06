@@ -85,6 +85,32 @@ func TestOrderTableContextValidation(t *testing.T) {
 	}
 }
 
+func TestTableOrderNeedsNoCustomerDetails(t *testing.T) {
+	base := OrderInput{Items: []ItemInput{{VariantID: "11111111-1111-4111-8111-111111111111", Quantity: "1.000"}}, QuoteID: strings.Repeat("a", 64), AccessToken: strings.Repeat("b", 64), TableToken: strings.Repeat("c", 64)}
+	for _, method := range []string{"", PaymentCash} {
+		input := base
+		input.PaymentMethod = method
+		if err := input.validate(); err != nil {
+			t.Fatalf("table order without name/phone (%q) rejected: %v", method, err)
+		}
+	}
+	// A malformed phone is still refused; only an omitted one is allowed.
+	bad := base
+	bad.ContactPhone = "x"
+	if err := bad.validate(); !errors.Is(err, ErrInput) {
+		t.Fatal("table order accepted a malformed phone")
+	}
+	// Ordinary pickup still requires the customer to identify themselves.
+	pickup := base
+	pickup.TableToken = ""
+	if err := pickup.validate(); !errors.Is(err, ErrInput) {
+		t.Fatal("pickup order accepted without name/phone")
+	}
+	if got := tableCustomerName("T1"); got != "โต๊ะ T1" {
+		t.Fatalf("table customer name = %q", got)
+	}
+}
+
 type nativeFallbackTx struct {
 	pgx.Tx
 	calls int

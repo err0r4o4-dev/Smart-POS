@@ -126,7 +126,7 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 		}))
 		tenant.Post("/products", func(writer http.ResponseWriter, request *http.Request) {
 			var input CreateInput
-			if !decodeLimited(writer, request, &input, (256<<10)+((maxMenuImageBytes+2)/3)*4) {
+			if !decodeLimited(writer, request, &input, maxMenuImageRequestBytes) {
 				return
 			}
 			result, err := service.CreateProduct(request.Context(), identity.SessionFromContext(request.Context()).User.ID, chi.URLParam(request, "id"), input)
@@ -136,9 +136,14 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 		tenant.Get("/products/{productId}", endpoint(200, func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 			return service.Product(ctx, user, org, chi.URLParam(request, "productId"))
 		}))
-		tenant.Patch("/products/{productId}", bodyEndpoint(200, func(ctx context.Context, user, org string, request *http.Request, input ProductInput) (Product, error) {
-			return service.UpdateProduct(ctx, user, org, chi.URLParam(request, "productId"), input)
-		}))
+		tenant.Patch("/products/{productId}", func(writer http.ResponseWriter, request *http.Request) {
+			var input UpdateInput
+			if !decodeLimited(writer, request, &input, maxMenuImageRequestBytes) {
+				return
+			}
+			result, err := service.UpdateProduct(request.Context(), identity.SessionFromContext(request.Context()).User.ID, chi.URLParam(request, "id"), chi.URLParam(request, "productId"), input)
+			respond(writer, request, result, err, 200)
+		})
 		tenant.Get("/products/{productId}/variants", endpoint(200, func(ctx context.Context, user, org string, request *http.Request) (any, error) {
 			item, err := service.Product(ctx, user, org, chi.URLParam(request, "productId"))
 			return item.Variants, err

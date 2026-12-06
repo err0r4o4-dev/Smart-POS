@@ -147,6 +147,8 @@ func (service *Service) SettlePrepaidOnlineOrder(ctx context.Context, user, org,
 	if current.ReviewRequired || (cartTotalScaled+shippingScaled != expectedTotalScaled) || current.Pricing.Discount != "0.00" {
 		return Checkout{}, ErrPrice
 	}
+	// The order total includes the frozen delivery fee; merchandise lines keep their original prices.
+	current.Pricing.Subtotal, current.Pricing.Total = total, total
 	items, err := json.Marshal(current.Items)
 	if err != nil {
 		return Checkout{}, err

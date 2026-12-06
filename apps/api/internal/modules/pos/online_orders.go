@@ -54,18 +54,19 @@ func (service *Service) ImportOnlineOrder(ctx context.Context, user, org, id str
 	if !uuidPattern.MatchString(id) {
 		return Cart{}, ErrInput
 	}
-	var status, branch, terminalID, location, policy string
+	var status, branch, terminalID, location, policy, method string
 	var revision int64
 	var expires time.Time
 	var cartID *string
-	err = tx.QueryRow(ctx, "SELECT status,branch_id::text,terminal_id::text,stock_location_id::text,revision,expires_at,cart_id::text,stock_policy FROM online_orders WHERE organization_id=$1 AND id=$2 FOR UPDATE", org, id).Scan(&status, &branch, &terminalID, &location, &revision, &expires, &cartID, &policy)
+	err = tx.QueryRow(ctx, "SELECT status,branch_id::text,terminal_id::text,stock_location_id::text,revision,expires_at,cart_id::text,stock_policy,payment_method FROM online_orders WHERE organization_id=$1 AND id=$2 FOR UPDATE", org, id).Scan(&status, &branch, &terminalID, &location, &revision, &expires, &cartID, &policy, &method)
 	if err = writeCheck(ctx, authorization, err); err != nil {
 		return Cart{}, err
 	}
 	if err = writeCheck(ctx, authorization, scope(ctx, tx, actor, org, branch, true)); err != nil {
 		return Cart{}, err
 	}
-	if status != "READY" {
+	// Cash orders settle at their frozen total through settle-cash, never a repriced cart.
+	if status != "READY" || method == "CASH" {
 		return Cart{}, ErrConflict
 	}
 	var paymentBacked bool
@@ -229,7 +230,9 @@ func completeOnlineOrder(ctx context.Context, tx pgx.Tx, user, org, cart, sale s
 	if err != nil {
 		return dbError(err)
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO online_order_events(organization_id,order_id,status,message,actor_id) VALUES($1,$2,'COMPLETED','รับชำระและบันทึกขายที่ร้านเรียบร้อยแล้ว',$3)", org, id, user); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO online_order_events(organization_id,order_id,status,message,actor_id)
+ SELECT organization_id,id,'COMPLETED',CASE fulfillment WHEN 'DELIVERY' THEN 'จัดส่งสำเร็จ' ELSE 'รับชำระและบันทึกขายที่ร้านเรียบร้อยแล้ว' END,$3
+ FROM online_orders WHERE organization_id=$1 AND id=$2`, org, id, user); err != nil {
 		return err
 	}
 	return organization.RecordAudit(ctx, tx, org, user, "online_order.completed", id)

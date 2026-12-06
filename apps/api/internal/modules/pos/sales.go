@@ -31,14 +31,19 @@ func settle(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org
 		return "", err
 	}
 	var revision int64
-	if err = tx.QueryRow(ctx, "SELECT cart_revision FROM pos_checkouts WHERE organization_id=$1 AND id=$2", org, item.ID).Scan(&revision); err != nil {
+	var cashOrder *string
+	if err = tx.QueryRow(ctx, "SELECT cart_revision,cash_order_id::text FROM pos_checkouts WHERE organization_id=$1 AND id=$2", org, item.ID).Scan(&revision, &cashOrder); err != nil {
 		return "", err
 	}
 	if cart.Status != "ACTIVE" || cart.Revision != revision {
 		return "", ErrConflict
 	}
-	if err = revalidate(ctx, tx, org, item); err != nil {
-		return "", err
+	// The cash-order checkout trigger verifies ordered lines, amounts and cart
+	// linkage on both insert and update. Live pricing would invalidate that evidence.
+	if cashOrder == nil {
+		if err = revalidate(ctx, tx, org, item); err != nil {
+			return "", err
+		}
 	}
 	if err = validateReward(ctx, tx, actor, org, item); err != nil {
 		return "", err
@@ -75,7 +80,7 @@ func settle(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org
 		if !current.Saleable {
 			return "", ErrConflict
 		}
-		if current.PriceChanged {
+		if current.PriceChanged && cashOrder == nil {
 			return "", ErrPrice
 		}
 		if cart.StockPolicy == "TRACKED" && !hasRecipe {
@@ -107,7 +112,7 @@ func settle(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org
   COALESCE(line->'selected_options','[]'::jsonb)
  FROM (SELECT (
   SELECT order_item.modifier_lines FROM pos_checkouts checkout
-  JOIN online_order_items order_item ON order_item.organization_id=checkout.organization_id AND order_item.order_id=checkout.prepaid_order_id
+  JOIN online_order_items order_item ON order_item.organization_id=checkout.organization_id AND order_item.order_id=COALESCE(checkout.prepaid_order_id,checkout.cash_order_id)
   WHERE checkout.organization_id=$1 AND checkout.id=$16 AND order_item.variant_id=$3
  ) AS modifier_lines) source
  LEFT JOIN LATERAL jsonb_array_elements(source.modifier_lines) AS configured(line) ON true`, org, sale, snapshot.VariantID, value.StockLocationID, item.BranchID, snapshot.ProductName, snapshot.VariantName, snapshot.SKU, snapshot.Barcode, snapshot.Unit, snapshot.Quantity, snapshot.UnitPrice, snapshot.LineTotal, snapshot.DiscountTotal, snapshot.BatchID, item.ID)
@@ -131,7 +136,7 @@ func settle(ctx context.Context, tx pgx.Tx, actor organization.Member, user, org
 	if _, err = tx.Exec(ctx, "INSERT INTO receipts(organization_id,sale_id) VALUES($1,$2)", org, sale); err != nil {
 		return "", dbError(err)
 	}
-	if item.Method == "CASH" {
+	if item.Method == "CASH" && cashOrder == nil {
 		_, err = tx.Exec(ctx, "UPDATE register_shifts SET cash_sales=cash_sales+$3::numeric,expected_cash=expected_cash+$3::numeric WHERE organization_id=$1 AND id=$2 AND status='OPEN'", org, item.ShiftID, external)
 		if err != nil {
 			return "", dbError(err)

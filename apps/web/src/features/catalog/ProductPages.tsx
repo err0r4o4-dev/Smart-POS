@@ -355,6 +355,29 @@ function PublishControl({
     </div>
   );
 }
+function productPhotoURL(orgID: string, productID: string, revision: number) {
+  return `/api/v1/organizations/${encodeURIComponent(orgID)}/products/${encodeURIComponent(productID)}/image?revision=${revision}`;
+}
+
+function ProductDetailsPhoto({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <span className="catalog-image catalog-image-large">
+      {src && !failed ? (
+        <img
+          className="menu-food-image"
+          src={src}
+          alt={name}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Package size={40} aria-hidden="true" />
+      )}
+    </span>
+  );
+}
+
 export function ProductDetailsPage() {
   const { t } = useLanguage();
 
@@ -364,6 +387,9 @@ export function ProductDetailsPage() {
   const query = useCatalogQuery<Product>(`/products/${id}`);
   const variants = query.data?.variants ?? [];
   const singleVariant = variants.length === 1 ? variants[0] : undefined;
+  const photoURL = query.data?.has_menu_image
+    ? productPhotoURL(catalog.orgID, query.data.id, query.data.revision)
+    : '';
   return (
     <div className="catalog-page menu-content-page">
       <CatalogHeader
@@ -389,17 +415,11 @@ export function ProductDetailsPage() {
         <>
           <Card>
             <div className="catalog-product-summary">
-              <span className="catalog-image catalog-image-large">
-                {query.data.has_menu_image ? (
-                  <img
-                    className="menu-food-image"
-                    src={`/api/v1/organizations/${encodeURIComponent(catalog.orgID)}/products/${encodeURIComponent(id)}/image`}
-                    alt={query.data.name}
-                  />
-                ) : (
-                  <Package size={40} aria-hidden="true" />
-                )}
-              </span>
+              <ProductDetailsPhoto
+                key={photoURL}
+                src={photoURL}
+                name={query.data.name}
+              />
               <div>
                 <h2>{query.data.name}</h2>
                 {query.data.description && <p>{query.data.description}</p>}
@@ -514,9 +534,16 @@ function ProductEditor({
     initial ? productInput(initial) : { ...blankProduct },
   );
   const [price, setPrice] = useState('');
+  const [hasSavedPhoto, setHasSavedPhoto] = useState(!!initial?.has_menu_image);
   const [imagePreview, setImagePreview] = useState('');
   const [imageError, setImageError] = useState('');
   const [preparingImage, setPreparingImage] = useState(false);
+  const photoHintID = useId();
+  const displayedPhoto =
+    imagePreview ||
+    (initial && hasSavedPhoto
+      ? productPhotoURL(catalog.orgID, initial.id, value.revision)
+      : '');
   const menuCode = useRef('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -586,15 +613,15 @@ function ProductEditor({
       product ??= await catalog.request<Product>(
         `/products${initial ? `/${initial.id}` : ''}`,
         initial ? 'PATCH' : 'POST',
-        initial
-          ? value
-          : {
-              ...value,
+        {
+          ...value,
+          ...(!initial && {
               variants: [
                 { ...variant, sku: menuCode.current, unit_id: undefined },
               ],
-              ...(imagePreview && { menu_image: imagePreview.split(',')[1] }),
-            },
+          }),
+          ...(imagePreview && { menu_image: imagePreview.split(',')[1] }),
+        },
       );
       if (withToppings) {
         setCreated(product);
@@ -625,6 +652,8 @@ function ProductEditor({
       await catalog.refresh();
       if (initial) {
         setValue(productInput(product));
+        setHasSavedPhoto(!!product.has_menu_image);
+        setImagePreview('');
         setSaved(true);
       } else if (dialogControls) {
         dialogControls.close(true);
@@ -691,8 +720,8 @@ function ProductEditor({
               archive={!!initial && catalog.tenant.can('catalog.archive')}
               creatingMenu={!initial}
             />
-            {!initial && (
-              <div className="tenant-form-grid">
+            <div className="tenant-form-grid">
+              {!initial && (
                 <label className="tenant-field">
                   {t('catalog.menuSellingPrice')}
                   <input
@@ -703,6 +732,7 @@ function ProductEditor({
                     required
                   />
                 </label>
+              )}
                 <div className="tenant-field">
                   <label className="tenant-field">
                     {t('catalog.foodPhoto')}
@@ -711,6 +741,7 @@ function ProductEditor({
                       accept="image/jpeg,image/png,image/webp"
                       disabled={busy || preparingImage}
                       aria-invalid={!!imageError}
+                      aria-describedby={photoHintID}
                       onChange={(event) => {
                         const input = event.currentTarget;
                         const file = input.files?.[0];
@@ -719,15 +750,15 @@ function ProductEditor({
                       }}
                     />
                   </label>
-                  <small>{t('catalog.foodPhotoHint')}</small>
+                  <small id={photoHintID}>{t('catalog.foodPhotoHint')}</small>
                   {preparingImage && (
                     <p role="status">{t('catalog.preparingFoodPhoto')}</p>
                   )}
                   {imageError && <CatalogError error={imageError} />}
-                  {imagePreview && (
+                  {displayedPhoto && (
                     <img
                       className="menu-food-photo-preview"
-                      src={imagePreview}
+                      src={displayedPhoto}
                       alt={t('catalog.foodPhotoPreview')}
                     />
                   )}
@@ -740,12 +771,11 @@ function ProductEditor({
                         setImageError('');
                       }}
                     >
-                      {t('catalog.removeFoodPhoto')}
+                      {t(initial ? 'catalog.discardFoodPhoto' : 'catalog.removeFoodPhoto')}
                     </Button>
                   )}
                 </div>
               </div>
-            )}
           </fieldset>
           {!initial && canSetToppings && (
             <fieldset

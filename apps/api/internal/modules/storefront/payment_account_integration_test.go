@@ -20,6 +20,7 @@ type fakeAccountGateway struct {
 	live     bool
 	account  stripe.ConnectedAccount
 	createOK bool
+	target   stripe.OnboardingReturn
 }
 
 func (gateway *fakeAccountGateway) Enabled() bool { return true }
@@ -33,10 +34,11 @@ func (gateway *fakeAccountGateway) CreateConnectedAccount(_ context.Context, org
 	}
 	return stripe.ConnectedAccount{ID: "acct_" + strings.ReplaceAll(org, "-", "")[:20]}, nil
 }
-func (gateway *fakeAccountGateway) AccountOnboardingLink(_ context.Context, account, _ string) (string, error) {
+func (gateway *fakeAccountGateway) AccountOnboardingLink(_ context.Context, account, _ string, target stripe.OnboardingReturn) (string, error) {
 	gateway.mu.Lock()
 	defer gateway.mu.Unlock()
 	gateway.links++
+	gateway.target = target
 	return "https://connect.stripe.com/setup/s/" + account + "/synthetic", nil
 }
 func (gateway *fakeAccountGateway) RetrieveConnectedAccount(_ context.Context, account string) (stripe.ConnectedAccount, error) {
@@ -52,26 +54,29 @@ func paymentAccountAcceptance(t *testing.T, ctx, guestCtx context.Context, organ
 	gateway := &fakeAccountGateway{createOK: true}
 	service := &restaurant.Service{Organization: organizations, Payments: gateway}
 
-	if _, err := service.StartPaymentAccountOnboarding(guestCtx, guest, org); !errors.Is(err, organization.ErrNotFound) && !errors.Is(err, organization.ErrDenied) {
+	if _, err := service.StartPaymentAccountOnboarding(guestCtx, guest, org, stripe.ReturnToSetup); !errors.Is(err, organization.ErrNotFound) && !errors.Is(err, organization.ErrDenied) {
 		t.Fatalf("foreign user started onboarding: %v", err)
 	}
 	disabled := &restaurant.Service{Organization: organizations}
-	if _, err := disabled.StartPaymentAccountOnboarding(ctx, owner, org); !errors.Is(err, restaurant.ErrPaymentsUnavailable) {
+	if _, err := disabled.StartPaymentAccountOnboarding(ctx, owner, org, stripe.ReturnToSetup); !errors.Is(err, restaurant.ErrPaymentsUnavailable) {
 		t.Fatalf("onboarding without a platform: %v", err)
 	}
 
 	gateway.createOK = false
-	if _, err := service.StartPaymentAccountOnboarding(ctx, owner, org); err == nil {
+	if _, err := service.StartPaymentAccountOnboarding(ctx, owner, org, stripe.ReturnToSetup); err == nil {
 		t.Fatal("failed account creation returned a link")
 	}
 	gateway.createOK = true
-	first, err := service.StartPaymentAccountOnboarding(ctx, owner, org)
+	first, err := service.StartPaymentAccountOnboarding(ctx, owner, org, stripe.ReturnToSetup)
 	if err != nil || !strings.HasPrefix(first, "https://connect.stripe.com/") {
 		t.Fatalf("onboarding link: %q %v", first, err)
 	}
-	second, err := service.StartPaymentAccountOnboarding(ctx, owner, org)
-	if err != nil || second == "" {
-		t.Fatalf("second onboarding link: %v", err)
+	second, err := service.StartPaymentAccountOnboarding(ctx, owner, org, stripe.ReturnToSettings)
+	if err != nil || second == "" || gateway.target != stripe.ReturnToSettings {
+		t.Fatalf("settings onboarding link: %v target=%q", err, gateway.target)
+	}
+	if _, err = service.StartPaymentAccountOnboarding(ctx, owner, org, stripe.OnboardingReturn("https://evil.test")); !errors.Is(err, restaurant.ErrInput) {
+		t.Fatalf("unknown return target accepted: %v", err)
 	}
 	if gateway.creates != 2 || gateway.links != 2 {
 		t.Fatalf("account creation must be reused after success: creates=%d links=%d", gateway.creates, gateway.links)
@@ -134,7 +139,7 @@ func paymentAccountAcceptance(t *testing.T, ctx, guestCtx context.Context, organ
 	if err != nil || !status.Disconnected || status.Ready {
 		t.Fatalf("disconnected status: %+v %v", status, err)
 	}
-	if _, err = service.StartPaymentAccountOnboarding(ctx, owner, org); !errors.Is(err, restaurant.ErrConflict) {
+	if _, err = service.StartPaymentAccountOnboarding(ctx, owner, org, stripe.ReturnToSetup); !errors.Is(err, restaurant.ErrConflict) {
 		t.Fatalf("disconnected account restarted onboarding: %v", err)
 	}
 	if _, err = service.SavePayments(ctx, owner, org, "c4733333-3333-4333-8333-333333333333", restaurant.SetupPaymentsInput{Cash: true, PromptPay: true}); !errors.Is(err, restaurant.ErrConflict) {

@@ -112,18 +112,36 @@ func (platform *Platform) CreateConnectedAccount(ctx context.Context, org string
 	return object.account("", org, platform.Live())
 }
 
+// OnboardingReturn names the SmartPOS page Stripe sends the owner back to. It is
+// an allowlisted page key, never a caller-supplied URL.
+type OnboardingReturn string
+
+const (
+	ReturnToSetup    OnboardingReturn = "setup"
+	ReturnToSettings OnboardingReturn = "settings"
+)
+
+var onboardingReturnPaths = map[OnboardingReturn]string{ReturnToSetup: "/setup", ReturnToSettings: "/settings"}
+
+// Valid reports whether the target is one of the allowlisted pages.
+func (target OnboardingReturn) Valid() bool {
+	_, ok := onboardingReturnPaths[target]
+	return ok
+}
+
 // AccountOnboardingLink returns a single-use Stripe-hosted onboarding URL. It is
 // never stored or logged; only an exact https connect.stripe.com URL is returned.
-func (platform *Platform) AccountOnboardingLink(ctx context.Context, account, org string) (string, error) {
+func (platform *Platform) AccountOnboardingLink(ctx context.Context, account, org string, target OnboardingReturn) (string, error) {
 	if !platform.Enabled() {
 		return "", ErrUnavailable
 	}
-	if !accountPattern.MatchString(account) || !uuidPattern.MatchString(org) {
+	page, ok := onboardingReturnPaths[target]
+	if !ok || !accountPattern.MatchString(account) || !uuidPattern.MatchString(org) {
 		return "", ErrInput
 	}
 	origin := platform.client.origin
 	form := url.Values{"account": {account}, "type": {"account_onboarding"},
-		"return_url": {origin + "/setup?stripe=return"}, "refresh_url": {origin + "/setup?stripe=refresh"}}
+		"return_url": {origin + page + "?stripe=return"}, "refresh_url": {origin + page + "?stripe=refresh"}}
 	var object struct {
 		Object string `json:"object"`
 		URL    string `json:"url"`

@@ -23,7 +23,7 @@ func (gateway unreachableGateway) CreateConnectedAccount(context.Context, string
 	gateway.t.Fatal("Stripe account created without MFA")
 	return stripe.ConnectedAccount{}, nil
 }
-func (gateway unreachableGateway) AccountOnboardingLink(context.Context, string, string) (string, error) {
+func (gateway unreachableGateway) AccountOnboardingLink(context.Context, string, string, stripe.OnboardingReturn) (string, error) {
 	gateway.t.Fatal("Stripe onboarding link issued without MFA")
 	return "", nil
 }
@@ -84,7 +84,7 @@ func verifyDraftSetupWithoutMFA(t *testing.T, ctx context.Context, pool, admin *
 	}
 	verifyDraftTableReplacement(t, primary, service, user, org)
 	before := setupBusinessSnapshot(t, ctx, pool, user, org)
-	if url, problem := service.StartPaymentAccountOnboarding(primary, user, org); !errors.Is(problem, identity.ErrMFARequired) || url != "" {
+	if url, problem := service.StartPaymentAccountOnboarding(primary, user, org, stripe.ReturnToSetup); !errors.Is(problem, identity.ErrMFARequired) || url != "" {
 		t.Fatalf("Stripe onboarding must require MFA: %v", problem)
 	}
 	if status, problem := service.RefreshPaymentAccount(primary, user, org); !errors.Is(problem, identity.ErrMFARequired) || !reflect.DeepEqual(status, restaurant.PaymentAccountStatus{}) {

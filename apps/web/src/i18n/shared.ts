@@ -82,6 +82,7 @@ export const shared = defineMessages({
     cash: 'เงินสด',
     qrManuallyVerified: 'QR — ยืนยันด้วยตนเอง',
     bankTransferManuallyVerified: 'โอนธนาคาร — ยืนยันด้วยตนเอง',
+    onlineStripePayment: 'ชำระออนไลน์ผ่าน Stripe',
     exchangeCreditNotNewFunds: 'เครดิตเปลี่ยนสินค้า — ไม่ใช่เงินรับใหม่',
     zeroNetTotalNoFundsCollected: 'ยอดสุทธิศูนย์ — ไม่มีการรับเงิน',
     invalidStoreModeDataCheckSystemSettings:
@@ -192,6 +193,7 @@ export const shared = defineMessages({
     cash: 'Cash',
     qrManuallyVerified: 'QR — manually verified',
     bankTransferManuallyVerified: 'Bank transfer — manually verified',
+    onlineStripePayment: 'Online payment via Stripe',
     exchangeCreditNotNewFunds: 'Exchange credit — not new funds',
     zeroNetTotalNoFundsCollected: 'Zero net total — no funds collected',
     invalidStoreModeDataCheckSystemSettings:

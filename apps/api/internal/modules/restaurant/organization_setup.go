@@ -252,8 +252,11 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 	if err = authorization.Recheck(ctx); err != nil {
 		return SetupState{}, err
 	}
-	if state.Completed && (operation != "complete" || input.(SetupCompleteInput).Storefront != nil) {
-		return SetupState{}, ErrConflict
+	if state.Completed {
+		complete, ok := input.(SetupCompleteInput)
+		if operation != "complete" || !ok || complete.Storefront != nil || complete.OrderingHours != nil {
+			return SetupState{}, ErrConflict
+		}
 	}
 	var tokens []IssuedTableQRToken
 	if !state.Completed {
@@ -307,7 +310,8 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 			if !state.Ready {
 				return SetupState{}, ErrConflict
 			}
-			if draft := input.(SetupCompleteInput).Storefront; draft != nil {
+			complete := input.(SetupCompleteInput)
+			if draft := complete.Storefront; draft != nil {
 				if state.HasStorefront {
 					return SetupState{}, ErrConflict
 				}
@@ -321,7 +325,12 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 					return SetupState{}, err
 				}
 			}
-			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET completed_at=now(),trial_ends_at=now()+interval '30 days' WHERE organization_id=$1 AND completed_at IS NULL", org)
+			if hours := complete.OrderingHours; hours != nil {
+				if err = saveSetupOrderingHours(ctx, authorization, user, org, *hours); err != nil {
+					return SetupState{}, err
+				}
+			}
+			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET cash_enabled=true,completed_at=now(),trial_ends_at=now()+interval '30 days' WHERE organization_id=$1 AND completed_at IS NULL", org)
 		default:
 			return SetupState{}, ErrInput
 		}

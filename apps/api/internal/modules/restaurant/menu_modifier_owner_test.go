@@ -367,12 +367,12 @@ func TestOwnerModifierReadPopulatedAndExpiredIsolated(t *testing.T) {
 				t.Fatal(err)
 			}
 			input := catalog.ProductInput{Name: "Catalog menu dish", CategoryID: &category, Status: "ACTIVE", Revision: productRev}
-			saved, err := catalogService.UpdateProduct(proof.Context, user, org, product, input)
+			saved, err := catalogService.UpdateProduct(proof.Context, user, org, product, catalog.UpdateInput{ProductInput: input})
 			if err != nil {
 				t.Fatal(err)
 			}
 			input.Revision, input.Description = saved.Revision, "Only the private description changed"
-			if _, err = catalogService.UpdateProduct(proof.Context, user, org, product, input); err != nil {
+			if _, err = catalogService.UpdateProduct(proof.Context, user, org, product, catalog.UpdateInput{ProductInput: input}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err = catalogService.SaveTaxonomy(proof.Context, user, org, "categories", category, catalog.TaxonomyInput{Name: "Catalog category", Revision: categoryRev}); err != nil {

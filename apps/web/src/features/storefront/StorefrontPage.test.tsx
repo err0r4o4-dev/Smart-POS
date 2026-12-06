@@ -94,7 +94,7 @@ it('renders a storefront directory with one or more published shops', async () =
       { slug: settings.slug, name: settings.name, accepting_orders: true },
       {
         slug: 'closed-shop',
-        name: 'ร้านปิดรับออเดอร์',
+        name: 'ร้านปิดอยู่',
         accepting_orders: false,
       },
     ]),
@@ -104,9 +104,9 @@ it('renders a storefront directory with one or more published shops', async () =
   expect(
     await screen.findByRole('heading', { name: settings.name }),
   ).toBeVisible();
-  expect(screen.getByText('ร้านปิดรับออเดอร์')).toBeVisible();
-  expect(screen.getByText('กำลังรับออเดอร์')).toBeVisible();
-  expect(screen.getByText('ปิดรับออเดอร์ชั่วคราว')).toBeVisible();
+  expect(screen.getByText('ร้านปิดอยู่')).toBeVisible();
+  expect(screen.getAllByText('เปิดร้าน').some((element) => element.tagName !== 'BUTTON')).toBe(true);
+  expect(screen.getByText('ปิดร้าน')).toBeVisible();
   expect(screen.getByRole('link', { name: settings.name })).toHaveAttribute(
     'href',
     `/shop/${settings.slug}`,
@@ -176,16 +176,17 @@ it.each([
   expect(document.querySelector('.storefront-shell')).toHaveClass(
     'shop-directory-shell',
   );
-  expect(screen.getByRole('contentinfo')).toHaveClass('shop-directory-footer');
+  const footer = screen.getByRole('contentinfo');
+  expect(footer).toHaveClass('shop-directory-footer');
   expect(
-    screen.getByRole('link', { name: 'เงื่อนไขการให้บริการ' }),
-  ).toBeVisible();
+    within(footer).getByRole('link', { name: 'คำถามที่พบบ่อย' }),
+  ).toHaveAttribute('href', '/faq');
   if (path.endsWith('/test-shop')) {
     expect(
       await screen.findByRole('heading', { level: 1, name: settings.name }),
     ).toBeVisible();
     expect(screen.getByText(settings.description)).toBeVisible();
-    expect(screen.getByText('กำลังรับออเดอร์')).toBeVisible();
+    expect(screen.getAllByText('เปิดร้าน').some((element) => element.tagName !== 'BUTTON')).toBe(true);
   } else {
     expect(
       screen.queryByRole('button', { name: 'เมนู' }),
@@ -712,7 +713,7 @@ describe('storefront reference layout', () => {
     );
     expect(within(hero).getByText('4.8')).toBeVisible();
     expect(within(hero).getByText('326 รีวิว')).toBeVisible();
-    expect(within(hero).getByText('กำลังรับออเดอร์')).toBeVisible();
+    expect(within(hero).getByText('เปิดร้าน')).toBeVisible();
   });
 
   it('falls back to the restaurant cover and hides ratings without a rating summary', async () => {
@@ -768,7 +769,7 @@ describe('storefront reference layout', () => {
       '10:00–20:30 น. (เวลาไทย)',
       'หยุดวันจันทร์',
       'ซีฟู้ด',
-      'ปิดรับออเดอร์ชั่วคราว',
+      'ปิดร้าน',
     ],
     [
       true,
@@ -817,7 +818,7 @@ describe('storefront reference layout', () => {
       false,
       'ข้อมูลร้าน',
       'เปิด 24 ชั่วโมงทุกวัน ไม่มีวันหยุด',
-      'ปิดรับออเดอร์ชั่วคราว',
+      'ปิดร้าน',
     ],
     [
       true,
@@ -994,45 +995,53 @@ it('toggles favorite on a product in grid and list view', async () => {
 });
 
 it('enriches a known pilot store with database rating, phone, hours and area-free pickup instructions', async () => {
-  fetchMock.mockImplementation(async (url: string) => {
-    if (url === '/api/v1/storefronts') return response([]);
-    if (url.includes('/products?'))
-      return response({ items: [product], total: 1, page: 1, page_size: 24 });
-    return response({
-      slug: 'market-kaprao-pa-prik',
-      name: 'ครัวป้าพริก',
-      description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
-      contact_phone: '',
-      pickup_instructions:
-        'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
-      delivery_enabled: false,
-      shipping_fee: '0.00',
-      published: true,
-      accepting_orders: false,
-      revision: 18,
-      rating_summary: { average_rating: 4.3, review_count: 3 },
-    });
+  vi.useFakeTimers({
+    shouldAdvanceTime: true,
+    now: new Date('2026-12-06T22:00:00+07:00'),
   });
-  view('/shop/market-kaprao-pa-prik');
-  const hero = await screen.findByRole('region', { name: 'ครัวป้าพริก' });
-  expect(within(hero).getByText('4.3')).toBeVisible();
-  expect(within(hero).getByText('3 รีวิว')).toBeVisible();
-  expect(within(hero).getByText(/รับออเดอร์/)).toBeVisible();
+  try {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/storefronts') return response([]);
+      if (url.includes('/products?'))
+        return response({ items: [product], total: 1, page: 1, page_size: 24 });
+      return response({
+        slug: 'market-kaprao-pa-prik',
+        name: 'ครัวป้าพริก',
+        description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
+        contact_phone: '',
+        pickup_instructions:
+          'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
+        delivery_enabled: false,
+        shipping_fee: '0.00',
+        published: true,
+        accepting_orders: false,
+        revision: 18,
+        rating_summary: { average_rating: 4.3, review_count: 3 },
+      });
+    });
+    view('/shop/market-kaprao-pa-prik');
+    const hero = await screen.findByRole('region', { name: 'ครัวป้าพริก' });
+    expect(within(hero).getByText('4.3')).toBeVisible();
+    expect(within(hero).getByText('3 รีวิว')).toBeVisible();
+    expect(within(hero).getByText('ปิดร้าน')).toBeVisible();
 
-  fireEvent.click(screen.getByRole('tab', { name: 'ข้อมูลร้าน' }));
-  const info = screen.getByRole('tabpanel', { name: 'ข้อมูลร้าน' });
-  expect(within(info).getByText('081-234-5601')).toBeVisible();
-  expect(
-    within(info).getByText(
-      'รับที่เคาน์เตอร์ร้านครัวป้าพริก แจ้งเลขออเดอร์ก่อนรับ',
-    ),
-  ).toBeVisible();
-  expect(within(info).queryByText(/ในซอยกระทะ/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'ข้อมูลร้าน' }));
+    const info = screen.getByRole('tabpanel', { name: 'ข้อมูลร้าน' });
+    expect(within(info).getByText('081-234-5601')).toBeVisible();
+    expect(
+      within(info).getByText(
+        'รับที่เคาน์เตอร์ร้านครัวป้าพริก แจ้งเลขออเดอร์ก่อนรับ',
+      ),
+    ).toBeVisible();
+    expect(within(info).queryByText(/ในซอยกระทะ/)).toBeNull();
 
-  fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
-  const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
-  expect(within(reviews).getByText('4.3')).toBeVisible();
-  expect(within(reviews).getByText('3 รีวิว')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
+    const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
+    expect(within(reviews).getByText('4.3')).toBeVisible();
+    expect(within(reviews).getByText('3 รีวิว')).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('initializes menu search from ?q= and records dish interactions for recommendations', async () => {

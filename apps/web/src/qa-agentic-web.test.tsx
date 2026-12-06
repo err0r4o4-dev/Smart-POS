@@ -174,8 +174,8 @@ function Probes() {
   const location = useLocation();
   const { state } = useAuth();
   return <>
-    <output aria-label="QA route">{location.pathname + location.search + location.hash}</output>
-    <output aria-label="QA session">{state.status}</output>
+    <span aria-label="QA route">{location.pathname + location.search + location.hash}</span>
+    <span aria-label="QA session">{state.status}</span>
   </>;
 }
 function mount(ui: ReactElement, options: { entry?: string; organizations?: boolean; storedLanguage?: boolean; browserRouter?: boolean } = {}) {
@@ -280,7 +280,7 @@ describe('WEB-01/02/03 storefront discovery — real page interactions', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'name' } });
     expect(screen.getByLabelText('QA route')).toHaveTextContent('sort=name');
     fireEvent.click(screen.getByRole('button', { name: 'Accepting orders', exact: true }));
-    expect(screen.getByRole('status')).toHaveTextContent(/no matching/i);
+    expect(screen.getByRole('status')).toHaveTextContent('No stores match your search');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters', exact: true }));
     expect(screen.getByRole('searchbox', { name: 'Search stores' })).toHaveValue('unmatched synthetic item');
     expect(screen.getByLabelText('QA route').textContent).not.toContain('filter=');
@@ -592,7 +592,7 @@ describe('WEB-21/22/23/24 QR, help, system, pricing and language', () => {
   it('WEB-21b a well-formed but unknown table QR is shown as invalid on 404', async () => {
     on('POST', '/api/v1/storefronts/table-qr/resolve', () => failure(404, 'NOT_FOUND'));
     route(<TableQRPage />, '/table/:restaurantId', `/table/${restaurantID}#${tableToken}`);
-    expect(await screen.findByRole('status')).toHaveTextContent('This QR code is unavailable.');
+    expect(await screen.findByText('This QR code is unavailable. Scan the latest code at your table or ask a staff member.')).toHaveAttribute('role', 'status');
     expect(requests('/api/v1/storefronts/table-qr/resolve', 'POST')).toHaveLength(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });

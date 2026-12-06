@@ -1,5 +1,5 @@
 import { render } from '../../test/render';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -32,16 +32,6 @@ vi.mock('../../lib/pos-api', async (original) => ({
   posRequest: mocks.request,
 }));
 
-const settings = {
-  branch_id: 'branch',
-  closing_time: '22:00',
-  timezone: 'Asia/Bangkok',
-  revision: 1,
-  period: {
-    start: '2026-11-02T22:00:00+07:00',
-    end: '2026-11-03T22:00:00+07:00',
-  },
-};
 function view(page: Parameters<typeof RestaurantPage>[0]['view']) {
   return render(
     <QueryClientProvider
@@ -67,45 +57,36 @@ beforeEach(() => {
   mocks.branch = 'branch';
 });
 
-it('saves the configured closing time with the current revision and no stock reset', async () => {
-  mocks.request.mockResolvedValue(settings);
+it('uses the unified settings without requesting the old branch closing time', async () => {
+  mocks.request.mockResolvedValue(null);
   view('settings');
-  const input = await screen.findByLabelText('เวลาปิดรอบวัน');
-  expect(input).toHaveValue('22:00');
-  expect(screen.getByText(/ไม่ล้างสต็อก/)).toBeInTheDocument();
-  fireEvent.change(input, { target: { value: '23:30' } });
-  fireEvent.click(screen.getByRole('button', { name: 'บันทึกเวลาปิดร้าน' }));
   await waitFor(() =>
     expect(mocks.request).toHaveBeenCalledWith(
       'org',
-      '/restaurant/settings',
-      expect.objectContaining({
-        method: 'PATCH',
-        csrf: 'csrf',
-        body: {
-          branch_id: 'branch',
-          closing_time: '23:30',
-          timezone: 'Asia/Bangkok',
-          revision: 1,
-        },
-      }),
+      '/storefront',
+      expect.anything(),
     ),
   );
+  expect(screen.queryByLabelText('เวลาปิดรอบวัน')).not.toBeInTheDocument();
+  expect(
+    mocks.request.mock.calls.some(([, route]) =>
+      route.startsWith('/restaurant/settings'),
+    ),
+  ).toBe(false);
 });
 
-it('shows a retry without fabricating settings after an API error', async () => {
-  mocks.request.mockRejectedValue(new ApiError(503, 'บริการไม่พร้อม'));
+it('shows an error and retries loading the storefront profile', async () => {
+  mocks.request.mockRejectedValueOnce(new ApiError(503, 'บริการไม่พร้อม'));
   view('settings');
-  const hours = await screen.findByRole('region', { name: 'เวลาทำการ' });
-  expect(await within(hours).findByRole('alert')).toHaveTextContent(
-    'บริการไม่พร้อม',
+  expect(await screen.findByRole('alert')).toHaveTextContent('บริการไม่พร้อม');
+  mocks.request.mockResolvedValue({
+    name: 'Public restaurant',
+    description: 'Store profile',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'ลองอีกครั้ง' }));
+  expect(await screen.findByLabelText('อธิบายร้าน')).toHaveValue(
+    'Store profile',
   );
-  expect(
-    screen.queryByRole('button', { name: 'บันทึกเวลาปิดร้าน' }),
-  ).not.toBeInTheDocument();
-  mocks.request.mockResolvedValue(settings);
-  fireEvent.click(within(hours).getByRole('button', { name: 'ลองอีกครั้ง' }));
-  expect(await screen.findByLabelText('เวลาปิดรอบวัน')).toHaveValue('22:00');
 });
 
 it('requires a branch before requesting restaurant data', () => {

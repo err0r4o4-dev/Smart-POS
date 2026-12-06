@@ -13,7 +13,7 @@ import { VariantEditor } from './ProductForm';
 import { ImportPage } from './ImportPage';
 import { LabelsPage } from './LabelsPage';
 import { TaxonomyPage } from './TaxonomyPage';
-import { ProductEditorPage, ProductsPage } from './ProductPages';
+import { ProductDetailsPage, ProductEditorPage, ProductsPage } from './ProductPages';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -422,6 +422,26 @@ const menuItem = {
     { id: 'variant-a', name: 'ปกติ', selling_price: '50.00', currency: 'THB' },
   ],
 };
+it('loads the saved revision of the product photo and falls back if it fails', () => {
+  mocks.query.mockReturnValue({
+    data: { ...menuItem, revision: 4, has_menu_image: true },
+    isPending: false,
+  });
+  mount(
+    <Routes>
+      <Route path="/menu/:id" element={<ProductDetailsPage />} />
+    </Routes>,
+    '/menu/product-a',
+  );
+  const photo = screen.getByRole('img', { name: menuItem.name });
+  expect(photo).toHaveAttribute(
+    'src',
+    '/api/v1/organizations/organization-a/products/product-a/image?revision=4',
+  );
+  fireEvent.error(photo);
+  expect(screen.queryByRole('img', { name: menuItem.name })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: menuItem.name })).toBeVisible();
+});
 it('sends a replacement photo when saving an existing menu item', async () => {
   const product = { ...menuItem, variants: [], has_menu_image: true };
   mocks.query.mockReturnValue({ data: product, isPending: false });
@@ -431,7 +451,10 @@ it('sends a replacement photo when saving an existing menu item', async () => {
     width: 10, height: 10, close,
   }));
   const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
-  canvas.mockReturnValue({ fillRect: vi.fn(), drawImage: vi.fn() });
+  canvas.mockReturnValue({
+    fillRect: vi.fn(),
+    drawImage: vi.fn(),
+  } as unknown as CanvasRenderingContext2D);
   const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL')
     .mockReturnValue('data:image/jpeg;base64,cGhvdG8=');
   try {

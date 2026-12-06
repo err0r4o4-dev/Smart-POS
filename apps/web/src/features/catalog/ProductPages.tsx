@@ -355,6 +355,29 @@ function PublishControl({
     </div>
   );
 }
+function productPhotoURL(orgID: string, productID: string, revision: number) {
+  return `/api/v1/organizations/${encodeURIComponent(orgID)}/products/${encodeURIComponent(productID)}/image?revision=${revision}`;
+}
+
+function ProductDetailsPhoto({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <span className="catalog-image catalog-image-large">
+      {src && !failed ? (
+        <img
+          className="menu-food-image"
+          src={src}
+          alt={name}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Package size={40} aria-hidden="true" />
+      )}
+    </span>
+  );
+}
+
 export function ProductDetailsPage() {
   const { t } = useLanguage();
 
@@ -364,6 +387,9 @@ export function ProductDetailsPage() {
   const query = useCatalogQuery<Product>(`/products/${id}`);
   const variants = query.data?.variants ?? [];
   const singleVariant = variants.length === 1 ? variants[0] : undefined;
+  const photoURL = query.data?.has_menu_image
+    ? productPhotoURL(catalog.orgID, query.data.id, query.data.revision)
+    : '';
   return (
     <div className="catalog-page menu-content-page">
       <CatalogHeader
@@ -389,17 +415,11 @@ export function ProductDetailsPage() {
         <>
           <Card>
             <div className="catalog-product-summary">
-              <span className="catalog-image catalog-image-large">
-                {query.data.has_menu_image ? (
-                  <img
-                    className="menu-food-image"
-                    src={`/api/v1/organizations/${encodeURIComponent(catalog.orgID)}/products/${encodeURIComponent(id)}/image`}
-                    alt={query.data.name}
-                  />
-                ) : (
-                  <Package size={40} aria-hidden="true" />
-                )}
-              </span>
+              <ProductDetailsPhoto
+                key={photoURL}
+                src={photoURL}
+                name={query.data.name}
+              />
               <div>
                 <h2>{query.data.name}</h2>
                 {query.data.description && <p>{query.data.description}</p>}
@@ -522,7 +542,7 @@ function ProductEditor({
   const displayedPhoto =
     imagePreview ||
     (initial && hasSavedPhoto
-      ? `/api/v1/organizations/${encodeURIComponent(catalog.orgID)}/products/${encodeURIComponent(initial.id)}/image?revision=${value.revision}`
+      ? productPhotoURL(catalog.orgID, initial.id, value.revision)
       : '');
   const menuCode = useRef('');
   const [busy, setBusy] = useState(false);

@@ -19574,6 +19574,14 @@ components:
                   type: string,
                   pattern: '^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$',
                 }
+        manual_mode:
+          type: boolean
+          default: false
+          description: Bypass weekly hours for new online and table QR orders. Global and per-service pauses still apply.
+        managed_hours:
+          type: boolean
+          default: false
+          description: Apply this configuration to storefront quotes and new public orders.
         global_pause: { type: boolean }
         dine_in_paused: { type: boolean }
         takeaway_paused: { type: boolean }

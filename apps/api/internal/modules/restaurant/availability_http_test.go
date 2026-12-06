@@ -19,6 +19,10 @@ func TestAvailabilityReplacementRequiresAllFields(t *testing.T) {
 	if err != nil || !value.PickupPaused || value.GlobalPause || value.WeeklyWindows == nil || value.Revision != 0 {
 		t.Fatalf("valid replacement: %+v, %v", value, err)
 	}
+	value, err = parse(strings.Replace(valid, `"revision":0`, `"revision":0,"manual_mode":true`, 1))
+	if err != nil || !value.ManualMode {
+		t.Fatalf("manual replacement: %+v, %v", value, err)
+	}
 	for _, body := range []string{
 		strings.Replace(valid, `,"revision":0`, "", 1),
 		strings.Replace(valid, `"global_pause":false`, `"global_pause":null`, 1),

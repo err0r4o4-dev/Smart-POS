@@ -22,17 +22,19 @@ export function SetupLocationPicker({
   value,
   onChange,
   onMapStatusChange,
+  deferMap = false,
 }: {
   value?: SetupLocation;
   onChange: (value: SetupLocation) => void;
   onMapStatusChange?: (status: LocationMapStatus) => void;
+  deferMap?: boolean;
 }) {
   const { t } = useLanguage();
   const [latitude, setLatitude] = useState(value ? String(value.latitude) : '');
   const [longitude, setLongitude] = useState(
     value ? String(value.longitude) : '',
   );
-  const enabled = true;
+  const [enabled, setEnabled] = useState(!deferMap);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -330,6 +332,19 @@ export function SetupLocationPicker({
   return (
     <section className="setup-location">
       <p>{t('organization.locationPrivacy')}</p>
+      {deferMap && (
+        <Button
+          type="button"
+          aria-expanded={enabled}
+          onClick={() => setEnabled(!enabled)}
+        >
+          {t(
+            enabled
+              ? 'organization.locationCloseMap'
+              : 'organization.locationLoadMap',
+          )}
+        </Button>
+      )}
       {import.meta.env.VITE_LOCATION_SEARCH_URL && (
         <div className="setup-form-grid">
           <label className="tenant-field setup-field">

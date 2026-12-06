@@ -11,6 +11,7 @@ import (
 	"smartpos/api/internal/modules/pricing"
 	"smartpos/api/internal/modules/restaurant"
 	"strings"
+	"time"
 )
 
 func product(ctx context.Context, tx pgx.Tx, org string, shop Settings, id string) (Product, error) {
@@ -345,6 +346,17 @@ func quoteForTable(ctx context.Context, tx pgx.Tx, org string, shop Settings, in
 	tableID, tableCode, err := dineInTable(ctx, tx, org, shop.BranchID, input.TableToken)
 	if err != nil {
 		return Quote{}, "", err
+	}
+	mode := fulfillmentMode(input.Fulfillment)
+	if tableID != "" {
+		mode = "DINE_IN"
+	}
+	allowed, err := restaurant.AllowsManagedPublicOrder(ctx, tx, org, mode, time.Now())
+	if err != nil {
+		return Quote{}, "", err
+	}
+	if !allowed {
+		return Quote{}, "", ErrClosed
 	}
 	result, err := quote(ctx, tx, org, shop, input.Items, input.Fulfillment)
 	if err != nil {

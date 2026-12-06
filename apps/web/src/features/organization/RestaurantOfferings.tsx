@@ -1,18 +1,18 @@
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CreditCard, Lock } from 'lucide-react';
 import { useLanguage } from '../../app/language';
 import type { TranslationKey } from '../../i18n';
 import { ErrorState, Loading } from '../../components/ui/primitives';
 import { ApiError } from '../../lib/api';
 import { MFARequiredState } from './MFARequiredState';
-import { SetupLocationPicker } from './SetupLocationPicker';
+import {
+  restaurantSettingsSetupKey,
+  useRestaurantSettingsSetup,
+} from './restaurant-settings-setup';
 import {
   addRestaurantPayments,
   addRestaurantServices,
-  getSetup,
-  saveRestaurantProfile,
-  type SetupLocation,
   type SetupState,
 } from './setup-api';
 
@@ -32,32 +32,26 @@ const payments: Array<[PaymentKey, TranslationKey]> = [
 ];
 
 /**
- * Post-launch services, payment methods and confirmed location. Services and
+ * Post-launch services, payment methods and saved address. Services and
  * methods are add-only: anything already on is shown locked.
  */
 export function RestaurantOfferings({
   user,
   organization,
   csrf,
+  children,
 }: {
   user: string;
   organization: string;
   csrf: string;
+  children?: ReactNode;
 }) {
   const { t, localize } = useLanguage();
   const client = useQueryClient();
-  const key = ['tenant', user, organization, 'restaurant-setup', 'offerings'];
-  const setup = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) =>
-      getSetup({ organizationID: organization, branchID: '' }, signal),
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
+  const setup = useRestaurantSettingsSetup(user, organization);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState('');
-  const [location, setLocation] = useState<SetupLocation>();
 
   const state = setup.data;
   const modes = state?.services?.service_modes;
@@ -74,7 +68,7 @@ export function RestaurantOfferings({
     setNotice('');
     try {
       const next = await write(state.revision);
-      client.setQueryData(key, next);
+      client.setQueryData(restaurantSettingsSetupKey(user, organization), next);
       setNotice(label);
     } catch (failure) {
       setError(failure);
@@ -104,8 +98,6 @@ export function RestaurantOfferings({
     );
   }
 
-  const profile = state?.profile?.organization;
-  const currentLocation = location ?? state?.profile?.location;
   const requiresMFA =
     error instanceof ApiError && error.code === 'MFA_REQUIRED';
 
@@ -146,6 +138,7 @@ export function RestaurantOfferings({
 
   return (
     <>
+      {children}
       <section className="settings-card" aria-labelledby="offerings-title">
         <header className="settings-card-header">
           <div className="settings-card-icon" aria-hidden="true">
@@ -205,50 +198,6 @@ export function RestaurantOfferings({
           )}
         </div>
       </section>
-      {state?.complete && profile && (
-        <section className="settings-card" aria-labelledby="location-title">
-          <header className="settings-card-header">
-            <div>
-              <h2 id="location-title" className="settings-card-title">
-                {t('organization.settingsLocationTitle')}
-              </h2>
-              <p className="settings-card-subtitle">
-                {t('organization.settingsLocationHelp')}
-              </p>
-            </div>
-          </header>
-          <div className="settings-card-body">
-            <SetupLocationPicker
-              value={currentLocation}
-              onChange={setLocation}
-            />
-            <button
-              type="button"
-              className="settings-btn-primary"
-              disabled={!editable || Boolean(busy) || !location?.confirmed}
-              onClick={() =>
-                location?.confirmed &&
-                void run(t('organization.settingsLocationSaved'), (revision) =>
-                  saveRestaurantProfile(
-                    organization,
-                    {
-                      revision,
-                      name: profile.name,
-                      contact_email: profile.contact_email,
-                      contact_phone: profile.contact_phone,
-                      address: location.address,
-                      location,
-                    },
-                    csrf,
-                  ),
-                ).then(() => setLocation(undefined))
-              }
-            >
-              {t('organization.settingsSaveLocation')}
-            </button>
-          </div>
-        </section>
-      )}
       {notice && (
         <div className="settings-toast settings-toast-success" role="status">
           <CheckCircle2 size={18} aria-hidden="true" />

@@ -6,6 +6,30 @@ import (
 	"time"
 )
 
+func TestManualOrderingUsesPauseInsteadOfWeeklyHours(t *testing.T) {
+	settings := AvailabilitySettings{Timezone: "Asia/Bangkok", ManualMode: true}
+	at := time.Date(2026, 12, 7, 14, 0, 0, 0, time.UTC)
+	enabled := orderingModes{pickup: true, dineIn: true}
+	for _, mode := range []orderingMode{modePickup, modeDineIn} {
+		if got, err := settings.evaluateAdmission(at, mode, true, enabled); got != "" || err != nil {
+			t.Fatalf("open/manual %s: %s, %v", mode, got, err)
+		}
+	}
+	settings.PickupPaused = true
+	if got, err := settings.evaluateAdmission(at, modePickup, true, enabled); got != admissionPaused || err != nil {
+		t.Fatalf("service pause in manual mode: %s, %v", got, err)
+	}
+	settings.GlobalPause = true
+	if got, err := settings.evaluateAdmission(at, modeDineIn, true, enabled); got != admissionPaused || err != nil {
+		t.Fatalf("closed/manual: %s, %v", got, err)
+	}
+	settings.GlobalPause = false
+	settings.ManualMode = false
+	if got, err := settings.evaluateAdmission(at, modeDineIn, true, enabled); got != admissionOutsideHours || err != nil {
+		t.Fatalf("automatic without hours: %s, %v", got, err)
+	}
+}
+
 func TestOrderingScheduleUsesRestaurantLocalTime(t *testing.T) {
 	schedule, err := newOrderingSchedule("Asia/Bangkok", []orderingWindow{
 		{7, "22:00", "24:00"},

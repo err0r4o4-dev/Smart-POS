@@ -50,6 +50,28 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it('keeps the settings map and GPS off until explicitly requested', async () => {
+  leafletMock.map.mockClear();
+  leafletMock.tileLayer.mockClear();
+  const gps = vi.fn();
+  const fetcher = vi.fn().mockResolvedValue({ ok: false });
+  vi.stubGlobal('fetch', fetcher);
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    geolocation: { getCurrentPosition: gps },
+  });
+  renderInEnglish(<SetupLocationPicker deferMap onChange={vi.fn()} />);
+  expect(screen.getByLabelText(/House number/i)).toBeInTheDocument();
+  expect(screen.queryByLabelText('Store location map')).not.toBeInTheDocument();
+  expect(leafletMock.map).not.toHaveBeenCalled();
+  expect(gps).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Open map' }));
+  await waitFor(() => expect(leafletMock.tileLayer).toHaveBeenCalledTimes(1));
+  expect(gps).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Use current location' }));
+  expect(gps).toHaveBeenCalledTimes(1);
+});
+
 it('searches only on request and rejects empty provider coordinates', async () => {
   vi.stubEnv('VITE_LOCATION_SEARCH_URL', 'https://search.example.test/search');
   const fetcher = vi.fn().mockResolvedValue({

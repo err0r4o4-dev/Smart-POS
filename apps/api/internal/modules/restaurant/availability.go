@@ -45,6 +45,7 @@ type minuteInterval struct {
 type orderingSchedule struct {
 	location *time.Location
 	windows  [7][]minuteInterval
+	manual   bool
 }
 
 func newOrderingSchedule(timezone string, windows []orderingWindow) (orderingSchedule, error) {
@@ -89,6 +90,9 @@ func minuteOfDay(value string) int {
 func (s orderingSchedule) openAt(at time.Time) bool {
 	if s.location == nil || at.IsZero() {
 		return false
+	}
+	if s.manual {
+		return true
 	}
 	local := at.In(s.location)
 	day := (int(local.Weekday()) + 6) % 7

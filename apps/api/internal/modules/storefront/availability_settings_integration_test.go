@@ -649,6 +649,41 @@ func verifyAvailabilitySettings(t *testing.T, ctx, guestCtx context.Context, ser
 	})
 }
 
+func verifyManualAvailabilityPersistence(t *testing.T, ctx context.Context, service *restaurant.Service, owner, org string) {
+	t.Helper()
+	original, err := service.AvailabilitySettings(ctx, owner, org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manual := original
+	manual.ManualMode = true
+	manual.ManagedHours = true
+	manual.GlobalPause = true
+	saved, err := service.SaveAvailabilitySettings(ctx, owner, org, manual)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		original.Revision = saved.Revision
+		if _, err := service.SaveAvailabilitySettings(ctx, owner, org, original); err != nil {
+			t.Errorf("restore automatic availability fixture: %v", err)
+		}
+	})
+	read, err := service.AvailabilitySettings(ctx, owner, org)
+	if err != nil || !read.ManualMode || !read.ManagedHours || !read.GlobalPause ||
+		!reflect.DeepEqual(read.WeeklyWindows, original.WeeklyWindows) || read.Revision != original.Revision+1 {
+		t.Fatalf("persisted manual availability: %+v, %v", read, err)
+	}
+	tx, _, err := service.Organization.Authorized(ctx, owner, org, "organization.read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if allowed, err := restaurant.AllowsManagedPublicOrder(ctx, tx, org, "PICKUP", time.Now()); allowed || err != nil {
+		t.Fatalf("paused managed public ordering: allowed=%t, %v", allowed, err)
+	}
+}
+
 func verifyAvailabilityAdmissionRace(t *testing.T, ctx context.Context, service *restaurant.Service, owner, org string) {
 	t.Helper()
 	pool := service.Organization.Pool

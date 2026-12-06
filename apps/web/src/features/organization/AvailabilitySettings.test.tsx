@@ -14,6 +14,93 @@ vi.mock('./availability-api', async (importOriginal) => ({
   saveRestaurantAvailability: requests.save,
 }));
 
+it('switches to manual hours without dropping the automatic schedule', async () => {
+  const initial = {
+    timezone: 'Asia/Bangkok',
+    weekly_windows: [{ weekday: 1, start: '09:00', end: '17:00' }],
+    global_pause: false,
+    dine_in_paused: false,
+    takeaway_paused: false,
+    pickup_paused: false,
+    delivery_paused: false,
+    revision: 1,
+  };
+  requests.get.mockResolvedValue(initial);
+  requests.save.mockClear().mockResolvedValue({
+    ...initial,
+    manual_mode: true,
+    global_pause: true,
+    revision: 2,
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AvailabilitySettings
+        user="owner"
+        organization="restaurant"
+        csrf="csrf"
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('radio', { name: 'เปิด–ปิดเอง' }));
+  expect(screen.queryByDisplayValue('09:00')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'ปิดร้าน' }));
+  await vi.waitFor(() =>
+    expect(requests.save).toHaveBeenCalledWith(
+      'restaurant',
+      {
+        ...initial,
+        managed_hours: true,
+        manual_mode: true,
+        global_pause: true,
+      },
+      'csrf',
+    ),
+  );
+});
+
+it('saves matching open and close times as one full day', async () => {
+  const initial = {
+    timezone: 'Asia/Bangkok',
+    weekly_windows: [{ weekday: 1, start: '09:00', end: '17:00' }],
+    global_pause: false,
+    dine_in_paused: false,
+    takeaway_paused: false,
+    pickup_paused: false,
+    delivery_paused: false,
+    revision: 1,
+  };
+  const allDay = [{ weekday: 1, start: '00:00', end: '24:00' }];
+  requests.get.mockResolvedValue(initial);
+  requests.save
+    .mockClear()
+    .mockResolvedValue({ ...initial, weekly_windows: allDay, revision: 2 });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AvailabilitySettings
+        user="owner"
+        organization="restaurant"
+        csrf="csrf"
+      />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(await screen.findByDisplayValue('17:00'), {
+    target: { value: '09:00' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'บันทึกเวลาและการพัก' }));
+  await vi.waitFor(() =>
+    expect(requests.save).toHaveBeenCalledWith(
+      'restaurant',
+      { ...initial, managed_hours: true, weekly_windows: allDay },
+      'csrf',
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(
+      screen.getByRole('checkbox', { name: 'เปิด 24 ชั่วโมง' }),
+    ).toBeChecked(),
+  );
+});
+
 it('does not restore removed tenant data when an old save finishes', async () => {
   const settings: RestaurantAvailability = {
     timezone: 'Asia/Bangkok',
@@ -103,7 +190,7 @@ it('links to MFA in a new tab and keeps edits for an explicit retry', async () =
   );
   expect(requests.save).toHaveBeenLastCalledWith(
     'restaurant',
-    { ...settings, pickup_paused: true },
+    { ...settings, managed_hours: true, pickup_paused: true },
     'csrf',
   );
 });
@@ -143,7 +230,7 @@ it('saves Pickup separately and reloads a stale edit only on request', async () 
   expect(save).toBeDisabled();
   expect(requests.save).toHaveBeenCalledWith(
     'restaurant',
-    { ...initial, pickup_paused: true },
+    { ...initial, managed_hours: true, pickup_paused: true },
     'csrf',
   );
   requests.get.mockResolvedValue({
@@ -170,7 +257,13 @@ it('saves Pickup separately and reloads a stale edit only on request', async () 
   );
   expect(requests.save).toHaveBeenLastCalledWith(
     'restaurant',
-    { ...initial, revision: 2, global_pause: true, pickup_paused: true },
+    {
+      ...initial,
+      managed_hours: true,
+      revision: 2,
+      global_pause: true,
+      pickup_paused: true,
+    },
     'csrf',
   );
 });

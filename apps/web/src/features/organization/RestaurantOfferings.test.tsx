@@ -163,5 +163,18 @@ it('shows options read-only before the restaurant opens', async () => {
   expect(
     screen.getByRole('button', { name: 'Turn on Delivery' }),
   ).toBeDisabled();
+});
+
+it('keeps services and payments separate from store address settings', async () => {
+  view();
+  await screen.findByRole('button', { name: 'Turn on Delivery' });
+  expect(
+    screen.queryByRole('heading', { name: 'Store address' }),
+  ).not.toBeInTheDocument();
   expect(screen.queryByTestId('location-picker')).not.toBeInTheDocument();
+  expect(api.profile).not.toHaveBeenCalled();
+  expect(api.get).toHaveBeenCalledWith(
+    { organizationID: 'org', branchID: '' },
+    expect.any(AbortSignal),
+  );
 });

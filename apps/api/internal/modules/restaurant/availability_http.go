@@ -4,6 +4,8 @@ import "net/http"
 
 func decodeAvailabilitySettings(request *http.Request) (AvailabilitySettings, error) {
 	var input struct {
+		ManualMode     bool                  `json:"manual_mode"`
+		ManagedHours   bool                  `json:"managed_hours"`
 		Timezone       *string               `json:"timezone"`
 		WeeklyWindows  *[]AvailabilityWindow `json:"weekly_windows"`
 		GlobalPause    *bool                 `json:"global_pause"`
@@ -22,7 +24,9 @@ func decodeAvailabilitySettings(request *http.Request) (AvailabilitySettings, er
 		return AvailabilitySettings{}, ErrInput
 	}
 	return AvailabilitySettings{
-		Timezone: *input.Timezone, WeeklyWindows: *input.WeeklyWindows, GlobalPause: *input.GlobalPause,
+		ManualMode:   input.ManualMode,
+		ManagedHours: input.ManagedHours,
+		Timezone:     *input.Timezone, WeeklyWindows: *input.WeeklyWindows, GlobalPause: *input.GlobalPause,
 		DineInPaused: *input.DineInPaused, TakeawayPaused: *input.TakeawayPaused, PickupPaused: *input.PickupPaused,
 		DeliveryPaused: *input.DeliveryPaused, Revision: *input.Revision,
 	}, nil

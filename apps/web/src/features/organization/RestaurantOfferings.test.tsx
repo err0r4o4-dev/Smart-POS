@@ -197,6 +197,40 @@ it('shows a submitted account as under review with a way to continue', async () 
   ).toBeInTheDocument();
 });
 
+it('rechecks a submitted account on demand without turning PromptPay on', async () => {
+  api.get
+    .mockResolvedValueOnce({
+      ...launched,
+      payment_account: {
+        ...notConnected,
+        connected: true,
+        details_submitted: true,
+      },
+    })
+    .mockResolvedValue({
+      ...launched,
+      capabilities: { cardPayments: false, promptPay: true },
+      payment_account: readyAccount,
+    });
+  api.refresh.mockResolvedValue(readyAccount);
+  view();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Check status again' }),
+  );
+  await waitFor(() =>
+    expect(api.refresh).toHaveBeenCalledWith(
+      { organizationID: 'org', branchID: '' },
+      'csrf',
+    ),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Turn on PromptPay QR' }),
+    ).toBeEnabled(),
+  );
+  expect(api.payments).not.toHaveBeenCalled();
+});
+
 it('does not offer reconnecting a disconnected account', async () => {
   api.get.mockResolvedValue({
     ...launched,
@@ -279,17 +313,23 @@ it('does nothing when the owner cancels the confirmation', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(false);
   view();
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Turn on Bank transfer' }),
+    await screen.findByRole('button', { name: 'Turn on Delivery' }),
   );
-  expect(api.payments).not.toHaveBeenCalled();
+  expect(api.services).not.toHaveBeenCalled();
+});
+
+it('no longer offers bank transfer as a payment method', async () => {
+  view();
+  await screen.findByRole('button', { name: 'Turn on Delivery' });
+  expect(screen.queryByText('Bank transfer')).not.toBeInTheDocument();
 });
 
 it('keeps the list and reloads after a stale revision', async () => {
   vi.spyOn(window, 'confirm').mockReturnValue(true);
-  api.payments.mockRejectedValue(new ApiError(409, 'Data changed'));
+  api.services.mockRejectedValue(new ApiError(409, 'Data changed'));
   view();
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Turn on Bank transfer' }),
+    await screen.findByRole('button', { name: 'Turn on Delivery' }),
   );
   expect(await screen.findByRole('alert')).toHaveTextContent('Data changed');
   await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));

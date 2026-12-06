@@ -995,45 +995,53 @@ it('toggles favorite on a product in grid and list view', async () => {
 });
 
 it('enriches a known pilot store with database rating, phone, hours and area-free pickup instructions', async () => {
-  fetchMock.mockImplementation(async (url: string) => {
-    if (url === '/api/v1/storefronts') return response([]);
-    if (url.includes('/products?'))
-      return response({ items: [product], total: 1, page: 1, page_size: 24 });
-    return response({
-      slug: 'market-kaprao-pa-prik',
-      name: 'ครัวป้าพริก',
-      description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
-      contact_phone: '',
-      pickup_instructions:
-        'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
-      delivery_enabled: false,
-      shipping_fee: '0.00',
-      published: true,
-      accepting_orders: false,
-      revision: 18,
-      rating_summary: { average_rating: 4.3, review_count: 3 },
-    });
+  vi.useFakeTimers({
+    shouldAdvanceTime: true,
+    now: new Date('2026-12-06T22:00:00+07:00'),
   });
-  view('/shop/market-kaprao-pa-prik');
-  const hero = await screen.findByRole('region', { name: 'ครัวป้าพริก' });
-  expect(within(hero).getByText('4.3')).toBeVisible();
-  expect(within(hero).getByText('3 รีวิว')).toBeVisible();
-  expect(within(hero).getByText('ปิดร้าน')).toBeVisible();
+  try {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/storefronts') return response([]);
+      if (url.includes('/products?'))
+        return response({ items: [product], total: 1, page: 1, page_size: 24 });
+      return response({
+        slug: 'market-kaprao-pa-prik',
+        name: 'ครัวป้าพริก',
+        description: 'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
+        contact_phone: '',
+        pickup_instructions:
+          'รับที่เคาน์เตอร์ร้านครัวป้าพริก ในซอยกระทะ แจ้งเลขออเดอร์ก่อนรับ',
+        delivery_enabled: false,
+        shipping_fee: '0.00',
+        published: true,
+        accepting_orders: false,
+        revision: 18,
+        rating_summary: { average_rating: 4.3, review_count: 3 },
+      });
+    });
+    view('/shop/market-kaprao-pa-prik');
+    const hero = await screen.findByRole('region', { name: 'ครัวป้าพริก' });
+    expect(within(hero).getByText('4.3')).toBeVisible();
+    expect(within(hero).getByText('3 รีวิว')).toBeVisible();
+    expect(within(hero).getByText('ปิดร้าน')).toBeVisible();
 
-  fireEvent.click(screen.getByRole('tab', { name: 'ข้อมูลร้าน' }));
-  const info = screen.getByRole('tabpanel', { name: 'ข้อมูลร้าน' });
-  expect(within(info).getByText('081-234-5601')).toBeVisible();
-  expect(
-    within(info).getByText(
-      'รับที่เคาน์เตอร์ร้านครัวป้าพริก แจ้งเลขออเดอร์ก่อนรับ',
-    ),
-  ).toBeVisible();
-  expect(within(info).queryByText(/ในซอยกระทะ/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'ข้อมูลร้าน' }));
+    const info = screen.getByRole('tabpanel', { name: 'ข้อมูลร้าน' });
+    expect(within(info).getByText('081-234-5601')).toBeVisible();
+    expect(
+      within(info).getByText(
+        'รับที่เคาน์เตอร์ร้านครัวป้าพริก แจ้งเลขออเดอร์ก่อนรับ',
+      ),
+    ).toBeVisible();
+    expect(within(info).queryByText(/ในซอยกระทะ/)).toBeNull();
 
-  fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
-  const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
-  expect(within(reviews).getByText('4.3')).toBeVisible();
-  expect(within(reviews).getByText('3 รีวิว')).toBeVisible();
+    fireEvent.click(screen.getByRole('tab', { name: 'รีวิว' }));
+    const reviews = screen.getByRole('tabpanel', { name: 'รีวิว' });
+    expect(within(reviews).getByText('4.3')).toBeVisible();
+    expect(within(reviews).getByText('3 รีวิว')).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('initializes menu search from ?q= and records dish interactions for recommendations', async () => {

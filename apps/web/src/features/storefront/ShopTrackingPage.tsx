@@ -524,7 +524,9 @@ function TrackingContents({
     },
   });
   const unpaidPending =
-    order.data?.status === 'PENDING' && order.data.payment_status === 'UNPAID';
+    order.data?.status === 'PENDING' &&
+    order.data.payment_status === 'UNPAID' &&
+    order.data.payment_method !== 'CASH';
   return (
     <div className="shop-tracking-page customer-tracking-page">
       <div className="shop-page-heading">

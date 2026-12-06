@@ -536,6 +536,79 @@ it('allows preparing an order with verified payment', async () => {
     await screen.findByRole('button', { name: 'เริ่มเตรียมสินค้า' }),
   ).toBeEnabled();
 });
+it.each([
+  ['PENDING', 'เริ่มเตรียมสินค้า'],
+  ['PREPARING', 'แจ้งพร้อมรับสินค้า'],
+])('lets staff advance an unpaid cash order from %s', async (status, label) => {
+  mocks.request.mockResolvedValue({
+    ...order,
+    status,
+    payment_method: 'CASH',
+  });
+  view();
+  expect(await screen.findByRole('button', { name: label })).toBeEnabled();
+  expect(screen.getByText('ชำระเงินสดตอนรับอาหาร')).toBeVisible();
+});
+const readyCash = {
+  ...order,
+  status: 'READY',
+  fulfillment: 'PICKUP',
+  payment_method: 'CASH',
+  estimated_total: '80.00',
+  revision: 6,
+};
+it('collects cash with the received amount and change, then refreshes', async () => {
+  let settled = false;
+  mocks.request.mockImplementation(async (_org: string, path: string) => {
+    if (path.endsWith('/settle-cash')) {
+      settled = true;
+      return { change: '20.00' };
+    }
+    return settled
+      ? {
+          ...readyCash,
+          status: 'COMPLETED',
+          payment_status: 'PAID_AT_STORE',
+          revision: 7,
+        }
+      : readyCash;
+  });
+  view();
+  const received = await screen.findByLabelText('รับเงินสด (บาท)');
+  const collect = screen.getByRole('button', {
+    name: 'รับเงินสดและปิดยอด',
+  });
+  fireEvent.change(received, { target: { value: '50' } });
+  expect(collect).toBeDisabled();
+  expect(screen.getByText('รับเงินไม่พอ')).toBeVisible();
+  fireEvent.change(received, { target: { value: '100' } });
+  expect(screen.getByText('เงินทอน ฿20.00')).toBeVisible();
+  fireEvent.click(collect);
+  await waitFor(() =>
+    expect(mocks.request).toHaveBeenCalledWith(
+      'org',
+      '/online-orders/order/settle-cash',
+      expect.objectContaining({
+        method: 'POST',
+        csrf: 'csrf',
+        body: { revision: 6, received: '100.00' },
+      }),
+    ),
+  );
+  expect(await screen.findByText('สำเร็จ')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'รับเงินสดและปิดยอด' }),
+  ).not.toBeInTheDocument();
+});
+it('never sends a cash order to the repricing POS recovery page', async () => {
+  mocks.request.mockResolvedValue(readyCash);
+  view();
+  await screen.findByRole('button', { name: 'รับเงินสดและปิดยอด' });
+  expect(screen.queryByRole('link', { name: /POS/ })).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'ส่งมอบและปิดยอด' }),
+  ).not.toBeInTheDocument();
+});
 it('sends existing unpaid pickup orders to their own recovery page', async () => {
   mocks.request.mockResolvedValue({
     ...order,

@@ -144,6 +144,15 @@ func (service *Service) trackingPaymentTx(ctx context.Context, slug string, inpu
 		tx.Rollback(ctx)
 		return nil, "", paymentError(err)
 	}
+	// Cash orders are paid at handover and never start an online payment.
+	var cash bool
+	if err = tx.QueryRow(ctx, "SELECT payment_method='CASH' FROM online_orders WHERE organization_id=$1 AND id=$2", *org, input.OrderID).Scan(&cash); err != nil || cash {
+		tx.Rollback(ctx)
+		if err != nil {
+			return nil, "", paymentError(err)
+		}
+		return nil, "", ErrConflict
+	}
 	return tx, *org, nil
 }
 

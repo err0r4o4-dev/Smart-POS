@@ -775,6 +775,13 @@ func TestSingleStoreIsolatedDatabase(t *testing.T) {
 		}
 		paymentPrepaidAcceptance(t, ctx, guestSession.Context, multi, owner.ID, state.Organization.ID, seedShop(state, "prepaid-fixture"), first.Organization.ID, guest.ID)
 	})
+	t.Run("storefront cash at pickup", func(t *testing.T) {
+		state, problem := multi.Create(ctx, owner.ID, "ca5a1111-1111-4111-8111-111111111111", createInput("CASHPICKUP"))
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		cashOrderAcceptance(t, ctx, guestSession.Context, multi, owner.ID, state.Organization.ID, seedShop(state, "cash-pickup-fixture"), guest.ID)
+	})
 	t.Run("menu-only zero-stock sales", func(t *testing.T) {
 		state, problem := multi.Create(ctx, owner.ID, "bf111111-1111-4111-8111-111111111111", createInput("MENU_ONLY"))
 		if problem != nil {

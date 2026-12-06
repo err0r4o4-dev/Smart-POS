@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate } from 'react-router-dom';
 import {
   AlertCircle,
-  CheckCircle2,
   Download,
   Trash2,
   Info,
@@ -94,7 +93,6 @@ function DiningTables({
   const [issued, setIssued] = useState<IssuedTableQRToken | null>(null);
   const [downloadingID, setDownloadingID] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<unknown>();
   const locked = useRef(false);
   const mounted = useRef(true);
@@ -151,7 +149,6 @@ function DiningTables({
     if (locked.current || !csrf || query.isFetching || error) return;
     locked.current = true;
     setPending(true);
-    setSaved(false);
     try {
       const result = await organizationRequest<SavedTable>(path, {
         method: 'PUT',
@@ -177,7 +174,6 @@ function DiningTables({
       if (rotateQR && returnedQR) setIssued(returnedQR);
       setDraft(empty);
       if (!rotateQR) setFormOpen(false);
-      setSaved(true);
       if (returnedQR) void query.refetch();
     } catch (failure) {
       if (mounted.current) setError(failure);
@@ -200,7 +196,6 @@ function DiningTables({
     if (!result.isConfirmed || locked.current || !csrf) return;
     locked.current = true;
     setPending(true);
-    setSaved(false);
     setError(undefined);
     try {
       await organizationRequest(path, {

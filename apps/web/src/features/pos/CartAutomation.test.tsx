@@ -151,8 +151,9 @@ describe('Agentic POS catalog and cart regression', () => {
     ));
   });
 
-  it.each(['0', '-1', '0.5', '1.0001', '1e2', 'NaN', '', '1000001'])
-    ('CART-05 rejects invalid COUNT quantity "%s" without writing', (quantity) => {
+  it.each(['0', '-1', '0.5', '1.0001', '1e2', 'NaN', '', '1000001'])(
+    'CART-05 rejects invalid COUNT quantity "%s" without writing',
+    (quantity) => {
       setup();
       const input = screen.getByRole('textbox', { name: 'Quantity for AUTO-SOUP' });
       fireEvent.change(input, { target: { value: quantity } });

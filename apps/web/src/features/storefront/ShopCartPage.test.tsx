@@ -713,6 +713,138 @@ describe('checkout payment mode wording', () => {
     );
   });
 
+  it('lets the customer choose cash at pickup and skips online payment', async () => {
+    mode({
+      payment_mode: 'test',
+      promptpay_available: true,
+      cash_available: true,
+    });
+    request.mockImplementation(async (path: string, options) => {
+      if (path.endsWith('/quote'))
+        return {
+          quote_id: 'quote',
+          items: [],
+          estimated_total: '10.00',
+          currency: 'THB',
+        };
+      if (path.endsWith('/orders'))
+        return {
+          id: options.key,
+          payment_status: 'UNPAID',
+          payment_method: 'CASH',
+        };
+      return {
+        accepting_orders: true,
+        payment_mode: 'test',
+        promptpay_available: true,
+        cash_available: true,
+      };
+    });
+    view('', false, '/shop/test-shop/checkout');
+    const submit = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: '0800000000' },
+    });
+    const group = screen.getByRole('group', { name: 'ช่องทางชำระเงิน' });
+    expect(within(group).getAllByRole('radio')).toHaveLength(2);
+    expect(submit).toBeDisabled();
+    fireEvent.click(
+      within(group).getByRole('radio', { name: 'เงินสด (ชำระตอนรับอาหาร)' }),
+    );
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(submit);
+    expect(await screen.findByText('Order tracking')).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(
+      '/test-shop/orders',
+      expect.objectContaining({
+        body: expect.objectContaining({ payment_method: 'CASH' }),
+      }),
+    );
+    expect(
+      request.mock.calls.some(([path]) => String(path).includes('/payment/')),
+    ).toBe(false);
+  });
+
+  it('sends PromptPay as the method when PromptPay is chosen', async () => {
+    mode({
+      payment_mode: 'test',
+      promptpay_available: true,
+      cash_available: true,
+    });
+    view('', false, '/shop/test-shop/checkout');
+    const submit = await screen.findByRole('button', {
+      name: 'ยืนยันและส่งคำสั่งซื้อ',
+    });
+    fireEvent.change(screen.getByLabelText('ชื่อผู้สั่งซื้อหรือผู้รับสินค้า'), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.change(screen.getByLabelText('เบอร์ติดต่อ'), {
+      target: { value: '0800000000' },
+    });
+    fireEvent.click(screen.getByRole('radio', { name: /พร้อมเพย์/ }));
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/test-shop/orders',
+        expect.objectContaining({
+          body: expect.objectContaining({ payment_method: 'PROMPTPAY' }),
+        }),
+      ),
+    );
+  });
+
+  it('offers cash alone when the shop takes no online payment', async () => {
+    mode({
+      payment_mode: 'live',
+      promptpay_available: false,
+      cash_available: true,
+    });
+    view('', false, '/shop/test-shop/checkout');
+    const group = await screen.findByRole('group', {
+      name: 'ช่องทางชำระเงิน',
+    });
+    expect(
+      await within(group).findByRole('radio', {
+        name: 'เงินสด (ชำระตอนรับอาหาร)',
+      }),
+    ).toBeInTheDocument();
+    expect(within(group).getAllByRole('radio')).toHaveLength(1);
+  });
+
+  it('never offers cash for delivery', async () => {
+    request.mockImplementation(async (path: string) =>
+      path.endsWith('/quote')
+        ? {
+            quote_id: 'quote',
+            items: [],
+            estimated_total: '10.00',
+            currency: 'THB',
+            fulfillment: 'DELIVERY',
+            shipping_fee: '20.00',
+          }
+        : {
+            accepting_orders: true,
+            delivery_enabled: true,
+            payment_mode: 'test',
+            promptpay_available: true,
+            cash_available: true,
+          },
+    );
+    view('?fulfillment=DELIVERY', false, '/shop/test-shop/checkout');
+    const group = await screen.findByRole('group', {
+      name: 'ช่องทางชำระเงิน',
+    });
+    expect(
+      within(group).queryByRole('radio', { name: /เงินสด/ }),
+    ).not.toBeInTheDocument();
+    expect(within(group).getAllByRole('radio')).toHaveLength(1);
+  });
+
   it('blocks order submission before checkout when the shop cannot take PromptPay', async () => {
     mode({ payment_mode: 'live', promptpay_available: false });
     view('', false, '/shop/test-shop/checkout');

@@ -606,7 +606,9 @@ COMMIT;`,
   const connectSnapshot = () =>
     sql(
       upgradeDatabase,
-      `SELECT jsonb_build_object('orders',(SELECT jsonb_agg(to_jsonb(o) ORDER BY id) FROM online_orders o),
+      // payment_method (000066) exists only above 65 and defaults every legacy
+      // order to PROMPTPAY, so it is excluded when comparing across versions.
+      `SELECT jsonb_build_object('orders',(SELECT jsonb_agg(to_jsonb(o)-'payment_method' ORDER BY id) FROM online_orders o),
         'movements',(SELECT count(*) FROM stock_movements))`,
     );
   const beforeConnect = connectSnapshot();
@@ -712,8 +714,69 @@ COMMIT;`,
   if (version() !== '62|f' || !/^s-[0-9a-f]{16}$/.test(reRotated))
     throw new Error('Migration 62 re-upgrade did not rotate the slug again.');
   run('docker', migrationArgs(upgradeDatabase, 'up'));
-  if (version() !== '65|f' || slugState() !== reRotated)
+  if (version() !== '66|f' || slugState() !== reRotated)
     throw new Error('Upgrade past 62 changed the rotated slug.');
+  // Cash pickup (000066): legacy orders read as PROMPTPAY and down/up keeps
+  // their history; the down refuses once a cash order exists.
+  const methods = () =>
+    sql(
+      upgradeDatabase,
+      "SELECT string_agg(DISTINCT payment_method,',') FROM online_orders",
+    );
+  const beforeCash = connectSnapshot();
+  if (methods() !== 'PROMPTPAY')
+    throw new Error('Migration 66 did not default legacy orders to PromptPay.');
+  run('docker', migrationArgs(upgradeDatabase, 'goto', '65'));
+  if (
+    version() !== '65|f' ||
+    sql(
+      upgradeDatabase,
+      "SELECT count(*) FROM information_schema.columns WHERE table_name IN ('online_orders','pos_checkouts') AND column_name IN ('payment_method','cash_order_id')",
+    ) !== '0' ||
+    connectSnapshot() !== beforeCash
+  )
+    throw new Error('Migration 66 down did not restore version 65 cleanly.');
+  run('docker', migrationArgs(upgradeDatabase, 'up'));
+  if (
+    version() !== '66|f' ||
+    methods() !== 'PROMPTPAY' ||
+    connectSnapshot() !== beforeCash
+  )
+    throw new Error('Migration 66 re-upgrade changed legacy order history.');
+  const cashDown = readFileSync(
+    new URL(
+      '../database/migrations/000066_online_cash_pickup.down.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  );
+  let cashRefusal = '';
+  try {
+    sql(
+      upgradeDatabase,
+      // Synthetic cash history inside one transaction that the down must abort.
+      `BEGIN;
+      SELECT set_config('app.organization_id','28000000-0000-4000-8000-000000000010',true);
+      ALTER TABLE online_orders DISABLE TRIGGER USER;
+      UPDATE online_orders SET payment_method='CASH' WHERE id='28000000-0000-4000-8000-000000000021';
+      ALTER TABLE online_orders ENABLE TRIGGER USER;
+      ${cashDown.replace(/^BEGIN;|COMMIT;\s*$/gm, '')}
+      COMMIT;`,
+    );
+  } catch (error) {
+    cashRefusal = error.message;
+  }
+  if (
+    !cashRefusal.includes('cash orders exist') ||
+    version() !== '66|f' ||
+    methods() !== 'PROMPTPAY'
+  )
+    throw new Error(
+      `Migration 66 down did not refuse cash history atomically: ${redact(cashRefusal)}`,
+    );
+  console.log(
+    'PASS: migration 66 defaults legacy orders to PromptPay, down/up preserves history, and down refuses cash history.',
+  );
   console.log(
     'PASS: migration 62 rotates slugs, keeps old slugs as aliases, blocks slug edits, and down/up restores exactly.',
   );
@@ -749,7 +812,7 @@ COMMIT;`,
   run('docker', migrationArgs(upgradeDatabase, 'force', '59'));
   run('docker', migrationArgs(upgradeDatabase, 'up'));
   const latestRotated = slugState();
-  if (version() !== '65|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
+  if (version() !== '66|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
     throw new Error(
       'Disposable Connect refusal recovery did not rotate again.',
     );

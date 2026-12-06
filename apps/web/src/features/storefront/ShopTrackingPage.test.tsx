@@ -70,6 +70,26 @@ beforeEach(() => {
   );
 });
 
+it('shows cash collection instructions without offering online payment', async () => {
+  request.mockImplementation(async (path: string) =>
+    path.endsWith('/track')
+      ? { ...order, payment_method: 'CASH' }
+      : { payment_mode: 'test', promptpay_available: true },
+  );
+  view(undefined, true);
+  expect(await screen.findByText('Cash on collection')).toBeVisible();
+  for (const name of [
+    'Start payment',
+    'Recover checkout',
+    'Check payment status',
+  ]) {
+    expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  }
+  expect(request.mock.calls.some(([path]) => path.includes('/payment/'))).toBe(
+    false,
+  );
+});
+
 const savedOrderId = '7d54ec3a-ac2a-45ce-9de2-36036d3b4c98';
 const savedOrderUrl = savedOrderPath({
   slug: 'test-shop',

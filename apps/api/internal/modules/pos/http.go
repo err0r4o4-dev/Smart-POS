@@ -92,6 +92,7 @@ func settlePrepaidEndpoint(service prepaidSettler) http.HandlerFunc {
 func (handler Handler) TenantRoutes(router chi.Router) {
 	service := handler.Service
 	router.Post("/online-orders/{orderId}/settle-prepaid", settlePrepaidEndpoint(service))
+	router.Post("/online-orders/{orderId}/settle-cash", settleCashEndpoint(service))
 	router.Post("/online-orders/{orderId}/pos-cart", writeEndpoint(200, func(ctx context.Context, user, org string, request *http.Request, input OnlineOrderInput) (any, error) {
 		return service.ImportOnlineOrder(ctx, user, org, chi.URLParam(request, "orderId"), input)
 	}))

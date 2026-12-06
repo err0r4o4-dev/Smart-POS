@@ -21,7 +21,8 @@ import {
 } from './setup-api';
 
 type ServiceKey = 'dine_in' | 'takeaway' | 'pickup' | 'delivery';
-type PaymentKey = 'cash' | 'bank_transfer' | 'promptpay';
+// Bank transfer is no longer offered (owner decision 2026-12-06).
+type PaymentKey = 'cash' | 'promptpay';
 
 const services: Array<[ServiceKey, TranslationKey]> = [
   ['dine_in', 'organization.setupDineIn'],
@@ -31,7 +32,6 @@ const services: Array<[ServiceKey, TranslationKey]> = [
 ];
 const payments: Array<[PaymentKey, TranslationKey]> = [
   ['cash', 'organization.setupCash'],
-  ['bank_transfer', 'organization.setupTransfer'],
   ['promptpay', 'organization.settingsPromptPay'],
 ];
 
@@ -58,6 +58,7 @@ export function RestaurantOfferings({
   const [notice, setNotice] = useState('');
 
   const [connecting, setConnecting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [params, setParams] = useSearchParams();
   const stripeReturn = params.get('stripe');
   const rechecked = useRef(false);
@@ -92,6 +93,23 @@ export function RestaurantOfferings({
         setParams(cleared, { replace: true });
       });
   }, [stripeReturn, csrf, organization, user, client, params, setParams]);
+
+  // Stripe can finish review after the owner returned, so the owner can ask
+  // the server to re-read the account. This never turns PromptPay on.
+  function recheck() {
+    if (checking || !csrf) return;
+    setChecking(true);
+    setError(undefined);
+    setNotice('');
+    refreshStripeAccount(context, csrf)
+      .catch((failure: unknown) => setError(failure))
+      .finally(() => {
+        setChecking(false);
+        void client.invalidateQueries({
+          queryKey: restaurantSettingsSetupKey(user, organization),
+        });
+      });
+  }
 
   function connect() {
     if (connecting || !csrf) return;
@@ -232,8 +250,10 @@ export function RestaurantOfferings({
                   <PayoutAccount
                     account={state.payment_account}
                     connecting={connecting}
+                    checking={checking}
                     disabled={!csrf || Boolean(busy)}
                     onConnect={connect}
+                    onRecheck={recheck}
                   />
                 )}
                 <ul className="settings-offerings">
@@ -279,13 +299,17 @@ export function RestaurantOfferings({
 function PayoutAccount({
   account,
   connecting,
+  checking,
   disabled,
   onConnect,
+  onRecheck,
 }: {
   account: PaymentAccountStatus;
   connecting: boolean;
+  checking: boolean;
   disabled: boolean;
   onConnect: () => void;
+  onRecheck: () => void;
 }) {
   const { t } = useLanguage();
   const status = account.disconnected
@@ -315,18 +339,32 @@ function PayoutAccount({
         )}
       </span>
       {canConnect && (
-        <button
-          type="button"
-          className="settings-btn-secondary"
-          disabled={disabled || connecting}
-          onClick={onConnect}
-        >
-          {connecting
-            ? t('organization.setupStripeConnecting')
-            : account.connected
-              ? t('organization.settingsPayoutContinue')
-              : t('organization.settingsPayoutConnect')}
-        </button>
+        <span className="settings-heading-actions">
+          {account.connected && (
+            <button
+              type="button"
+              className="settings-btn-secondary"
+              disabled={disabled || checking || connecting}
+              onClick={onRecheck}
+            >
+              {checking
+                ? t('organization.settingsPayoutChecking')
+                : t('organization.settingsPayoutRecheck')}
+            </button>
+          )}
+          <button
+            type="button"
+            className="settings-btn-secondary"
+            disabled={disabled || connecting || checking}
+            onClick={onConnect}
+          >
+            {connecting
+              ? t('organization.setupStripeConnecting')
+              : account.connected
+                ? t('organization.settingsPayoutContinue')
+                : t('organization.settingsPayoutConnect')}
+          </button>
+        </span>
       )}
     </div>
   );

@@ -254,6 +254,7 @@ const storefrontPaths = [
     '/online-orders/{orderId}/status',
     '/online-orders/{orderId}/pos-cart',
     '/online-orders/{orderId}/settle-prepaid',
+    '/online-orders/{orderId}/settle-cash',
   ].map((suffix) => '/api/v1/organizations/{id}' + suffix),
 ];
 const catalogPaths = [

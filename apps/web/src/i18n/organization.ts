@@ -165,6 +165,7 @@ export const organization = defineMessages({
     setupCash: 'เงินสด',
     setupTransfer: 'โอนเงิน',
     setupAvailable: 'พร้อมใช้งาน',
+    setupCashRequired: 'เปิดใช้เสมอ ลูกค้าจ่ายตอนรับอาหารหรือที่โต๊ะ',
     setupPromptpayUnavailable: 'ยังไม่พร้อมใช้งาน · ยังไม่ได้เชื่อม Stripe',
     setupStripeConnect: 'เชื่อมบัญชี Stripe',
     setupStripeConnectPrompt:
@@ -338,6 +339,8 @@ export const organization = defineMessages({
     settingsPayoutConnecting: 'ยังกรอกข้อมูลที่ Stripe ไม่ครบ',
     settingsPayoutConnect: 'เชื่อมบัญชีรับเงิน',
     settingsPayoutContinue: 'ดำเนินการต่อที่ Stripe',
+    settingsPayoutRecheck: 'ตรวจสถานะอีกครั้ง',
+    settingsPayoutChecking: 'กำลังตรวจสถานะ…',
     settingsPayoutReadyHint:
       'บัญชีพร้อมแล้ว กดเปิดใช้พร้อมเพย์ด้านล่างเมื่อพร้อมรับเงิน',
     settingsNeedsLaunch: 'แก้ไขได้หลังเปิดร้านแล้ว',
@@ -606,6 +609,8 @@ export const organization = defineMessages({
     setupCash: 'Cash',
     setupTransfer: 'Bank transfer',
     setupAvailable: 'Available',
+    setupCashRequired:
+      'Always on. Customers pay on collection or at the table.',
     setupPromptpayUnavailable: 'Unavailable · Stripe not connected',
     setupStripeConnect: 'Connect Stripe account',
     setupStripeConnectPrompt:
@@ -782,6 +787,8 @@ export const organization = defineMessages({
     settingsPayoutConnecting: 'Stripe details are not complete yet',
     settingsPayoutConnect: 'Connect payout account',
     settingsPayoutContinue: 'Continue on Stripe',
+    settingsPayoutRecheck: 'Check status again',
+    settingsPayoutChecking: 'Checking status…',
     settingsPayoutReadyHint:
       'The account is ready. Turn on PromptPay below when you want to accept it.',
     settingsNeedsLaunch: 'Available after the restaurant opens',

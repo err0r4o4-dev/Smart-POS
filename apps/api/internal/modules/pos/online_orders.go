@@ -54,18 +54,19 @@ func (service *Service) ImportOnlineOrder(ctx context.Context, user, org, id str
 	if !uuidPattern.MatchString(id) {
 		return Cart{}, ErrInput
 	}
-	var status, branch, terminalID, location, policy string
+	var status, branch, terminalID, location, policy, method string
 	var revision int64
 	var expires time.Time
 	var cartID *string
-	err = tx.QueryRow(ctx, "SELECT status,branch_id::text,terminal_id::text,stock_location_id::text,revision,expires_at,cart_id::text,stock_policy FROM online_orders WHERE organization_id=$1 AND id=$2 FOR UPDATE", org, id).Scan(&status, &branch, &terminalID, &location, &revision, &expires, &cartID, &policy)
+	err = tx.QueryRow(ctx, "SELECT status,branch_id::text,terminal_id::text,stock_location_id::text,revision,expires_at,cart_id::text,stock_policy,payment_method FROM online_orders WHERE organization_id=$1 AND id=$2 FOR UPDATE", org, id).Scan(&status, &branch, &terminalID, &location, &revision, &expires, &cartID, &policy, &method)
 	if err = writeCheck(ctx, authorization, err); err != nil {
 		return Cart{}, err
 	}
 	if err = writeCheck(ctx, authorization, scope(ctx, tx, actor, org, branch, true)); err != nil {
 		return Cart{}, err
 	}
-	if status != "READY" {
+	// Cash orders settle at their frozen total through settle-cash, never a repriced cart.
+	if status != "READY" || method == "CASH" {
 		return Cart{}, ErrConflict
 	}
 	var paymentBacked bool

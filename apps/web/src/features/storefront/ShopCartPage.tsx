@@ -11,11 +11,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   Check,
   CreditCard,
   Minus,
   PackageOpen,
   Plus,
+  QrCode,
   ShoppingBag,
   ShoppingCart,
   Store,
@@ -86,7 +88,14 @@ const copy = {
     paymentMethod: 'ช่องทางชำระเงิน',
     promptPay: 'พร้อมเพย์',
     promptPayTest: 'พร้อมเพย์ (ทดสอบ ไม่ตัดเงินจริง)',
+    promptPayTestBadge: 'ทดสอบ',
+    promptPayTestDesc: 'โหมดทดสอบ ไม่ตัดเงินจริง',
+    promptPayLiveDesc: 'สแกน QR ชำระหลังยืนยันคำสั่งซื้อ',
     payAtStore: 'ชำระเงินที่ร้าน',
+    payAtStoreDesc: 'ชำระเมื่อรับสินค้าหรือที่เคาน์เตอร์ร้าน',
+    cash: 'เงินสด (ชำระตอนรับอาหาร)',
+    cashTitle: 'เงินสด',
+    cashDesc: 'ชำระตอนรับอาหาร',
     dineInPayment: 'ยังไม่ชำระเงิน ร้านจะตรวจสอบยอดหลังส่งออเดอร์',
     summary: 'สรุปคำสั่งซื้อ',
     items: 'รายการสินค้า',
@@ -104,6 +113,10 @@ const copy = {
     priceReviewed: 'ยอดล่าสุดจากระบบร้าน',
     orderItems: 'รายการที่ตรวจสอบแล้ว',
     customer: 'ข้อมูลผู้สั่งซื้อ',
+    customerNamePlaceholder: 'เช่น สมชาย ใจดี',
+    contactPhonePlaceholder: 'เช่น 081-234-5678',
+    customerNotePlaceholder:
+      'เช่น ไม่ใส่ผักชี แยกน้ำจิ้ม หรือมารับเวลา 12:30 น.',
     pickup: 'รับสินค้าและชำระเงินที่ร้าน',
     orderWaiting: 'กำลังตรวจสอบยอดล่าสุด…',
   },
@@ -124,7 +137,14 @@ const copy = {
     paymentMethod: 'Payment method',
     promptPay: 'PromptPay',
     promptPayTest: 'PromptPay (test, no real charge)',
+    promptPayTestBadge: 'Test',
+    promptPayTestDesc: 'Test mode, no real charge',
+    promptPayLiveDesc: 'Scan QR code after confirming order',
     payAtStore: 'Pay at the store',
+    payAtStoreDesc: 'Pay when collecting or at the counter',
+    cash: 'Cash (pay when you collect)',
+    cashTitle: 'Cash',
+    cashDesc: 'Pay when you collect',
     dineInPayment: 'Unpaid. The store will confirm the total after submission.',
     summary: 'Order summary',
     items: 'Products',
@@ -143,6 +163,10 @@ const copy = {
     priceReviewed: 'Latest total from the store',
     orderItems: 'Verified items',
     customer: 'Customer details',
+    customerNamePlaceholder: 'e.g. Somchai Jaidee',
+    contactPhonePlaceholder: 'e.g. 081-234-5678',
+    customerNotePlaceholder:
+      'e.g. No cilantro, sauce on the side, or pickup at 12:30',
     pickup: 'Pick up and pay at the store',
     orderWaiting: 'Checking the latest total…',
   },
@@ -233,6 +257,8 @@ interface RequestIdentity {
 }
 
 type DiningType = 'takeaway' | 'dine-in' | 'delivery';
+/** The shop's online payment mode, or cash collected at handover. */
+type CheckoutPayment = PaymentMode | 'cash';
 type ShopQuoteWithShipping = ShopQuote & { shipping_fee?: string };
 
 interface CheckoutNavigationState {
@@ -345,9 +371,8 @@ function CartContents({ slug }: { slug: string }) {
   const [pending, setPending] = useState(() => pendingIdentity(slug) !== null);
 
   const [retryInput, setRetryInput] = useState<ShopOrderInput | null>(null);
-  const [selectedPayment, setSelectedPayment] = useState<PaymentMode | null>(
-    null,
-  );
+  const [selectedPayment, setSelectedPayment] =
+    useState<CheckoutPayment | null>(null);
 
   const [customer, setCustomer] = useState({
     customer_name: '',
@@ -374,8 +399,21 @@ function CartContents({ slug }: { slug: string }) {
     (paymentMode === 'off' || shop.data.promptpay_available === true)
       ? paymentMode
       : null;
+  // Cash is paid at pickup or at the table, never for delivery.
+  const cashAvailable =
+    shop.isSuccess &&
+    shop.data.cash_available === true &&
+    diningType !== 'delivery';
+  const paymentChoices: CheckoutPayment[] = [
+    ...(availablePayment && !(availablePayment === 'off' && cashAvailable)
+      ? [availablePayment]
+      : []),
+    ...(cashAvailable ? (['cash'] as const) : []),
+  ];
   const selectedAvailablePayment =
-    selectedPayment === availablePayment ? availablePayment : null;
+    selectedPayment !== null && paymentChoices.includes(selectedPayment)
+      ? selectedPayment
+      : null;
 
   const quote = useMutation({
     mutationFn: () =>
@@ -474,6 +512,11 @@ function CartContents({ slug }: { slug: string }) {
     // Settings can fail to refresh while the order request is in flight.
     const settings = queryClient.getQueryState<ShopSettings>(shopSettingsKey);
     if (!chosenMode && settings?.status !== 'success') return;
+    const effectiveMode =
+      chosenMode ??
+      (order.payment_method === 'CASH'
+        ? 'off'
+        : shopPaymentMode(settings?.data));
 
     recordOrderPlaced(
       {
@@ -491,9 +534,9 @@ function CartContents({ slug }: { slug: string }) {
     cart.update([]);
     setRetryInput(null);
     setError(null);
-    if (chosenMode && chosenMode !== 'off') {
-      setSavedOrder(chosenMode);
-      payment.mutate(chosenMode);
+    if (effectiveMode !== 'off' && order.payment_status !== 'PAID_AT_STORE') {
+      setSavedOrder(effectiveMode);
+      payment.mutate(effectiveMode);
       return;
     }
     finishOrder();
@@ -793,8 +836,11 @@ function CartContents({ slug }: { slug: string }) {
               }
             : {}),
         access_token: identity.token,
+        payment_method:
+          selectedAvailablePayment === 'cash' ? 'CASH' : 'PROMPTPAY',
       },
-      selectedAvailablePayment,
+      // Cash orders skip online payment and go straight to tracking.
+      selectedAvailablePayment === 'cash' ? 'off' : selectedAvailablePayment,
     );
   };
 
@@ -1028,6 +1074,7 @@ function CartContents({ slug }: { slug: string }) {
                 required
                 maxLength={200}
                 autoComplete="name"
+                placeholder={ui.customerNamePlaceholder}
                 value={customer.customer_name}
                 onChange={(event) =>
                   setCustomer({
@@ -1047,6 +1094,7 @@ function CartContents({ slug }: { slug: string }) {
                 minLength={3}
                 maxLength={30}
                 autoComplete="tel"
+                placeholder={ui.contactPhonePlaceholder}
                 value={customer.contact_phone}
                 onChange={(event) =>
                   setCustomer({
@@ -1091,6 +1139,7 @@ function CartContents({ slug }: { slug: string }) {
               <textarea
                 rows={3}
                 maxLength={1000}
+                placeholder={ui.customerNotePlaceholder}
                 style={{
                   ...control,
                   resize: 'vertical',
@@ -1107,25 +1156,104 @@ function CartContents({ slug }: { slug: string }) {
 
             <fieldset className="shop-payment-method">
               <legend>{ui.paymentMethod}</legend>
-              {availablePayment ? (
-                <label>
-                  <input
-                    type="radio"
-                    name="payment-method"
-                    required
-                    checked={selectedAvailablePayment !== null}
-                    onChange={() => setSelectedPayment(availablePayment)}
-                  />
-                  <span>
-                    {availablePayment === 'off'
-                      ? ui.payAtStore
-                      : availablePayment === 'test'
-                        ? ui.promptPayTest
-                        : ui.promptPay}
-                  </span>
-                </label>
+              {paymentChoices.length ? (
+                <div className="shop-payment-options">
+                  {paymentChoices.map((choice) => {
+                    const selected = selectedAvailablePayment === choice;
+                    const descId = `shop-payment-desc-${choice}`;
+                    const option =
+                      choice === 'cash'
+                        ? {
+                            method: 'cash',
+                            accessibleLabel: ui.cash,
+                            title: ui.cashTitle,
+                            description: ui.cashDesc,
+                            badge: null,
+                            Icon: Banknote,
+                          }
+                        : choice === 'off'
+                          ? {
+                              method: 'store',
+                              accessibleLabel: ui.payAtStore,
+                              title: ui.payAtStore,
+                              description: ui.payAtStoreDesc,
+                              badge: null,
+                              Icon: Store,
+                            }
+                          : choice === 'test'
+                            ? {
+                                method: 'promptpay',
+                                accessibleLabel: ui.promptPayTest,
+                                title: ui.promptPay,
+                                description: ui.promptPayTestDesc,
+                                badge: ui.promptPayTestBadge,
+                                Icon: QrCode,
+                              }
+                            : {
+                                method: 'promptpay',
+                                accessibleLabel: ui.promptPay,
+                                title: ui.promptPay,
+                                description: ui.promptPayLiveDesc,
+                                badge: null,
+                                Icon: QrCode,
+                              };
+
+                    return (
+                      <label
+                        key={choice}
+                        className="shop-payment-option"
+                        data-method={option.method}
+                        data-selected={selected || undefined}
+                      >
+                        <span
+                          className="shop-payment-option-icon"
+                          aria-hidden="true"
+                        >
+                          <option.Icon size={24} />
+                        </span>
+                        <span className="shop-payment-option-copy">
+                          <span className="shop-payment-option-header">
+                            <span className="shop-payment-option-title">
+                              {option.title}
+                            </span>
+                            {option.badge && (
+                              <span className="shop-payment-option-badge">
+                                {option.badge}
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            id={descId}
+                            className="shop-payment-option-desc"
+                          >
+                            {option.description}
+                          </span>
+                        </span>
+                        <span className="shop-payment-option-indicator">
+                          <input
+                            type="radio"
+                            name="payment-method"
+                            required
+                            aria-label={option.accessibleLabel}
+                            aria-describedby={descId}
+                            checked={selected}
+                            onChange={() => setSelectedPayment(choice)}
+                          />
+                          {selected && (
+                            <Check
+                              className="shop-payment-option-check"
+                              size={16}
+                              strokeWidth={3}
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
               ) : shop.isSuccess ? (
-                <p role="status">
+                <p role="status" className="shop-payment-unavailable">
                   {t('storefront.customer.paymentsUnavailable')}
                 </p>
               ) : !shop.error ? (
@@ -1133,32 +1261,34 @@ function CartContents({ slug }: { slug: string }) {
               ) : null}
             </fieldset>
 
-            {availablePayment && availablePayment !== 'test' && (
-              <label
-                key={`payment-consent:${availablePayment}`}
-                className="shop-consent"
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 10,
-                  fontSize: 13,
-                  fontWeight: 400,
-                  lineHeight: 1.65,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  required
+            {availablePayment &&
+              availablePayment !== 'test' &&
+              selectedAvailablePayment !== 'cash' && (
+                <label
+                  key={`payment-consent:${availablePayment}`}
+                  className="shop-consent"
                   style={{
-                    marginTop: 4,
-                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 10,
+                    fontSize: 13,
+                    fontWeight: 400,
+                    lineHeight: 1.65,
                   }}
-                />
-                {availablePayment === 'live'
-                  ? t('storefront.customer.confirmRealOrder')
-                  : t('storefront.confirmPayAtStore')}
-              </label>
-            )}
+                >
+                  <input
+                    type="checkbox"
+                    required
+                    style={{
+                      marginTop: 4,
+                      flexShrink: 0,
+                    }}
+                  />
+                  {availablePayment === 'live'
+                    ? t('storefront.customer.confirmRealOrder')
+                    : t('storefront.confirmPayAtStore')}
+                </label>
+              )}
 
             <p
               style={{

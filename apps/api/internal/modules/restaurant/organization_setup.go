@@ -330,7 +330,7 @@ func (service *Service) saveOrganizationSetup(ctx context.Context, user, org, ke
 					return SetupState{}, err
 				}
 			}
-			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET completed_at=now(),trial_ends_at=now()+interval '30 days' WHERE organization_id=$1 AND completed_at IS NULL", org)
+			_, err = tx.Exec(ctx, "UPDATE restaurant_profiles SET cash_enabled=true,completed_at=now(),trial_ends_at=now()+interval '30 days' WHERE organization_id=$1 AND completed_at IS NULL", org)
 		default:
 			return SetupState{}, ErrInput
 		}

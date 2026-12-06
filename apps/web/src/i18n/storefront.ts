@@ -103,6 +103,13 @@ export const storefront = defineMessages({
     provideAReasonBeforeRejectingOrCancelling: 'ระบุเหตุผลก่อนปฏิเสธหรือยกเลิก',
     returnToThisOrderSPosCart: 'กลับไปยังตะกร้า POS ของออเดอร์',
     customerPickupOpenInPos: 'ลูกค้ามารับ · เปิดเข้า POS',
+    cashOrderLabel: 'ชำระเงินสดตอนรับอาหาร',
+    cashCollectHint: 'ลูกค้าชำระเงินสดตอนรับ ยอดขายจะบันทึกตามยอดที่สั่งไว้',
+    cashReceived: 'รับเงินสด (บาท)',
+    cashEnterAmount: 'กรอกจำนวนเงินที่รับ',
+    cashNotEnough: 'รับเงินไม่พอ',
+    cashChange: 'เงินทอน ฿{amount}',
+    cashCollect: 'รับเงินสดและปิดยอด',
     staffMustOpenAShiftAtThe:
       'พนักงานต้องเปิดกะในเครื่องขายที่กำหนด ตรวจ lot/สต็อก และยืนยันยอดกับลูกค้าก่อนรับชำระ ออเดอร์สำเร็จเมื่อบันทึกขายสำเร็จเท่านั้น',
     thisOrderIsAlreadyInPosTo:
@@ -543,6 +550,14 @@ export const storefront = defineMessages({
       'Provide a reason before rejecting or cancelling',
     returnToThisOrderSPosCart: "Return to this order's POS cart",
     customerPickupOpenInPos: 'Customer pickup · Open in POS',
+    cashOrderLabel: 'Cash on collection',
+    cashCollectHint:
+      'The customer pays cash on collection. The sale is recorded at the ordered total.',
+    cashReceived: 'Cash received (THB)',
+    cashEnterAmount: 'Enter the cash received',
+    cashNotEnough: 'Not enough cash',
+    cashChange: 'Change ฿{amount}',
+    cashCollect: 'Collect cash and settle',
     staffMustOpenAShiftAtThe:
       'Staff must open a shift at the assigned terminal, check lots/stock and confirm the total with the customer before taking payment. The order completes only after the sale is saved successfully.',
     thisOrderIsAlreadyInPosTo:

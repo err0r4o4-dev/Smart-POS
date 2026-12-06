@@ -253,6 +253,89 @@ paths:
                   { schema: { $ref: '#/components/schemas/StorefrontError' } },
               },
           }
+  /api/v1/organizations/{id}/online-orders/{orderId}/settle-cash:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationID'
+      - name: orderId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: settleCashOnlineOrder
+      security:
+        - sessionCookie: []
+      description: Requires live MFA, online_orders.manage, pos.cart.manage, pos.checkout, pos.payment.cash and branch access. Settles an unexpired READY CASH pickup order as one CASH sale in the caller's own open shift at the ordered total. received must cover the total (400 otherwise). An authorized replay with matching revision and cash received returns the existing checkout. Errors return no checkout data; reconcile uncertain commit outcomes before retrying.
+      parameters:
+        - $ref: '#/components/parameters/CSRF'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CashOrderSettlementInput' }
+      responses:
+        '200':
+          description: Completed cash checkout or matching replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/POSCheckout' }
+        '400':
+          {
+            description: Invalid input or cash below the order total,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '401':
+          {
+            description: Session required,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '403':
+          {
+            description: MFA required or permission / Origin / CSRF denied,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '404':
+          {
+            description: Order not accessible,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '409':
+          {
+            description: 'Revision, payment method, shift, stock or price conflict',
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
+        '503':
+          {
+            description: Dependency unavailable,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/StorefrontError' } },
+              },
+          }
   /api/v1/organizations/{id}/online-orders/{orderId}/pos-cart:
     parameters:
       - $ref: '#/components/parameters/OrganizationID'
@@ -20026,6 +20109,9 @@ components:
         promptpay_available:
           type: boolean
           description: Present as true in public storefront settings when this shop can offer PromptPay in the current payment mode. Omitted otherwise.
+        cash_available:
+          type: boolean
+          description: Present as true in public storefront settings when the restaurant accepts cash at pickup or at the table. Omitted otherwise. Never applies to delivery.
         rating_summary:
           type: object
           description: Present on public storefront settings. An unrated store has a null average and a zero count.
@@ -20678,6 +20764,11 @@ components:
           type: string
           pattern: ^[a-f0-9]{64}$
           writeOnly: true
+        payment_method:
+          type: string
+          enum: [PROMPTPAY, CASH]
+          default: PROMPTPAY
+          description: PROMPTPAY is prepaid online (the default for older clients). CASH is paid at pickup or at the table, only when public settings report cash_available, never with DELIVERY (400 INVALID_INPUT). Included in the idempotency fingerprint. A CASH order never starts an online payment.
     PublicPaymentAttempt:
       type: object
       additionalProperties: false
@@ -20803,6 +20894,10 @@ components:
           enum:
             - UNPAID
             - PAID_AT_STORE
+        payment_method:
+          type: string
+          enum: [PROMPTPAY, CASH]
+          description: How the customer pays. CASH orders are paid at pickup or at the table and are settled by staff through settle-cash.
         store_name:
           type: string
         store_phone:
@@ -20895,6 +20990,10 @@ components:
           enum:
             - UNPAID
             - PAID_AT_STORE
+        payment_method:
+          type: string
+          enum: [PROMPTPAY, CASH]
+          description: How the customer pays. CASH orders are paid at pickup or at the table and are settled by staff through settle-cash.
         store_name:
           type: string
         store_phone:
@@ -20994,6 +21093,18 @@ components:
         revision:
           type: integer
           minimum: 1
+    CashOrderSettlementInput:
+      type: object
+      additionalProperties: false
+      required: [revision, received]
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        received:
+          type: string
+          pattern: ^[0-9]{1,16}(\.[0-9]{1,2})?$
+          description: Cash taken from the customer in THB. Must be at least the order total; change is returned in the checkout.
     OnlineOrderLink:
       type: object
       additionalProperties: false

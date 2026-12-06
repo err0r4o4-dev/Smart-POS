@@ -78,10 +78,13 @@ type Settings struct {
 	// PaymentMode is "off", "test" or "live" in public settings only.
 	PaymentMode string `json:"payment_mode,omitempty"`
 	// PromptPayAvailable is exposed only when public checkout can offer PromptPay.
-	PromptPayAvailable bool   `json:"promptpay_available,omitempty"`
-	Revision           int64  `json:"revision"`
-	BranchID           string `json:"branch_id,omitempty"`
-	LocationID         string `json:"stock_location_id,omitempty"`
+	PromptPayAvailable bool `json:"promptpay_available,omitempty"`
+	// CashAvailable is exposed in public settings when customers may pay cash
+	// at pickup or at the table (never for delivery).
+	CashAvailable bool   `json:"cash_available,omitempty"`
+	Revision      int64  `json:"revision"`
+	BranchID      string `json:"branch_id,omitempty"`
+	LocationID    string `json:"stock_location_id,omitempty"`
 }
 type SettingsInput struct {
 	OpeningHours       *OpeningHours `json:"opening_hours,omitempty"`
@@ -144,7 +147,20 @@ type OrderInput struct {
 	ContactPhone string      `json:"contact_phone"`
 	CustomerNote string      `json:"customer_note"`
 	AccessToken  string      `json:"access_token"`
+	// PaymentMethod is PROMPTPAY (prepaid online, the legacy default) or CASH
+	// (paid at handover). Cash is pickup-only until delivery settlement exists.
+	PaymentMethod string `json:"payment_method,omitempty"`
 }
+
+const (
+	PaymentPromptPay = "PROMPTPAY"
+	PaymentCash      = "CASH"
+)
+
+// requiresPrepayment reports whether staff must see a paid online attempt
+// before preparing the order. Cash is collected when the order is handed over.
+func requiresPrepayment(method string) bool { return method != PaymentCash }
+
 type Line struct {
 	VariantID       string                          `json:"variant_id"`
 	ProductName     string                          `json:"product_name"`
@@ -184,6 +200,7 @@ type Order struct {
 	Number             string          `json:"number"`
 	Status             string          `json:"status"`
 	PaymentStatus      string          `json:"payment_status"`
+	PaymentMethod      string          `json:"payment_method"`
 	CustomerName       string          `json:"customer_name,omitempty"`
 	ContactPhone       string          `json:"contact_phone,omitempty"`
 	CustomerNote       string          `json:"customer_note,omitempty"`
@@ -339,6 +356,13 @@ func (input *OrderInput) validate() error {
 	input.ContactPhone = strings.TrimSpace(input.ContactPhone)
 	input.CustomerNote = strings.TrimSpace(input.CustomerNote)
 	if !text(input.CustomerName, 200, true) || !phonePattern.MatchString(input.ContactPhone) || !text(input.CustomerNote, 1000, false) || !tokenPattern.MatchString(input.AccessToken) || !tokenPattern.MatchString(input.QuoteID) {
+		return ErrInput
+	}
+	input.PaymentMethod = strings.ToUpper(strings.TrimSpace(input.PaymentMethod))
+	if input.PaymentMethod == "" {
+		input.PaymentMethod = PaymentPromptPay
+	}
+	if input.PaymentMethod != PaymentPromptPay && input.PaymentMethod != PaymentCash || input.PaymentMethod == PaymentCash && input.Fulfillment != "PICKUP" {
 		return ErrInput
 	}
 	return normalizeItems(input.Items)

@@ -146,9 +146,11 @@ export function OrderDetails({
             : language === 'th'
               ? 'ยืนยันการชำระเงินแล้ว'
               : 'Payment verified'
-          : language === 'th'
-            ? 'ยังไม่ชำระเงิน'
-            : 'Unpaid'}
+          : order.payment_method === 'CASH'
+            ? t('storefront.cashOrderLabel')
+            : language === 'th'
+              ? 'ยังไม่ชำระเงิน'
+              : 'Unpaid'}
       </p>
 
       {staff && (

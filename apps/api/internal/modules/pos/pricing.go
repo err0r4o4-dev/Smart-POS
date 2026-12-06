@@ -57,6 +57,35 @@ func (service *Service) Quote(ctx context.Context, user, org, id, approval strin
 	}
 	return cart.Pricing, nil
 }
+
+// cashOrderPricing restores prices from the persisted order/cart snapshot, not
+// from today's price lists or promotions. Cart reads still check saleability.
+func cashOrderPricing(cart *Cart, orderID string) error {
+	quote := pricing.Quote{
+		Lines: make([]pricing.Line, 0, len(cart.Items)), Promotions: []pricing.Applied{},
+		Discount: "0.00", Revision: "cash-order:" + orderID,
+	}
+	var sum int64
+	for i := range cart.Items {
+		line := &cart.Items[i]
+		base, err := lineTotal(line.PreviousPrice, line.Quantity)
+		if err != nil || base <= 0 || base > maxDecimal-sum {
+			return ErrPrice
+		}
+		sum += base
+		line.UnitPrice = line.PreviousPrice
+		line.LineTotal, line.GrossTotal, line.DiscountTotal = money(base), money(base), "0.00"
+		line.PriceChanged, line.PricingRevision = false, quote.Revision
+		quote.Lines = append(quote.Lines, pricing.Line{
+			VariantID: line.VariantID, Quantity: line.Quantity, CatalogPrice: line.UnitPrice,
+			UnitPrice: line.UnitPrice, Gross: line.GrossTotal, Net: line.LineTotal, Discount: "0.00",
+		})
+	}
+	quote.Subtotal, quote.Total = money(sum), money(sum)
+	cart.Total, cart.Pricing = quote.Total, quote
+	return nil
+}
+
 func revalidate(ctx context.Context, tx pgx.Tx, org string, item Checkout) error {
 	if err := validateCheckoutCustomer(ctx, tx, org, item); err != nil {
 		return err

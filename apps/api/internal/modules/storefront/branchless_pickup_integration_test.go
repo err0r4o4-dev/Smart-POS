@@ -175,7 +175,7 @@ func verifyBranchlessPickup(t *testing.T, ctx, guestCtx context.Context, organiz
 	if _, err = service.SaveMenu(ctx, owner, org, "a0911111-1111-4111-8111-111111111111", restaurant.SetupMenuInput{Categories: []restaurant.SetupCategoryInput{{Name: "Meals"}}, Items: []restaurant.SetupMenuItemInput{{Category: "Meals", Name: "Pickup meal", Price: "45.25"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = service.SavePayments(ctx, owner, org, "a0921111-1111-4111-8111-111111111111", restaurant.SetupPaymentsInput{Cash: true}); err != nil {
+	if _, err = service.SavePayments(ctx, owner, org, "a0921111-1111-4111-8111-111111111111", restaurant.SetupPaymentsInput{BankTransfer: true}); err != nil {
 		t.Fatal(err)
 	}
 	state, err = service.SaveOrders(ctx, owner, org, "a0931111-1111-4111-8111-111111111111", restaurant.SetupOrdersInput{VATRate: "0.00", ServiceChargeRate: "0.00"})
@@ -188,6 +188,10 @@ func verifyBranchlessPickup(t *testing.T, ctx, guestCtx context.Context, organiz
 	state, err = service.CompleteWithDetails(ctx, owner, org, completeKey, completion)
 	if err != nil || !state.Completed || !state.Ready || !state.HasStorefront {
 		t.Fatalf("Pickup-only completion with storefront draft: %+v, %v", state, err)
+	}
+	payments, _ := state.Payments.(map[string]any)
+	if payments["cash"] != true || payments["bank_transfer"] != true {
+		t.Fatalf("launch must enable cash without erasing legacy transfer: %+v", state.Payments)
 	}
 	if _, err = service.CompleteWithDetails(ctx, owner, org, completeKey, completion); err != nil {
 		t.Fatalf("completion replay failed: %v", err)

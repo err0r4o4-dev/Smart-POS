@@ -48,6 +48,7 @@ import './setup.css';
 import '../../styles/settings-surfaces.css';
 import { SetupAddressFields } from './SetupAddressFields';
 import { SetupTablesEditor } from './SetupTablesEditor';
+import { SetupOrderingHoursEditor, validSetupOrderingHours } from './SetupOrderingHoursEditor';
 import {
   saveSetupSections,
   seedSavedSetupSection,
@@ -58,6 +59,7 @@ import { SettingsPage } from './SettingsPage';
 import {
   completeSetup,
   type SetupStorefrontDraft,
+  type SetupOrderingHours,
   createOrganization,
   getSetup,
   refreshStripeAccount,
@@ -869,6 +871,7 @@ function ScopedSetupPage({
   const queryClient = useQueryClient();
   const [form, setForm] = useState<SetupFormState>(createSetupForm);
   const [storefrontDraft, setStorefrontDraft] = useState<SetupStorefrontDraft>();
+  const [orderingHours, setOrderingHours] = useState<SetupOrderingHours>();
   // const [savedTableCount, setSavedTableCount] = useState(0);
   const [foodCategoryDraft, setFoodCategoryDraft] = useState<string[] | null>(
     null,
@@ -1285,6 +1288,11 @@ function ScopedSetupPage({
       const draft = !setupContext.branchID && !serverState?.has_storefront
         ? storefrontDraft
         : undefined;
+      const hours = setupContext.branchID ? undefined : orderingHours;
+      if (hours && !validSetupOrderingHours(hours)) {
+        setError(t('organization.setupOrderingHoursInvalid'));
+        return;
+      }
       if (draft && (!draft.name.trim() || !/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(draft.shipping_fee))) {
         setError(t('organization.setupStorefrontInvalid'));
         return;
@@ -1302,6 +1310,7 @@ function ScopedSetupPage({
           state.session.csrf_token,
           completionKey,
           draft,
+          hours,
         );
         if (!activeRef.current) return;
         if (!result.ready) {
@@ -1885,6 +1894,13 @@ function ScopedSetupPage({
                     </div>
                   ) : (
                     <>
+                      {setupContext && !setupContext.branchID && (
+                        <SetupOrderingHoursEditor
+                          value={orderingHours}
+                          onChange={setOrderingHours}
+                          disabled={pending}
+                        />
+                      )}
                       {setupContext && !setupContext.branchID && !serverState?.has_storefront && (
                         <section className="setup-form-section" aria-labelledby="setup-storefront-title">
                           <h3 id="setup-storefront-title">{t('storefront.onlineStorefrontSettings')}</h3>

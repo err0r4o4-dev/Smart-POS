@@ -208,9 +208,16 @@ type SetupOrdersInput struct {
 }
 
 type SetupCompleteInput struct {
-	BranchID   string                `json:"branch_id"`
-	Storefront *SetupStorefrontDraft `json:"storefront,omitempty"`
+	BranchID      string                `json:"branch_id"`
+	Storefront    *SetupStorefrontDraft `json:"storefront,omitempty"`
+	OrderingHours *SetupOrderingHours   `json:"ordering_hours,omitempty"`
 }
+
+type SetupOrderingHours struct {
+	WeeklyWindows []AvailabilityWindow `json:"weekly_windows"`
+}
+
+const setupHoursTimezone = "Asia/Bangkok"
 
 type SetupStorefrontDraft struct {
 	Name               string `json:"name"`
@@ -393,8 +400,16 @@ func (input *SetupOrdersInput) normalize(branch string) error {
 }
 func (input SetupOrdersInput) Validate() error { return input.normalize(input.BranchID) }
 func (input SetupCompleteInput) Validate() error {
-	if input.BranchID != "" && (input.Storefront != nil || !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) {
+	if input.BranchID != "" && (input.Storefront != nil || input.OrderingHours != nil || !uuidPattern.MatchString(strings.TrimSpace(input.BranchID))) {
 		return ErrInput
+	}
+	if hours := input.OrderingHours; hours != nil {
+		if len(hours.WeeklyWindows) == 0 {
+			return ErrInput
+		}
+		if _, err := (AvailabilitySettings{Timezone: setupHoursTimezone, WeeklyWindows: hours.WeeklyWindows}).schedule(); err != nil {
+			return err
+		}
 	}
 	if draft := input.Storefront; draft != nil {
 		fee, err := pricing.Decimal(draft.ShippingFee, 2)
@@ -409,7 +424,7 @@ func (service *Service) CompleteWithDetails(ctx context.Context, user, org, key 
 	if err := input.Validate(); err != nil {
 		return SetupState{}, err
 	}
-	if input.Storefront == nil {
+	if input.Storefront == nil && input.OrderingHours == nil {
 		return service.Complete(ctx, user, org, input.BranchID, key)
 	}
 	return service.saveOrganizationSetup(ctx, user, org, key, "complete", input)

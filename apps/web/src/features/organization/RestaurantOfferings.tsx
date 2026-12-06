@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, CreditCard, Lock } from 'lucide-react';
 import { useLanguage } from '../../app/language';
@@ -13,6 +14,9 @@ import {
 import {
   addRestaurantPayments,
   addRestaurantServices,
+  refreshStripeAccount,
+  startStripeOnboarding,
+  type PaymentAccountStatus,
   type SetupState,
 } from './setup-api';
 
@@ -53,10 +57,54 @@ export function RestaurantOfferings({
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState('');
 
+  const [connecting, setConnecting] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const stripeReturn = params.get('stripe');
+  const rechecked = useRef(false);
+
   const state = setup.data;
   const modes = state?.services?.service_modes;
   const methods = state?.payments;
   const editable = Boolean(state?.complete && state.revision && csrf);
+  const context = { organizationID: organization, branchID: '' };
+
+  // Coming back from Stripe is only a hint: readiness is rechecked on the
+  // server, and PromptPay stays off until the owner turns it on below.
+  useEffect(() => {
+    if (
+      (stripeReturn !== 'return' && stripeReturn !== 'refresh') ||
+      !csrf ||
+      rechecked.current
+    )
+      return;
+    rechecked.current = true;
+    const cleared = new URLSearchParams(params);
+    cleared.delete('stripe');
+    void refreshStripeAccount(
+      { organizationID: organization, branchID: '' },
+      csrf,
+    )
+      .catch((failure: unknown) => setError(failure))
+      .finally(() => {
+        void client.invalidateQueries({
+          queryKey: restaurantSettingsSetupKey(user, organization),
+        });
+        setParams(cleared, { replace: true });
+      });
+  }, [stripeReturn, csrf, organization, user, client, params, setParams]);
+
+  function connect() {
+    if (connecting || !csrf) return;
+    setConnecting(true);
+    setError(undefined);
+    setNotice('');
+    startStripeOnboarding(context, csrf, 'settings')
+      .then((url) => window.location.assign(url))
+      .catch((failure: unknown) => {
+        setError(failure);
+        setConnecting(false);
+      });
+  }
 
   async function run(
     label: string,
@@ -180,6 +228,14 @@ export function RestaurantOfferings({
                 <h3 className="settings-hours-title">
                   {t('organization.settingsPaymentMethods')}
                 </h3>
+                {state.payment_account && (
+                  <PayoutAccount
+                    account={state.payment_account}
+                    connecting={connecting}
+                    disabled={!csrf || Boolean(busy)}
+                    onConnect={connect}
+                  />
+                )}
                 <ul className="settings-offerings">
                   {payments.map(([field, label]) =>
                     row(
@@ -213,5 +269,65 @@ export function RestaurantOfferings({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * The restaurant's Stripe payout account. Connecting returns to /settings;
+ * a disconnected account cannot be re-onboarded here.
+ */
+function PayoutAccount({
+  account,
+  connecting,
+  disabled,
+  onConnect,
+}: {
+  account: PaymentAccountStatus;
+  connecting: boolean;
+  disabled: boolean;
+  onConnect: () => void;
+}) {
+  const { t } = useLanguage();
+  const status = account.disconnected
+    ? t('organization.setupStripeDisconnected')
+    : account.ready
+      ? account.bank_name && account.bank_last4
+        ? t('organization.setupStripeReady', {
+            bank: account.bank_name,
+            last4: account.bank_last4,
+          })
+        : t('organization.setupStripeReadyNoBank')
+      : account.details_submitted
+        ? t('organization.setupStripeReview')
+        : account.connected
+          ? t('organization.settingsPayoutConnecting')
+          : t('organization.settingsPayoutNotConnected');
+  const canConnect = !account.ready && !account.disconnected;
+  return (
+    <div className="settings-offering">
+      <span className="settings-offering-name">
+        {t('organization.settingsPayoutAccount')}
+        <small className="settings-hours-notice">{status}</small>
+        {account.ready && (
+          <small className="settings-hours-notice">
+            {t('organization.settingsPayoutReadyHint')}
+          </small>
+        )}
+      </span>
+      {canConnect && (
+        <button
+          type="button"
+          className="settings-btn-secondary"
+          disabled={disabled || connecting}
+          onClick={onConnect}
+        >
+          {connecting
+            ? t('organization.setupStripeConnecting')
+            : account.connected
+              ? t('organization.settingsPayoutContinue')
+              : t('organization.settingsPayoutConnect')}
+        </button>
+      )}
+    </div>
   );
 }

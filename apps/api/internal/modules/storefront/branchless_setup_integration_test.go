@@ -172,12 +172,27 @@ func verifyBranchlessSetup(t *testing.T, ctx, guestCtx context.Context, organiza
 		t.Fatal("invalid replacement tables did not roll back")
 	}
 	verifyBranchlessMenu(t, ctx, guestCtx, organizations, owner, guest, org)
-	state, err = service.Complete(ctx, owner, org, "", "91711111-1111-4111-8111-111111111111")
+	launch := restaurant.SetupCompleteInput{OrderingHours: &restaurant.SetupOrderingHours{}}
+	for day := 1; day <= 7; day++ {
+		launch.OrderingHours.WeeklyWindows = append(launch.OrderingHours.WeeklyWindows, restaurant.AvailabilityWindow{Weekday: day, Start: "00:00", End: "24:00"})
+	}
+	const launchKey = "91711111-1111-4111-8111-111111111111"
+	if _, err = service.CompleteWithDetails(guestCtx, guest, org, launchKey, launch); !errors.Is(err, organization.ErrDenied) && !errors.Is(err, organization.ErrNotFound) {
+		t.Fatalf("foreign completion with hours allowed: %v", err)
+	}
+	state, err = service.CompleteWithDetails(ctx, owner, org, launchKey, launch)
 	if err != nil || !state.Completed || !state.Ready {
 		t.Fatalf("branchless completion failed: %v", err)
 	}
-	if _, err = service.Complete(ctx, owner, org, "", "91711111-1111-4111-8111-111111111111"); err != nil {
+	if _, err = service.CompleteWithDetails(ctx, owner, org, launchKey, launch); err != nil {
 		t.Fatalf("completion replay failed: %v", err)
+	}
+	hours, err := service.AvailabilitySettings(ctx, owner, org)
+	if err != nil || !hours.ManagedHours || hours.ManualMode || hours.Revision != 1 || hours.Timezone != "Asia/Bangkok" || len(hours.WeeklyWindows) != 7 {
+		t.Fatalf("setup hours and single-write replay: %+v, %v", hours, err)
+	}
+	if _, err = service.CompleteWithDetails(ctx, owner, org, "93711111-1111-4111-8111-111111111111", launch); !errors.Is(err, restaurant.ErrConflict) {
+		t.Fatalf("setup hours could be reapplied after opening: %v", err)
 	}
 	if _, err = service.SavePayments(ctx, owner, org, "92711111-1111-4111-8111-111111111111", restaurant.SetupPaymentsInput{Cash: true}); !errors.Is(err, restaurant.ErrConflict) {
 		t.Fatalf("completed setup was mutated: %v", err)

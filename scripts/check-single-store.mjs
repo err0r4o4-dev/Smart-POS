@@ -712,7 +712,7 @@ COMMIT;`,
   if (version() !== '62|f' || !/^s-[0-9a-f]{16}$/.test(reRotated))
     throw new Error('Migration 62 re-upgrade did not rotate the slug again.');
   run('docker', migrationArgs(upgradeDatabase, 'up'));
-  if (version() !== '64|f' || slugState() !== reRotated)
+  if (version() !== '65|f' || slugState() !== reRotated)
     throw new Error('Upgrade past 62 changed the rotated slug.');
   console.log(
     'PASS: migration 62 rotates slugs, keeps old slugs as aliases, blocks slug edits, and down/up restores exactly.',
@@ -749,7 +749,7 @@ COMMIT;`,
   run('docker', migrationArgs(upgradeDatabase, 'force', '59'));
   run('docker', migrationArgs(upgradeDatabase, 'up'));
   const latestRotated = slugState();
-  if (version() !== '64|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
+  if (version() !== '65|f' || !/^s-[0-9a-f]{16}$/.test(latestRotated))
     throw new Error(
       'Disposable Connect refusal recovery did not rotate again.',
     );

@@ -12,6 +12,7 @@ import (
 	"smartpos/api/internal/modules/inventory"
 	"smartpos/api/internal/modules/organization"
 	"smartpos/api/internal/platform/httpx"
+	"smartpos/api/internal/platform/stripe"
 	"time"
 )
 
@@ -135,8 +136,19 @@ func (handler Handler) TenantRoutes(router chi.Router) {
 		}
 		return service.SavePayments(ctx, user, org, request.Header.Get("Idempotency-Key"), input)
 	}))
-	router.Post("/restaurant/setup/payments/stripe/onboarding", endpoint(func(ctx context.Context, user, org string, _ *http.Request) (any, error) {
-		url, err := service.StartPaymentAccountOnboarding(ctx, user, org)
+	router.Post("/restaurant/setup/payments/stripe/onboarding", endpoint(func(ctx context.Context, user, org string, request *http.Request) (any, error) {
+		// return_to is an allowlisted page key; absent means the setup wizard.
+		target := stripe.ReturnToSetup
+		if values, present := request.URL.Query()["return_to"]; present {
+			if len(values) != 1 {
+				return nil, ErrInput
+			}
+			target = stripe.OnboardingReturn(values[0])
+		}
+		if !target.Valid() {
+			return nil, ErrInput
+		}
+		url, err := service.StartPaymentAccountOnboarding(ctx, user, org, target)
 		if err != nil {
 			return nil, err
 		}

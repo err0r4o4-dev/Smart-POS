@@ -148,8 +148,11 @@ func TestConnectedAccountCallsRequireEnabledPlatformAndValidInput(test *testing.
 	if _, err = platform.CreateConnectedAccount(context.Background(), "not-a-uuid"); !errors.Is(err, ErrInput) {
 		test.Fatalf("invalid organization: %v", err)
 	}
-	if _, err = platform.AccountOnboardingLink(context.Background(), "acct_bad/x", testScope.OrganizationID); !errors.Is(err, ErrInput) {
+	if _, err = platform.AccountOnboardingLink(context.Background(), "acct_bad/x", testScope.OrganizationID, ReturnToSetup); !errors.Is(err, ErrInput) {
 		test.Fatalf("invalid account link account: %v", err)
+	}
+	if _, err = platform.AccountOnboardingLink(context.Background(), "acct_shop", testScope.OrganizationID, OnboardingReturn("https://evil.test")); !errors.Is(err, ErrInput) {
+		test.Fatalf("unknown return target: %v", err)
 	}
 	if _, err = platform.RetrieveConnectedAccount(context.Background(), "acct_"); !errors.Is(err, ErrInput) {
 		test.Fatalf("invalid retrieve account: %v", err)
@@ -189,7 +192,7 @@ func TestAccountOnboardingLinkURLChecks(test *testing.T) {
 				}
 				return stripeResponse(map[string]any{"object": "account_link", "url": item.url, "expires_at": 1800000000}), nil
 			})
-			link, err := platform.AccountOnboardingLink(context.Background(), "acct_shop", testScope.OrganizationID)
+			link, err := platform.AccountOnboardingLink(context.Background(), "acct_shop", testScope.OrganizationID, ReturnToSetup)
 			if item.valid {
 				if err != nil || link != item.url {
 					test.Fatalf("link=%q err=%v", link, err)
@@ -200,6 +203,24 @@ func TestAccountOnboardingLinkURLChecks(test *testing.T) {
 				test.Fatalf("unsafe link accepted: %q %v", link, err)
 			}
 		})
+	}
+}
+
+// A launched store connects from /settings, so Stripe must return there; the
+// target is a fixed allowlisted page, never a caller-supplied URL.
+func TestAccountOnboardingLinkReturnsToSettings(test *testing.T) {
+	platform := testPlatform(test, func(request *http.Request) (*http.Response, error) {
+		if err := request.ParseForm(); err != nil {
+			test.Fatal(err)
+		}
+		if request.Form.Get("return_url") != "http://localhost:8088/settings?stripe=return" ||
+			request.Form.Get("refresh_url") != "http://localhost:8088/settings?stripe=refresh" {
+			test.Fatalf("return=%q refresh=%q", request.Form.Get("return_url"), request.Form.Get("refresh_url"))
+		}
+		return stripeResponse(map[string]any{"object": "account_link", "url": "https://connect.stripe.com/setup/s/acct_shop/abc"}), nil
+	})
+	if _, err := platform.AccountOnboardingLink(context.Background(), "acct_shop", testScope.OrganizationID, ReturnToSettings); err != nil {
+		test.Fatal(err)
 	}
 }
 

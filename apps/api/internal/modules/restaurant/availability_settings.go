@@ -173,6 +173,29 @@ func (service *Service) SaveAvailabilitySettings(ctx context.Context, user, org 
 	return after, nil
 }
 
+func saveSetupOrderingHours(ctx context.Context, auth *organization.Authorization, user, org string, hours SetupOrderingHours) error {
+	before, err := readAvailabilitySettings(ctx, auth.Tx, org)
+	if err != nil {
+		return err
+	}
+	settings := before
+	settings.Timezone = setupHoursTimezone
+	settings.WeeklyWindows = hours.WeeklyWindows
+	settings.ManagedHours = true
+	settings.ManualMode = false
+	after, err := writeAvailabilitySettings(ctx, auth, user, org, settings)
+	if err != nil {
+		return err
+	}
+	if err = appendSetupMenuRevision(ctx, auth.Tx, org, user, availabilitySnapshot{before}, availabilitySnapshot{after}); err != nil {
+		return err
+	}
+	if err = auth.Recheck(ctx); err != nil {
+		return err
+	}
+	return dbError(organization.RecordAudit(ctx, auth.Tx, org, user, "RESTAURANT_AVAILABILITY_UPDATED", org))
+}
+
 func writeAvailabilitySettings(ctx context.Context, auth *organization.Authorization, user, org string, settings AvailabilitySettings) (AvailabilitySettings, error) {
 	tx := auth.Tx
 	var err error

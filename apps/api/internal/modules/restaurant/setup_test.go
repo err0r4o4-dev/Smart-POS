@@ -117,6 +117,31 @@ func TestRestaurantAdditionsRequireAnEnabledChoice(t *testing.T) {
 	}
 }
 
+func TestStripeOnboardingReturnTarget(t *testing.T) {
+	router := chi.NewRouter()
+	Handler{Service: &Service{}}.TenantRoutes(router)
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{"", 503},
+		{"?return_to=setup", 503},
+		{"?return_to=settings", 503},
+		{"?return_to=https://evil.test", 400},
+		{"?return_to=SETTINGS", 400},
+		{"?return_to=settings&return_to=setup", 400},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/restaurant/setup/payments/stripe/onboarding"+tc.query, nil)
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status = %d, want %d", response.Code, tc.want)
+			}
+		})
+	}
+}
+
 func TestMenuModifierWriteRejectsInvalidRequestBeforeService(t *testing.T) {
 	router := chi.NewRouter()
 	Handler{}.TenantRoutes(router)
@@ -149,6 +174,33 @@ func TestRestaurantSetupDoesNotRequireBranch(t *testing.T) {
 	profile.BranchID = "not-a-branch"
 	if err := profile.Validate(); !errors.Is(err, ErrInput) {
 		t.Fatalf("malformed legacy branch accepted: %v", err)
+	}
+}
+
+func TestSetupCompleteOrderingHoursRequest(t *testing.T) {
+	router := chi.NewRouter()
+	Handler{Service: &Service{}}.TenantRoutes(router)
+	for _, tc := range []struct {
+		name string
+		body string
+		want int
+	}{
+		{"optional", `{}`, 503},
+		{"valid", `{"ordering_hours":{"weekly_windows":[{"weekday":1,"start":"09:00","end":"24:00"}]}}`, 503},
+		{"empty", `{"ordering_hours":{"weekly_windows":[]}}`, 400},
+		{"overlap", `{"ordering_hours":{"weekly_windows":[{"weekday":1,"start":"09:00","end":"13:00"},{"weekday":1,"start":"12:00","end":"14:00"}]}}`, 400},
+		{"legacy branch", `{"branch_id":"11111111-1111-4111-8111-111111111111","ordering_hours":{"weekly_windows":[{"weekday":1,"start":"09:00","end":"13:00"}]}}`, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/restaurant/setup/complete", strings.NewReader(tc.body))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Idempotency-Key", "11111111-1111-4111-8111-111111111111")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != tc.want {
+				t.Fatalf("status = %d, want %d", response.Code, tc.want)
+			}
+		})
 	}
 }
 

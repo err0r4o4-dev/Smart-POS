@@ -2273,6 +2273,40 @@ it('shows required payment prerequisites and keeps activation disabled without a
   ).toBe(false);
 });
 
+it('adds valid ordering hours to the launch request and blocks overlapping windows', async () => {
+  mocks.branchID = '';
+  mocks.context = {
+    organization: { id: 'org-1' },
+    membership: { role: 'OWNER' },
+  };
+  mocks.request.mockImplementation((path: string) =>
+    Promise.resolve({
+      ...setupState,
+      current_step: 'review',
+      completed: path.endsWith('/setup/complete'),
+    }),
+  );
+  renderSetup(['/setup'], true);
+  const launch = await screen.findByRole('button', { name: 'Open store' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Set ordering hours now' }));
+  fireEvent.change(screen.getByLabelText('Opens at'), { target: { value: '09:00' } });
+  fireEvent.change(screen.getByLabelText('Closes at'), { target: { value: '18:00' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add window' }));
+  fireEvent.change(screen.getAllByLabelText('Opens at')[1], { target: { value: '17:00' } });
+  fireEvent.change(screen.getAllByLabelText('Closes at')[1], { target: { value: '19:00' } });
+  fireEvent.click(launch);
+  expect(await screen.findByText(/avoid overlapping windows/)).toBeVisible();
+  expect(mocks.request.mock.calls.some(([path]) => path.endsWith('/setup/complete'))).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove window 2' }));
+  fireEvent.click(launch);
+  await waitFor(() => expect(mocks.request).toHaveBeenCalledWith(
+    '/organizations/org-1/restaurant/setup/complete',
+    expect.objectContaining({
+      body: { ordering_hours: { weekly_windows: [{ weekday: 1, start: '09:00', end: '18:00' }] } },
+    }),
+  ));
+});
+
 it('does not infer server readiness from an empty prerequisite list', async () => {
   mocks.context = {
     organization: { id: 'org-1' },

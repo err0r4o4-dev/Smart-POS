@@ -676,6 +676,10 @@
   display: contents;
 }
 
+.org-settings [aria-labelledby='store-info-title'] + .availability-settings {
+  margin-block-start: var(--card-gap);
+}
+
 .org-settings .settings-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

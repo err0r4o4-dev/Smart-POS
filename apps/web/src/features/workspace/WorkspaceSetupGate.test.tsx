@@ -141,6 +141,30 @@ it.each(['/dashboard', '/pos/checkout', '/settings/storefront'])(
   },
 );
 
+it('opens work for a new store whose restaurant setup is complete while its main branch is selected', async () => {
+  mocks.getSetup.mockImplementation(async ({ branchID }) => ({
+    complete: branchID === '',
+  }));
+  mount('/dashboard');
+  expect(
+    await screen.findByRole('heading', { name: 'Working page' }),
+  ).toBeVisible();
+  expect(mocks.getSetup).toHaveBeenCalledWith(
+    { organizationID: 'org-1', branchID: '' },
+    expect.any(AbortSignal),
+  );
+});
+
+it('still opens work for an older store that only completed branch setup', async () => {
+  mocks.getSetup.mockImplementation(async ({ branchID }) => ({
+    complete: branchID === 'branch-1',
+  }));
+  mount('/dashboard');
+  expect(
+    await screen.findByRole('heading', { name: 'Working page' }),
+  ).toBeVisible();
+});
+
 it('allows work only when the server reports completed setup', async () => {
   mocks.getSetup.mockResolvedValue({
     complete: true,
@@ -239,6 +263,8 @@ it('does not mount work while completion is unknown', async () => {
   expect(
     screen.queryByRole('heading', { name: 'Working page' }),
   ).not.toBeInTheDocument();
+  // The restaurant check runs first, then the older branch check.
+  await act(async () => resolve({ complete: false }));
   await act(async () => resolve({ complete: false }));
   expect(
     await screen.findByRole('heading', { name: 'Setup' }),

@@ -391,3 +391,57 @@ it('keeps the current account storefront link when a prior request resolves late
     '/shop/current-store',
   );
 });
+
+it('saves the store phone and invalidates the public storefront settings cache', async () => {
+  mocks.posRequest.mockImplementation(async (_org, path) =>
+    path === '/storefront' ? { slug: 'current-store' } : hours,
+  );
+  mocks.orgRequest.mockResolvedValue({
+    id: 'org-123',
+    name: 'Test Restaurant',
+    code: 'VELO-01',
+    business_type: 'restaurant',
+    contact_phone: '0615071665',
+    contact_email: 'owner@example.test',
+    address: '123 ถ.สุขุมวิท ต.คลองตัน อ.คลองตัน จ.กรุงเทพฯ 26120',
+  });
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+      mutations: { retry: false },
+    },
+  });
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  await waitFor(() =>
+    expect(screen.getByRole('link', { name: 'ดูหน้าร้าน' })).toHaveAttribute(
+      'href',
+      '/shop/current-store',
+    ),
+  );
+  fireEvent.change(screen.getByLabelText('เบอร์โทรศัพท์'), {
+    target: { value: '0615071665' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'บันทึกการเปลี่ยนแปลง' }));
+
+  await waitFor(() =>
+    expect(mocks.orgRequest).toHaveBeenCalledWith(
+      '/organizations/org-123',
+      expect.objectContaining({
+        method: 'PATCH',
+        body: expect.objectContaining({ contact_phone: '0615071665' }),
+      }),
+    ),
+  );
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: ['storefront', 'current-store', 'settings'],
+  });
+});

@@ -1816,6 +1816,56 @@ it('saves the profile before a refreshed organization selection remounts the wiz
   );
 });
 
+it('moves a new store to payments after the auto-created main branch is selected', async () => {
+  // POST /organizations still creates a main branch; setup saves at restaurant
+  // level, so the wizard must keep reading restaurant level after the refresh.
+  mocks.role = null;
+  mocks.context = null;
+  mocks.branchID = '';
+  const saved = { current: false };
+  mocks.request.mockImplementation(async (path: string) => {
+    if (path === '/organizations')
+      return {
+        organization: { id: 'new-org' },
+        branches: [{ id: 'main-branch' }],
+      };
+    if (path.includes('branch_id='))
+      return { ...setupState, current_step: 'profile', steps: [] };
+    if (path.includes('/restaurant/setup/')) {
+      saved.current = true;
+      return { ...setupState, current_step: 'payments' };
+    }
+    return {
+      ...setupState,
+      current_step: saved.current ? 'payments' : 'profile',
+    };
+  });
+  const view = renderSetup();
+  mocks.refresh.mockImplementation(async () => {
+    mocks.role = 'OWNER';
+    mocks.context = {
+      organization: { id: 'new-org' },
+      membership: { role: 'OWNER' },
+    };
+    mocks.branchID = 'main-branch';
+    view.refreshView();
+  });
+  fireEvent.change(screen.getByLabelText('ชื่อร้าน'), {
+    target: { value: 'ร้านใหม่' },
+  });
+  fillRequiredContactAndAddress(false);
+  fireEvent.click(screen.getByRole('button', { name: /บันทึกและถัดไป/ }));
+
+  expect(
+    await screen.findByRole('heading', { level: 2, name: 'การชำระเงิน' }),
+  ).toBeInTheDocument();
+  expect(
+    mocks.request.mock.calls.some(([path]) =>
+      String(path).includes('branch_id='),
+    ),
+  ).toBe(false);
+});
+
 it('leaves existing menu items untouched when saving payment settings', async () => {
   mocks.context = {
     organization: { id: 'org-1' },

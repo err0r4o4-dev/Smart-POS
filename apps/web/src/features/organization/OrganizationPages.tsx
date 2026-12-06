@@ -888,14 +888,11 @@ function ScopedSetupPage({
   const selectedOrganization = tenant.context?.organization;
   const orgID =
     selectedOrganization?.id ?? createdContext?.organizationID ?? '';
-  const branchID = fromDiningTables
-    ? ''
-    : tenant.branchID || createdContext?.branchID || '';
-  const completedPath = fromDiningTables
-    ? paths.diningTables
-    : branchID
-      ? paths.dashboard
-      : paths.settings;
+  // Restaurant setup is saved at organization level. A selected branch (such
+  // as the main branch created with the store) must not move the wizard to a
+  // separate, empty branch-level setup.
+  const branchID = '';
+  const completedPath = fromDiningTables ? paths.diningTables : paths.settings;
   const setupContext = orgID ? { organizationID: orgID, branchID } : null;
   const storefrontQueryKey = [
     'tenant',

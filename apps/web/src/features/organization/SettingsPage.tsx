@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Save, Settings, Store } from 'lucide-react';
 import { useLanguage } from '../../app/language';
 import { useAuth } from '../../app/AuthProvider';
@@ -60,6 +60,7 @@ function SettingsContent() {
   const canSave = Boolean(
     org?.id && org.code && csrf && tenant.can('organization.update'),
   );
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Partial<OrganizationInput>>({});
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -110,6 +111,11 @@ function SettingsContent() {
       });
       setFeedback({ saved: true });
       void tenant.refresh();
+      if (storefront.data?.slug) {
+        void queryClient.invalidateQueries({
+          queryKey: ['storefront', storefront.data.slug, 'settings'],
+        });
+      }
     } catch (err) {
       setFeedback({ error: err instanceof Error ? err.message : '' });
     } finally {

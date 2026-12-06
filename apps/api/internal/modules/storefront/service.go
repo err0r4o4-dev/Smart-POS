@@ -285,6 +285,9 @@ func (service *Service) PublicSettings(ctx context.Context, slug string) (Settin
 	if err != nil || !result.Published {
 		return Settings{}, ErrNotFound
 	}
+	if err := tx.QueryRow(ctx, `SELECT contact_phone FROM organizations WHERE id=$1`, org).Scan(&result.ContactPhone); err != nil {
+		return Settings{}, dbError(err)
+	}
 	var ratings RatingSummary
 	err = tx.QueryRow(ctx, `
 		SELECT round(avg(rating), 1)::double precision, count(*)

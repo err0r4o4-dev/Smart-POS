@@ -747,7 +747,8 @@ describe('storefront reference layout', () => {
     fireEvent.click(tabs.getByRole('tab', { name: 'ข้อมูลร้าน' }));
     const info = screen.getByRole('tabpanel', { name: 'ข้อมูลร้าน' });
     expect(within(info).getByText(settings.contact_phone)).toBeVisible();
-    expect(within(info).getByText(settings.pickup_instructions)).toBeVisible();
+    expect(within(info).getByText(settings.description)).toBeVisible();
+    expect(within(info).queryByText(settings.pickup_instructions)).toBeNull();
     expect(within(info).getByText('ค่าจัดส่ง ฿20.00')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'กาแฟ' })).toBeNull();
 
@@ -1030,7 +1031,7 @@ it('enriches a known pilot store with database rating, phone, hours and area-fre
     expect(within(info).getByText('081-234-5601')).toBeVisible();
     expect(
       within(info).getByText(
-        'รับที่เคาน์เตอร์ร้านครัวป้าพริก แจ้งเลขออเดอร์ก่อนรับ',
+        'ครัวตามสั่งผัดทีละจาน มีจานข้าวกับกับข้าวแยก',
       ),
     ).toBeVisible();
     expect(within(info).queryByText(/ในซอยกระทะ/)).toBeNull();

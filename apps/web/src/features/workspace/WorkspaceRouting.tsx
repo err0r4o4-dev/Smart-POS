@@ -37,7 +37,16 @@ function SetupCompletionGate({
       organizationID,
       branchID,
     ],
-    queryFn: ({ signal }) => getSetup({ organizationID, branchID }, signal),
+    // Setup is completed at restaurant level. Older stores that only finished
+    // the earlier branch-level setup stay open.
+    queryFn: async ({ signal }) => {
+      const restaurant = await getSetup(
+        { organizationID, branchID: '' },
+        signal,
+      );
+      if (restaurant.complete === true || !branchID) return restaurant;
+      return getSetup({ organizationID, branchID }, signal);
+    },
     enabled: Boolean(branchID) || allowOrganizationSetup,
     retry: false,
     staleTime: 0,

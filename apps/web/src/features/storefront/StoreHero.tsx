@@ -242,7 +242,7 @@ export function StoreInfoPanel({ store: rawStore }: { store: ShopSettings }) {
             <Clock size={16} aria-hidden="true" />
             {t('storefront.customer.storePickup')}
           </dt>
-          <dd>{store.pickup_instructions || missing}</dd>
+          <dd>{store.description || missing}</dd>
         </div>
         <div>
           <dt>

@@ -1,0 +1,64 @@
+- generic [ref=e7]:
+    - link "ข้ามไปเนื้อหา" [ref=e8] [cursor=pointer]:
+        - /url: '#main-content'
+    - banner [ref=e9]:
+        - generic [ref=e10]:
+            - link "หน้าร้านออนไลน์" [ref=e11] [cursor=pointer]:
+                - /url: /shop/erthehe
+                - generic [ref=e12]:
+                    - img "VELO Icon" [ref=e14]
+                    - generic [ref=e15]:
+                        - text: VELOPOS
+                        - generic [ref=e16]: SMART POS PLATFORM
+            - link "ตะกร้า (0)" [ref=e17] [cursor=pointer]:
+                - /url: /shop/erthehe/cart
+            - group [ref=e23]:
+                - button "เมนู" [ref=e24] [cursor=pointer]
+            - link "เข้าสู่ระบบ" [ref=e26] [cursor=pointer]:
+                - /url: /login?returnTo=%2Fshop%2Ferthehe
+    - main [ref=e30]:
+        - link "ร้านค้าทั้งหมด" [ref=e31] [cursor=pointer]:
+            - /url: /shop
+        - generic [ref=e34]:
+            - status "ผลการเพิ่มสินค้า" [ref=e35]
+            - region "yam" [ref=e36]:
+                - generic [ref=e44]:
+                    - heading "yam" [level=1] [ref=e45]
+                    - paragraph [ref=e46]: herhe
+                    - generic [ref=e47]:
+                        - generic [ref=e48]:
+                            - strong [ref=e51]: '4.8'
+                            - generic [ref=e52]: 54 รีวิว
+                        - generic [ref=e53]: กำลังรับออเดอร์
+            - tablist "ข้อมูลหน้าร้าน" [ref=e55]:
+                - tab "เมนูอาหาร" [ref=e56] [cursor=pointer]
+                - tab "ข้อมูลร้าน" [active] [selected] [ref=e57] [cursor=pointer]
+                - tab "รีวิว" [ref=e58] [cursor=pointer]
+            - tabpanel "ข้อมูลร้าน" [ref=e221]:
+                - generic [ref=e222]:
+                    - generic [ref=e223]:
+                        - term [ref=e224]: หมวดอาหาร
+                        - definition [ref=e228]: อาหารตามสั่ง, ก๋วยเตี๋ยว, เครื่องดื่ม, ของหวาน
+                    - generic [ref=e229]:
+                        - term [ref=e230]: เวลาเปิด–ปิดร้าน
+                        - definition [ref=e234]:
+                            - generic [ref=e235]: เปิด 24 ชั่วโมงทุกวัน ไม่มีวันหยุด
+                    - generic [ref=e236]:
+                        - term [ref=e237]: เบอร์ติดต่อ
+                        - definition [ref=e240]: hehe
+                    - generic [ref=e241]:
+                        - term [ref=e242]: การรับอาหาร
+                        - definition [ref=e246]: her
+                    - generic [ref=e247]:
+                        - term [ref=e248]: การจัดส่ง
+                        - definition [ref=e254]: ไม่มีบริการจัดส่ง
+    - contentinfo [ref=e212]:
+        - generic [ref=e213]: © 2026 VELOPOS · Smart POS Platform
+        - navigation "ข้อมูลแพลตฟอร์ม" [ref=e214]:
+            - link "เงื่อนไขการให้บริการ" [ref=e215] [cursor=pointer]:
+                - /url: /help
+            - generic [aria-hidden] [ref=e216]: ·
+            - link "นโยบายความเป็นส่วนตัว" [ref=e217] [cursor=pointer]:
+                - /url: /help
+    - complementary "VELO Assistant":
+        - button "เปิดผู้ช่วย VELO Assistant" [ref=e218] [cursor=pointer]

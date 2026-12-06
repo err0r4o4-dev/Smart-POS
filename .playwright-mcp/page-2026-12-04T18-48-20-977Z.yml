@@ -1,0 +1,57 @@
+- generic [ref=f4e3]:
+  - link "ข้ามไปเนื้อหาหลัก" [ref=f4e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=f4e5]:
+    - link "VELO POS หน้าแรก" [ref=f4e6] [cursor=pointer]:
+      - /url: /
+      - generic [ref=f4e7]:
+        - img "VELO Icon" [ref=f4e9]
+        - generic [ref=f4e10]:
+          - text: VELOPOS
+          - generic [ref=f4e11]: SMART POS PLATFORM
+    - group "ภาษา" [ref=f4e12]:
+      - button "ไทย" [pressed] [ref=f4e13] [cursor=pointer]
+      - button "English" [ref=f4e14] [cursor=pointer]: EN
+  - main [ref=f4e19]:
+    - generic [ref=f4e20]:
+      - generic [ref=f4e21]:
+        - paragraph [ref=f4e22]:
+          - text: จัดการร้าน
+          - emphasis [ref=f4e23]: ให้ง่ายขึ้น
+        - paragraph [ref=f4e24]: ระบบ POS สำหรับร้านอาหาร และแพลตฟอร์มรวมร้านในชุมชน สั่งง่าย จัดการง่าย เติบโตได้มากกว่า
+      - list [ref=f4e25]:
+        - listitem [ref=f4e26]: จัดการเมนู
+        - listitem [ref=f4e33]: จัดการคำสั่งซื้อ
+        - listitem [ref=f4e39]: จัดการคิวในครัว
+        - listitem [ref=f4e45]: รายงานยอดขาย
+      - img "เครื่องขายหน้าร้าน เครื่องพิมพ์ใบเสร็จ และต้นไม้บนเคาน์เตอร์ร้านค้า" [ref=f4e49]
+    - region "เข้าสู่ระบบ" [ref=f4e50]:
+      - generic [ref=f4e52]:
+        - generic [ref=f4e53]:
+          - generic [ref=f4e58]:
+            - text: VELOPOS
+            - generic [ref=f4e59]: SMART POS PLATFORM
+          - heading "เข้าสู่ระบบ" [level=1] [ref=f4e60]
+          - paragraph [ref=f4e61]: ใช้บัญชีเดียวเพื่อสั่งอาหารและจัดการร้านของคุณ
+        - status [ref=f4e62]: ยืนยันอีเมลแล้ว กรุณาเข้าสู่ระบบหากยังไม่ได้เข้าสู่ระบบ
+        - group [ref=f4e64]:
+          - generic [ref=f4e65]:
+            - generic [ref=f4e66]: ที่อยู่อีเมล
+            - textbox "ที่อยู่อีเมล" [ref=f4e71]:
+              - /placeholder: name@company.com
+          - generic [ref=f4e72]:
+            - generic [ref=f4e73]: รหัสผ่าน
+            - generic [ref=f4e77]:
+              - textbox "รหัสผ่าน" [ref=f4e78]
+              - button "แสดงรหัสผ่าน" [ref=f4e79] [cursor=pointer]
+          - link "ลืมรหัสผ่าน?" [ref=f4e83] [cursor=pointer]:
+            - /url: /forgot-password
+          - button "เข้าสู่ระบบ" [ref=f4e84] [cursor=pointer]
+        - generic [ref=f4e87]:
+          - generic [ref=f4e88]: หรือ
+          - button "เข้าสู่ระบบด้วย Google" [disabled] [ref=f4e90]
+          - status [ref=f4e91]: Google Login ยังไม่พร้อมใช้งาน กรุณาใช้อีเมลและรหัสผ่าน
+        - generic [ref=f4e93]:
+          - text: ยังไม่มีบัญชีร้านค้า?
+          - link "สร้างบัญชี" [ref=f4e94] [cursor=pointer]:
+            - /url: /register

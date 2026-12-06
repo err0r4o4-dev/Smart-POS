@@ -1,0 +1,224 @@
+- generic [ref=f6e7]:
+  - banner [ref=f6e8]:
+    - generic [ref=f6e9]:
+      - link "VELO SmartPOS · บัญชีและสิทธิ์" [ref=f6e10] [cursor=pointer]:
+        - /url: /
+        - generic [ref=f6e11]:
+          - img "VELO Icon" [ref=f6e13]
+          - generic [ref=f6e14]:
+            - text: VELOPOS
+            - generic [ref=f6e15]: SMART POS PLATFORM
+      - generic [ref=f6e17]:
+        - link "หน้าหลัก" [ref=f6e18] [cursor=pointer]:
+          - /url: /
+        - generic [ref=f6e22]: บัญชีและสิทธิ์
+        - strong [ref=f6e25]: เริ่มต้นใช้งานร้านอาหาร
+    - generic [ref=f6e26]:
+      - group "ภาษา" [ref=f6e27]:
+        - button "ไทย" [pressed] [ref=f6e28] [cursor=pointer]
+        - button "English" [ref=f6e29] [cursor=pointer]: EN
+      - button "คู่มือ" [ref=f6e31] [cursor=pointer]
+      - button "บัญชีของคุณ" [ref=f6e36] [cursor=pointer]:
+        - generic [ref=f6e37]: S
+  - main "เริ่มต้นใช้งานร้านอาหาร" [ref=f6e38]:
+    - heading "เริ่มต้นใช้งานร้านอาหาร" [level=1] [ref=f6e39]
+    - complementary "ความคืบหน้าการตั้งค่า" [ref=f6e40]:
+      - list [ref=f6e41]:
+        - listitem [ref=f6e42]:
+          - button "ร้านและบริการ ตั้งค่าข้อมูลพื้นฐาน" [ref=f6e43] [cursor=pointer]:
+            - generic [aria-hidden] [ref=f6e45]: "1"
+            - generic [ref=f6e51]:
+              - strong [ref=f6e52]: ร้านและบริการ
+              - generic [ref=f6e53]: ตั้งค่าข้อมูลพื้นฐาน
+        - listitem [ref=f6e54]:
+          - button "การชำระเงิน การชำระเงิน" [disabled] [ref=f6e55]:
+            - generic [aria-hidden] [ref=f6e57]: "2"
+            - generic [ref=f6e61]:
+              - strong [ref=f6e62]: การชำระเงิน
+              - generic [ref=f6e63]: การชำระเงิน
+        - listitem [ref=f6e64]:
+          - button "ตรวจสอบความพร้อม ตรวจทานและเริ่มใช้งาน" [disabled] [ref=f6e65]:
+            - generic [aria-hidden] [ref=f6e67]: "3"
+            - generic [ref=f6e72]:
+              - strong [ref=f6e73]: ตรวจสอบความพร้อม
+              - generic [ref=f6e74]: ตรวจทานและเริ่มใช้งาน
+    - generic [ref=f6e77]:
+      - generic [ref=f6e78]: ขั้นตอนที่ 1 จาก 3
+      - generic [ref=f6e86]:
+        - heading "ร้านและบริการ" [level=2] [ref=f6e87]
+        - paragraph [ref=f6e88]: กรอกข้อมูลพื้นฐานของร้านอาหาร เพื่อเริ่มใช้งานระบบ
+      - group [ref=f6e90]:
+        - generic [ref=f6e91]:
+          - generic [ref=f6e93]:
+            - generic [ref=f6e95]:
+              - generic [ref=f6e96]:
+                - text: ชื่อร้าน
+                - generic [aria-hidden] [ref=f6e97]: "*"
+              - textbox "ชื่อร้าน" [ref=f6e98]:
+                - /placeholder: เช่น ร้านอาหารของคุณ
+                - text: taitunnn
+            - generic [ref=f6e100]:
+              - generic [ref=f6e101]:
+                - text: หมายเลขโทรศัพท์ร้าน
+                - generic [aria-hidden] [ref=f6e102]: "*"
+              - textbox "หมายเลขโทรศัพท์ร้าน" [ref=f6e103]:
+                - /placeholder: เช่น 081-234-5678
+                - text: "0615071665"
+            - generic [ref=f6e105]:
+              - generic [ref=f6e106]:
+                - text: บ้านเลขที่ / เลขที่ตั้งร้าน
+                - generic [aria-hidden] [ref=f6e107]: "*"
+              - textbox "บ้านเลขที่ / เลขที่ตั้งร้าน" [ref=f6e108]:
+                - /placeholder: เช่น 99/9 หมู่ 3 ถนน...
+                - text: ff
+            - generic [ref=f6e109]:
+              - generic [ref=f6e110]:
+                - generic [ref=f6e111]:
+                  - text: จังหวัด
+                  - generic [aria-hidden] [ref=f6e112]: "*"
+                - combobox "จังหวัด" [ref=f6e113] [cursor=pointer]:
+                  - option "เลือกจังหวัด"
+                  - option "กรุงเทพมหานคร"
+                  - option "สมุทรปราการ"
+                  - option "นนทบุรี"
+                  - option "ปทุมธานี"
+                  - option "พระนครศรีอยุธยา"
+                  - option "อ่างทอง"
+                  - option "ลพบุรี"
+                  - option "สิงห์บุรี"
+                  - option "ชัยนาท"
+                  - option "สระบุรี"
+                  - option "ชลบุรี"
+                  - option "ระยอง"
+                  - option "จันทบุรี"
+                  - option "ตราด"
+                  - option "ฉะเชิงเทรา"
+                  - option "ปราจีนบุรี"
+                  - option "นครนายก"
+                  - option "สระแก้ว" [selected]
+                  - option "นครราชสีมา"
+                  - option "บุรีรัมย์"
+                  - option "สุรินทร์"
+                  - option "ศรีสะเกษ"
+                  - option "อุบลราชธานี"
+                  - option "ยโสธร"
+                  - option "ชัยภูมิ"
+                  - option "อำนาจเจริญ"
+                  - option "หนองบัวลำภู"
+                  - option "ขอนแก่น"
+                  - option "อุดรธานี"
+                  - option "เลย"
+                  - option "หนองคาย"
+                  - option "มหาสารคาม"
+                  - option "ร้อยเอ็ด"
+                  - option "กาฬสินธุ์"
+                  - option "สกลนคร"
+                  - option "นครพนม"
+                  - option "มุกดาหาร"
+                  - option "เชียงใหม่"
+                  - option "ลำพูน"
+                  - option "ลำปาง"
+                  - option "อุตรดิตถ์"
+                  - option "แพร่"
+                  - option "น่าน"
+                  - option "พะเยา"
+                  - option "เชียงราย"
+                  - option "แม่ฮ่องสอน"
+                  - option "นครสวรรค์"
+                  - option "อุทัยธานี"
+                  - option "กำแพงเพชร"
+                  - option "ตาก"
+                  - option "สุโขทัย"
+                  - option "พิษณุโลก"
+                  - option "พิจิตร"
+                  - option "เพชรบูรณ์"
+                  - option "ราชบุรี"
+                  - option "กาญจนบุรี"
+                  - option "สุพรรณบุรี"
+                  - option "นครปฐม"
+                  - option "สมุทรสาคร"
+                  - option "สมุทรสงคราม"
+                  - option "เพชรบุรี"
+                  - option "ประจวบคีรีขันธ์"
+                  - option "นครศรีธรรมราช"
+                  - option "กระบี่"
+                  - option "พังงา"
+                  - option "ภูเก็ต"
+                  - option "สุราษฎร์ธานี"
+                  - option "ระนอง"
+                  - option "ชุมพร"
+                  - option "สงขลา"
+                  - option "สตูล"
+                  - option "ตรัง"
+                  - option "พัทลุง"
+                  - option "ปัตตานี"
+                  - option "ยะลา"
+                  - option "นราธิวาส"
+                  - option "บึงกาฬ"
+              - generic [ref=f6e114]:
+                - generic [ref=f6e115]:
+                  - text: อำเภอ / เขต
+                  - generic [aria-hidden] [ref=f6e116]: "*"
+                - combobox "อำเภอ / เขต" [ref=f6e117] [cursor=pointer]:
+                  - option "เลือกอำเภอ / เขต"
+                  - option "เมืองสระแก้ว" [selected]
+                  - option "คลองหาด"
+                  - option "ตาพระยา"
+                  - option "วังน้ำเย็น"
+                  - option "วัฒนานคร"
+                  - option "อรัญประเทศ"
+                  - option "เขาฉกรรจ์"
+                  - option "โคกสูง"
+                  - option "วังสมบูรณ์"
+            - generic [ref=f6e118]:
+              - generic [ref=f6e119]:
+                - generic [ref=f6e120]:
+                  - text: ตำบล / แขวง
+                  - generic [aria-hidden] [ref=f6e121]: "*"
+                - combobox "ตำบล / แขวง" [ref=f6e122] [cursor=pointer]:
+                  - option "เลือกตำบล / แขวง"
+                  - option "สระแก้ว"
+                  - option "บ้านแก้ง" [selected]
+                  - option "ศาลาลำดวน"
+                  - option "โคกปี่ฆ้อง"
+                  - option "ท่าแยก"
+                  - option "ท่าเกษม"
+                  - option "สระขวัญ"
+                  - option "หนองบอน"
+              - generic [ref=f6e123]:
+                - generic [ref=f6e124]:
+                  - text: รหัสไปรษณีย์
+                  - generic [aria-hidden] [ref=f6e125]: "*"
+                - textbox "รหัสไปรษณีย์" [ref=f6e126]: "27000"
+            - generic [ref=f6e128]:
+              - generic [ref=f6e129]: คำอธิบายร้าน
+              - textbox "คำอธิบายร้าน" [ref=f6e130]:
+                - /placeholder: เช่น ร้านอาหารและคาเฟ่ อาหารไทย เครื่องดื่ม และเบเกอรี่
+            - paragraph [ref=f6e135]: คุณสามารถแก้ไขข้อมูลเหล่านี้ได้ในภายหลัง เช่น ชื่อร้าน ที่อยู่ รูปภาพ และคำอธิบายร้าน
+          - group "รูปแบบบริการ" [ref=f6e137]:
+            - paragraph [ref=f6e139]: เลือกได้มากกว่าหนึ่งรูปแบบ และต้องเลือกอย่างน้อยหนึ่งรูปแบบ
+            - generic [ref=f6e140]:
+              - generic [ref=f6e141] [cursor=pointer]:
+                - checkbox "ทานที่ร้าน" [ref=f6e142]
+                - generic [ref=f6e143]:
+                  - text: ทานที่ร้าน
+                  - generic [ref=f6e144]: รับลูกค้าที่โต๊ะ พร้อมเพิ่มชื่อโต๊ะด้านล่าง
+              - generic [ref=f6e145] [cursor=pointer]:
+                - checkbox "ซื้อกลับบ้าน" [checked] [active] [ref=f6e146]
+                - generic [ref=f6e147]:
+                  - text: ซื้อกลับบ้าน
+                  - generic [ref=f6e148]: ลูกค้ารับอาหารกลับ ไม่ต้องตั้งค่าโต๊ะ
+              - generic [ref=f6e149] [cursor=pointer]:
+                - checkbox "สั่งล่วงหน้าแล้วมารับ" [ref=f6e150]
+                - generic [ref=f6e151]:
+                  - text: สั่งล่วงหน้าแล้วมารับ
+                  - generic [ref=f6e152]: ตั้งค่าให้ลูกค้าสั่งล่วงหน้าแล้วมารับเมื่ออาหารพร้อม การบันทึกยังไม่เปิดรับออเดอร์
+              - generic [ref=f6e153] [cursor=pointer]:
+                - checkbox "เดลิเวอรี" [ref=f6e154]
+                - generic [ref=f6e155]:
+                  - text: เดลิเวอรี
+                  - generic [ref=f6e156]: จัดส่งอาหารให้ลูกค้า ไม่ต้องตั้งค่าโต๊ะ
+        - generic [ref=f6e158]:
+          - button "ย้อนกลับ" [disabled] [ref=f6e159]
+          - button "บันทึกและถัดไป" [ref=f6e162] [cursor=pointer]:
+            - generic [ref=f6e163]: ถัดไป

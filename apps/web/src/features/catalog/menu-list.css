@@ -1,0 +1,420 @@
+.catalog-page.menu-list-page {
+  --menu-list-action-height: var(--space-10);
+  --menu-list-filter-height: 2.5rem;
+  --menu-list-table-inset: var(--space-5);
+  gap: var(--space-6);
+}
+
+.menu-list-page .sales-page-heading {
+  gap: var(--space-4);
+  margin: 0;
+}
+
+:is(.menu-list-page, .menu-content-page) .sales-heading-icon {
+  display: none;
+}
+
+:is(.menu-list-page, .menu-content-page) .sales-heading-main h1 {
+  font-size: var(--ui-display-sm);
+  line-height: var(--ui-display-sm-leading);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.menu-list-page .sales-heading-actions {
+  gap: var(--space-2);
+}
+
+:is(.menu-list-page, .menu-content-page) .sales-heading-actions .button {
+  gap: var(--space-2);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+  white-space: normal;
+}
+
+.menu-list-page .sales-heading-actions .button {
+  min-height: var(--menu-list-action-height);
+  padding: var(--ui-button-md-padding);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+
+.menu-list-page .sales-heading-actions .button-secondary {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.menu-list-page .sales-heading-actions .button-secondary:hover {
+  background: var(--secondary);
+}
+
+.menu-list-page .sales-heading-actions svg {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.menu-list-page .sales-heading-actions .sales-new-sale-btn {
+  background: var(--primary);
+}
+
+.menu-list-page .sales-heading-actions .sales-new-sale-btn:hover {
+  background: var(--primary-hover);
+}
+
+.menu-list-page.sales-page .sales-table-card {
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: none;
+  gap: 0;
+  padding: 0;
+}
+
+.menu-list-page .sales-table-card > :not(.sales-history-table) {
+  margin: 0;
+  padding: var(--space-3) var(--menu-list-table-inset);
+}
+
+.menu-list-page .sales-table-card > .menu-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.menu-list-page .menu-search {
+  display: flex;
+  flex: 1 1 12rem;
+  max-width: 18rem;
+  min-width: 0;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-control);
+  background: var(--surface);
+}
+
+.menu-list-page .menu-search:focus-within {
+  border-color: var(--primary-strong);
+  box-shadow: var(--focus-ring);
+}
+
+.menu-list-page .menu-search input {
+  flex: 1;
+  min-height: calc(var(--menu-list-filter-height) - 2px);
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  font-size: var(--ui-text-sm);
+}
+
+.menu-list-page .menu-search input:focus-visible {
+  box-shadow: none;
+}
+
+.menu-list-page .menu-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+
+.menu-list-page .menu-search button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--menu-list-filter-height);
+  min-height: calc(var(--menu-list-filter-height) - 2px);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  color: var(--text-secondary);
+}
+
+.menu-list-page .menu-search button:hover {
+  background: var(--secondary);
+}
+
+.menu-list-page .menu-search button:focus-visible {
+  outline-offset: -3px;
+}
+
+.menu-list-page .menu-search svg {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.menu-list-page select.menu-status-filter {
+  width: auto;
+  max-width: 100%;
+  min-height: var(--menu-list-filter-height);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-text-sm);
+}
+
+.menu-taxonomy-page .menu-search-icon {
+  flex: none;
+  margin-inline: var(--space-3) var(--space-1);
+  color: var(--text-secondary);
+}
+
+.menu-taxonomy-page .menu-taxonomy-name,
+.menu-content-page :is(h2, dd) {
+  overflow-wrap: anywhere;
+}
+
+.menu-taxonomy-page .menu-taxonomy-edit {
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+}
+
+.menu-taxonomy-fields {
+  min-inline-size: 0;
+}
+
+.menu-taxonomy-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  inline-size: min(35rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-floating);
+}
+
+.menu-taxonomy-dialog::backdrop {
+  background: rgb(20 27 45 / 48%);
+}
+
+.menu-taxonomy-dialog h2 {
+  margin-block: 0 var(--space-4);
+  font-size: var(--ui-display-xs);
+  overflow-wrap: anywhere;
+}
+
+.menu-taxonomy-dialog .catalog-actions {
+  justify-content: flex-end;
+  margin-block-start: var(--space-4);
+}
+
+.menu-taxonomy-dialog .catalog-actions .button {
+  min-block-size: var(--ui-touch-target);
+}
+
+.menu-food-dialog {
+  inline-size: min(43rem, calc(100% - 2rem));
+}
+
+.menu-food-dialog .card {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.menu-food-dialog .catalog-actions {
+  flex-wrap: wrap;
+}
+
+.menu-content-page .catalog-dl {
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+}
+
+.menu-content-page :is(form, fieldset) {
+  min-inline-size: 0;
+}
+
+.menu-content-page .sales-heading-actions,
+.menu-taxonomy-page .catalog-actions {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.menu-list-page .sales-table-card > .sales-history-table {
+  margin: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.menu-list-page .sales-history-table:last-child {
+  border-end-start-radius: calc(var(--ui-radius-panel) - 1px);
+  border-end-end-radius: calc(var(--ui-radius-panel) - 1px);
+}
+
+.menu-list-page .table-scroll.sales-history-table table.record-table {
+  border-collapse: collapse;
+  min-width: 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+}
+
+.menu-list-page.catalog-page table.record-table :is(th, td) {
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  padding: var(--space-3) var(--menu-list-table-inset);
+}
+
+.menu-list-page.catalog-page table.record-table th {
+  height: var(--ui-table-sm-header-height);
+  background: var(--secondary);
+  padding-block: var(--space-2);
+  font-size: var(--ui-text-xs);
+  line-height: var(--ui-text-xs-leading);
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: normal;
+}
+
+.menu-list-page.catalog-page
+  table.record-table
+  :is(th, td):is(.menu-row-number, :last-child) {
+  width: 1%;
+}
+
+.menu-list-page table.record-table :is(th, td).menu-row-number {
+  color: var(--text-secondary);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-list-page table.record-table tbody tr {
+  height: var(--ui-table-sm-row-height);
+}
+
+.menu-list-page table.record-table tbody tr,
+.menu-list-page table.record-table tbody tr:hover {
+  box-shadow: none;
+}
+
+.menu-list-page table.record-table tbody tr:hover td {
+  background: var(--secondary);
+}
+
+.menu-list-page table.record-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.menu-list-page table.record-table .menu-item-link {
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.menu-list-page table.record-table .menu-item-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+
+.menu-list-page table.record-table .sales-amount {
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
+.menu-list-page .sales-amount strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.menu-list-page .menu-price-currency {
+  color: var(--text-secondary);
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+}
+
+@media (width < 390px) {
+  .menu-list-page .menu-price-currency[data-currency='THB'] {
+    display: none;
+  }
+}
+
+.menu-list-page table.record-table td .tag {
+  padding: 1px var(--space-2);
+  font-size: var(--ui-text-xs);
+  line-height: var(--ui-text-xs-leading);
+  font-weight: 500;
+}
+
+.menu-list-page .menu-publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.menu-list-page .menu-publish + .menu-publish {
+  margin-top: var(--space-1);
+}
+
+.menu-list-page .menu-publish .button {
+  min-height: var(--menu-list-action-height, 32px);
+  padding-inline: var(--space-3);
+  font-size: var(--ui-text-sm);
+  white-space: nowrap;
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  .catalog-page.menu-list-page {
+    --menu-list-action-height: var(--ui-touch-target);
+    --menu-list-filter-height: var(--ui-touch-target);
+  }
+}
+
+@media (max-width: 767px) {
+  .catalog-page.menu-list-page {
+    --menu-list-table-inset: var(--space-2);
+    gap: var(--space-4);
+  }
+
+  .menu-list-page .sales-heading-actions .button {
+    padding-inline: var(--space-2);
+  }
+
+  .menu-list-page .menu-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .menu-list-page .menu-search input,
+  .menu-list-page select.menu-status-filter {
+    font-size: 1rem;
+  }
+
+  :is(.menu-list-page, .menu-content-page) .sales-heading-main h1 {
+    font-size: var(--ui-display-xs);
+    line-height: var(--ui-display-xs-leading);
+  }
+
+  .menu-content-page .button,
+  .menu-taxonomy-page :is(.menu-taxonomy-edit, .catalog-actions .button) {
+    min-height: var(--ui-touch-target);
+  }
+
+  .menu-content-page .sales-heading-actions .button {
+    flex: 0 1 auto;
+    padding-inline: var(--space-2);
+  }
+}
+.menu-food-image {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+
+.menu-food-photo-preview {
+  inline-size: 100%;
+  max-inline-size: 12rem;
+  max-block-size: 9rem;
+  object-fit: contain;
+  object-position: left center;
+}

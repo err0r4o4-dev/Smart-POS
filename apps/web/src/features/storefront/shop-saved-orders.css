@@ -1,0 +1,399 @@
+.saved-orders-page {
+  display: grid;
+  gap: var(--space-4);
+  width: min(calc(100% - var(--layout-gutter) * 2), var(--layout-content-max));
+  min-width: 0;
+  margin-inline: auto;
+  padding-block: var(--space-6);
+}
+
+.saved-orders-page :is(h1, h2, h3, p, ul, ol) {
+  margin: 0;
+}
+
+.saved-orders-page :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+.saved-orders-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.saved-orders-heading > svg {
+  flex: none;
+  color: var(--discovery-hero-accent);
+}
+
+.saved-orders-heading h1 {
+  font-size: var(--font-page-mobile);
+  line-height: 1.2;
+}
+
+.saved-orders-heading p,
+.saved-orders-copy time,
+.saved-orders-copy > span:not(.saved-orders-store),
+.saved-orders-timeline time {
+  color: var(--text-secondary);
+}
+
+.saved-orders-heading p {
+  margin-top: var(--space-1);
+}
+
+.saved-orders-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.saved-orders-switch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.saved-orders-switch button[aria-pressed='true'] {
+  background: var(--brand-soft-gradient);
+  border-color: var(--primary-border);
+  color: var(--text-primary);
+}
+
+.saved-orders-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.saved-orders-panel {
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+
+.saved-orders-panel h2 {
+  font-size: var(--font-card);
+}
+
+.saved-orders-page .saved-orders-list {
+  margin-top: var(--space-2);
+}
+
+.saved-orders-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.saved-orders-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'thumb copy chevron' 'thumb status price';
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-primary);
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.saved-orders-row:hover,
+.saved-orders-switch button:hover {
+  background: var(--primary-subtle);
+}
+
+.saved-orders-row[aria-pressed='true'] {
+  border-color: var(--primary-border);
+  background: var(--primary-subtle);
+}
+
+.saved-orders-page :is(button, a):focus-visible {
+  outline: 2px solid var(--primary-strong);
+  outline-offset: 2px;
+}
+
+.saved-orders-thumb {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-small);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+
+.saved-orders-row .saved-orders-thumb {
+  grid-area: thumb;
+}
+
+.saved-orders-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.saved-orders-row .saved-orders-copy {
+  grid-area: copy;
+}
+.saved-orders-row .saved-orders-badge {
+  grid-area: status;
+}
+.saved-orders-price {
+  grid-area: price;
+  text-align: end;
+}
+.saved-orders-chevron {
+  grid-area: chevron;
+  justify-self: end;
+}
+
+.saved-orders-store {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+
+.saved-orders-page
+  :is(
+    .saved-orders-store,
+    .saved-orders-badge,
+    .saved-orders-actions,
+    .saved-orders-switch,
+    .saved-orders-notice
+  )
+  svg {
+  flex-shrink: 0;
+}
+
+.saved-orders-badge {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--secondary);
+  color: var(--text-strong);
+  font-size: var(--font-label);
+  font-weight: 700;
+}
+
+.saved-orders-badge[data-status='PREPARING'] {
+  background: var(--primary-soft);
+  color: var(--warning-strong);
+}
+
+.saved-orders-badge[data-status='READY'] {
+  background: color-mix(in srgb, var(--info) 12%, var(--surface));
+  color: var(--info-strong);
+}
+
+.saved-orders-badge[data-status='COMPLETED'] {
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  color: var(--success-strong);
+}
+
+.saved-orders-badge:is(
+  [data-status='REJECTED'],
+  [data-status='CANCELLED'],
+  [data-status='EXPIRED']
+) {
+  background: color-mix(in srgb, var(--error) 10%, var(--surface));
+  color: var(--error-strong);
+}
+
+.saved-orders-detail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.saved-orders-detail-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.saved-orders-copy time,
+.saved-orders-timeline time {
+  font-size: var(--font-label);
+}
+
+.saved-orders-timeline {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  text-align: center;
+  font-size: var(--font-label);
+}
+
+.saved-orders-timeline li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: 2px;
+}
+
+.saved-orders-timeline li:not(:last-child)::after {
+  position: absolute;
+  top: 17px;
+  left: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--border);
+  content: '';
+}
+
+.saved-orders-timeline li[data-state='done']:not(:last-child)::after {
+  background: var(--primary);
+}
+
+.saved-orders-marker {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  aspect-ratio: 1;
+  margin-block-end: var(--space-1);
+  border-radius: 50%;
+  background: var(--secondary);
+  color: var(--text-strong);
+}
+
+.saved-orders-timeline
+  :is([data-state='done'], [data-state='current'])
+  .saved-orders-marker {
+  background: var(--brand-gradient);
+  color: var(--text-primary);
+}
+
+.saved-orders-timeline [data-state='current'] .saved-orders-marker {
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.saved-orders-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-small);
+  background: var(--primary-subtle);
+  color: var(--primary-strong);
+}
+
+.saved-orders-items li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-2);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.saved-orders-items li > :nth-child(3) {
+  grid-column: 2;
+  color: var(--text-secondary);
+}
+
+.saved-orders-items li > :last-child {
+  grid-column: 3;
+  grid-row: 1;
+  text-align: end;
+}
+
+.saved-orders-total,
+.saved-orders-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saved-orders-total {
+  justify-content: space-between;
+  font-size: var(--font-card);
+}
+
+.saved-orders-actions > * {
+  flex: 1 1 8rem;
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+  text-align: center;
+}
+
+.saved-orders-full-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: 44px;
+  color: var(--primary-strong);
+  font-weight: 600;
+}
+
+.saved-orders-empty p {
+  margin-bottom: var(--space-2);
+}
+
+@media (max-width: 899px) {
+  .saved-orders-page .saved-orders-list {
+    max-height: 19rem;
+    overflow-y: auto;
+    padding: 3px;
+    scrollbar-width: thin;
+  }
+}
+
+@media (min-width: 560px) {
+  .saved-orders-items li {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    column-gap: var(--space-3);
+  }
+
+  .saved-orders-items li > :nth-child(n + 3) {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+
+@media (min-width: 900px) {
+  .saved-orders-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .saved-orders-heading h1 {
+    font-size: var(--font-page);
+  }
+}
+
+@media (min-width: 1160px) {
+  .saved-orders-row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: 'thumb copy status price chevron';
+  }
+}

@@ -1,0 +1,520 @@
+{
+  "store_slug": "erthehe",
+  "currency": "THB",
+  "items": [
+    {
+      "sku": "YAM-RICE-01",
+      "name": "ข้าวกะเพรา",
+      "category": "ข้าวจานเดียว",
+      "price": "60.00",
+      "image_url": "/images/yam-menu/YAM-RICE-01.jpg",
+      "groups": [
+        {
+          "label": "เนื้อสัตว์",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "หมูสับ",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "ไก่",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "เนื้อวัว",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ท็อปปิ้ง",
+          "min_choices": 0,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เพิ่มไข่ดาว",
+              "extra_price": "10.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-RICE-02",
+      "name": "ข้าวหมูกระเทียม",
+      "category": "ข้าวจานเดียว",
+      "price": "65.00",
+      "image_url": "/images/yam-menu/YAM-RICE-02.jpg",
+      "groups": [
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ท็อปปิ้ง",
+          "min_choices": 0,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เพิ่มไข่ดาว",
+              "extra_price": "10.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-RICE-03",
+      "name": "ข้าวคะน้าหมูกรอบ",
+      "category": "ข้าวจานเดียว",
+      "price": "75.00",
+      "image_url": "/images/yam-menu/YAM-RICE-03.jpg",
+      "groups": [
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "20.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ท็อปปิ้ง",
+          "min_choices": 0,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เพิ่มไข่ดาว",
+              "extra_price": "10.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-RICE-04",
+      "name": "ข้าวผัดกุ้ง",
+      "category": "ข้าวจานเดียว",
+      "price": "80.00",
+      "image_url": "/images/yam-menu/YAM-RICE-04.jpg",
+      "groups": [
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "20.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ท็อปปิ้ง",
+          "min_choices": 0,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เพิ่มไข่ดาว",
+              "extra_price": "10.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-NOODLE-01",
+      "name": "ผัดซีอิ๊วหมู",
+      "category": "เมนูเส้น",
+      "price": "65.00",
+      "image_url": "/images/yam-menu/YAM-NOODLE-01.jpg",
+      "groups": [
+        {
+          "label": "ชนิดเส้น",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เส้นใหญ่",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "เส้นหมี่",
+              "extra_price": "0.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-NOODLE-02",
+      "name": "ราดหน้าหมูหมัก",
+      "category": "เมนูเส้น",
+      "price": "65.00",
+      "image_url": "/images/yam-menu/YAM-NOODLE-02.jpg",
+      "groups": [
+        {
+          "label": "ชนิดเส้น",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เส้นใหญ่",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "เส้นหมี่",
+              "extra_price": "0.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-NOODLE-03",
+      "name": "สุกี้แห้งไก่",
+      "category": "เมนูเส้น",
+      "price": "70.00",
+      "image_url": "/images/yam-menu/YAM-NOODLE-03.jpg",
+      "groups": [
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-SIDE-01",
+      "name": "ยำวุ้นเส้นหมูสับ",
+      "category": "ยำและกับข้าว",
+      "price": "75.00",
+      "image_url": "/images/yam-menu/YAM-SIDE-01.jpg",
+      "groups": [
+        {
+          "label": "ระดับความเผ็ด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เผ็ดปกติ",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "เผ็ดน้อย",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "ไม่เผ็ด",
+              "extra_price": "0.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "15.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-SIDE-02",
+      "name": "ยำรวมทะเล",
+      "category": "ยำและกับข้าว",
+      "price": "99.00",
+      "image_url": "/images/yam-menu/YAM-SIDE-02.jpg",
+      "groups": [
+        {
+          "label": "ระดับความเผ็ด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "เผ็ดปกติ",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "เผ็ดน้อย",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "ไม่เผ็ด",
+              "extra_price": "0.00",
+              "saleable": true
+            }
+          ]
+        },
+        {
+          "label": "ขนาด",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "ธรรมดา",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "พิเศษ (เพิ่มปริมาณ)",
+              "extra_price": "25.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "sku": "YAM-SIDE-03",
+      "name": "ต้มจืดเต้าหู้หมูสับ",
+      "category": "ยำและกับข้าว",
+      "price": "75.00",
+      "image_url": "/images/yam-menu/YAM-SIDE-03.jpg",
+      "groups": []
+    },
+    {
+      "sku": "YAM-EXTRA-01",
+      "name": "ไข่ดาว",
+      "category": "ของเพิ่มและเครื่องดื่ม",
+      "price": "10.00",
+      "image_url": "/images/yam-menu/YAM-EXTRA-01.jpg",
+      "groups": []
+    },
+    {
+      "sku": "YAM-EXTRA-02",
+      "name": "ชาไทยเย็น",
+      "category": "ของเพิ่มและเครื่องดื่ม",
+      "price": "35.00",
+      "image_url": "/images/yam-menu/YAM-EXTRA-02.jpg",
+      "groups": [
+        {
+          "label": "ระดับความหวาน",
+          "min_choices": 1,
+          "max_choices": 1,
+          "options": [
+            {
+              "label": "หวานปกติ",
+              "extra_price": "0.00",
+              "saleable": true
+            },
+            {
+              "label": "หวานน้อย",
+              "extra_price": "0.00",
+              "saleable": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "setup_menu_body": {
+    "categories": [
+      {
+        "name": "ข้าวจานเดียว"
+      },
+      {
+        "name": "เมนูเส้น"
+      },
+      {
+        "name": "ยำและกับข้าว"
+      },
+      {
+        "name": "ของเพิ่มและเครื่องดื่ม"
+      }
+    ],
+    "items": [
+      {
+        "name": "ข้าวกะเพรา",
+        "sku": "YAM-RICE-01",
+        "category": "ข้าวจานเดียว",
+        "price": "60.00"
+      },
+      {
+        "name": "ข้าวหมูกระเทียม",
+        "sku": "YAM-RICE-02",
+        "category": "ข้าวจานเดียว",
+        "price": "65.00"
+      },
+      {
+        "name": "ข้าวคะน้าหมูกรอบ",
+        "sku": "YAM-RICE-03",
+        "category": "ข้าวจานเดียว",
+        "price": "75.00"
+      },
+      {
+        "name": "ข้าวผัดกุ้ง",
+        "sku": "YAM-RICE-04",
+        "category": "ข้าวจานเดียว",
+        "price": "80.00"
+      },
+      {
+        "name": "ผัดซีอิ๊วหมู",
+        "sku": "YAM-NOODLE-01",
+        "category": "เมนูเส้น",
+        "price": "65.00"
+      },
+      {
+        "name": "ราดหน้าหมูหมัก",
+        "sku": "YAM-NOODLE-02",
+        "category": "เมนูเส้น",
+        "price": "65.00"
+      },
+      {
+        "name": "สุกี้แห้งไก่",
+        "sku": "YAM-NOODLE-03",
+        "category": "เมนูเส้น",
+        "price": "70.00"
+      },
+      {
+        "name": "ยำวุ้นเส้นหมูสับ",
+        "sku": "YAM-SIDE-01",
+        "category": "ยำและกับข้าว",
+        "price": "75.00"
+      },
+      {
+        "name": "ยำรวมทะเล",
+        "sku": "YAM-SIDE-02",
+        "category": "ยำและกับข้าว",
+        "price": "99.00"
+      },
+      {
+        "name": "ต้มจืดเต้าหู้หมูสับ",
+        "sku": "YAM-SIDE-03",
+        "category": "ยำและกับข้าว",
+        "price": "75.00"
+      },
+      {
+        "name": "ไข่ดาว",
+        "sku": "YAM-EXTRA-01",
+        "category": "ของเพิ่มและเครื่องดื่ม",
+        "price": "10.00"
+      },
+      {
+        "name": "ชาไทยเย็น",
+        "sku": "YAM-EXTRA-02",
+        "category": "ของเพิ่มและเครื่องดื่ม",
+        "price": "35.00"
+      }
+    ]
+  }
+}

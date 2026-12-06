@@ -1,0 +1,409 @@
+/*
+ * Untitled UI settings sections for the storefront and payment settings pages.
+ * Each section puts its title and help text beside the fields on wide screens
+ * and stacks them on narrow screens. Scoped to .settings-ui so the order list
+ * and other online-admin pages keep their layout.
+ */
+.settings-ui {
+  --settings-ui-control-border: #cbd5e1;
+  --settings-ui-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  display: grid;
+  gap: var(--card-gap);
+}
+
+.settings-ui > .notice {
+  margin: 0;
+}
+
+.settings-ui .online-settings-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--card-gap);
+}
+
+.settings-ui-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  min-width: 0;
+  padding: var(--card-padding);
+  border: 1px solid var(--border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--surface);
+  box-shadow: var(--settings-ui-shadow-xs);
+}
+
+.settings-ui-section-header {
+  min-width: 0;
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-ui-section-header h2 {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-ui-section-header p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 1024px) {
+  .settings-ui-section {
+    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
+    column-gap: var(--space-8);
+  }
+
+  .settings-ui-section-header {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+}
+
+.settings-ui-section-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.settings-ui .online-settings-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+  row-gap: var(--space-5);
+}
+
+@media (max-width: 767px) {
+  .settings-ui .online-settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Fields */
+.settings-ui .settings-ui-section-body > label:not(.shop-consent) {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.settings-ui .settings-ui-section-body small {
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 400;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.settings-ui .settings-ui-section-body .online-slug-preview {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--ui-text-xs);
+  line-height: var(--ui-text-xs-leading);
+  color: var(--text-tertiary);
+}
+
+.settings-ui
+  .settings-ui-section-body
+  :is(input:not([type='checkbox']), select, textarea) {
+  min-height: 2.5rem;
+  padding: var(--ui-button-md-padding);
+  border: 1px solid var(--settings-ui-control-border);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  box-shadow: var(--settings-ui-shadow-xs);
+}
+
+.settings-ui
+  .settings-ui-section-body
+  :is(input:not([type='checkbox']), select, textarea)::placeholder {
+  color: var(--text-tertiary);
+}
+
+.settings-ui
+  .settings-ui-section-body
+  :is(input:not([type='checkbox']), select, textarea):focus-visible {
+  border-color: var(--primary-strong);
+  outline: none;
+  box-shadow: var(--settings-ui-shadow-xs), var(--focus-ring);
+}
+
+.settings-ui
+  .settings-ui-section-body
+  :is(input:not([type='checkbox']), select):disabled {
+  opacity: 1;
+  background-color: var(--secondary);
+  color: var(--text-tertiary);
+}
+
+/* Checkbox rows */
+.settings-ui .shop-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--ui-touch-target);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.settings-ui .shop-consent input[type='checkbox'],
+.settings-ui .online-food-categories input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  min-width: 1rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--primary-strong);
+}
+
+.settings-ui .shop-consent:has(input:disabled) {
+  color: var(--text-tertiary);
+}
+
+.settings-ui .online-settings-fields > .shop-consent {
+  align-self: center;
+}
+
+/* Food categories: a wrapping set of checkbox chips */
+.settings-ui .online-food-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.settings-ui .online-food-categories legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.settings-ui .online-food-categories > p {
+  flex-basis: 100%;
+  margin: 0 0 var(--space-2);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  color: var(--text-secondary);
+}
+
+.settings-ui .online-food-categories label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--settings-ui-control-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--surface);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+  color: var(--text-strong);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.settings-ui .online-food-categories label:hover {
+  background: var(--secondary);
+}
+
+.settings-ui .online-food-categories label:has(input:checked) {
+  border-color: var(--primary-border);
+  background: var(--primary-subtle);
+  color: var(--primary-strong);
+}
+
+.settings-ui .online-food-categories label:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+@media (max-width: 767px) {
+  .settings-ui .online-food-categories label {
+    min-height: var(--ui-touch-target);
+  }
+}
+
+/* Inline notes */
+.settings-ui .online-settings-hint {
+  margin: 0;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  color: var(--text-secondary);
+}
+
+.settings-ui .online-settings-notice,
+.settings-ui-callout {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--primary-border);
+  border-radius: var(--ui-radius-panel);
+  background: var(--primary-subtle);
+  color: var(--primary-strong);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  overflow-wrap: anywhere;
+}
+
+.settings-ui .online-terminal-link {
+  margin-inline-start: var(--space-1);
+  color: var(--primary-strong);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.settings-ui-code {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+
+.settings-ui-refund {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+/* Buttons */
+.settings-ui :is(.settings-ui-section, .online-settings-actions) .button {
+  min-height: 2.5rem;
+  gap: var(--space-2);
+  padding: var(--ui-button-md-padding);
+  border: 1px solid var(--primary);
+  border-radius: var(--ui-radius-control);
+  background: var(--primary);
+  color: var(--text-primary);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+  white-space: normal;
+  box-shadow: var(--settings-ui-shadow-xs);
+}
+
+.settings-ui
+  :is(.settings-ui-section, .online-settings-actions)
+  .button:hover:not(:disabled) {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+
+.settings-ui
+  :is(.settings-ui-section, .online-settings-actions)
+  .button-secondary {
+  border-color: var(--settings-ui-control-border);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.settings-ui
+  :is(.settings-ui-section, .online-settings-actions)
+  .button-secondary:hover:not(:disabled) {
+  border-color: var(--settings-ui-control-border);
+  background: var(--secondary);
+  color: var(--text-primary);
+}
+
+.settings-ui
+  :is(.settings-ui-section, .online-settings-actions)
+  .button:disabled {
+  opacity: 1;
+  border-color: var(--border);
+  background: var(--secondary);
+  color: var(--text-tertiary);
+  box-shadow: none;
+}
+
+.settings-ui-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.settings-ui .online-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.settings-ui .online-settings-saved {
+  margin: 0;
+  color: var(--success-strong);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 500;
+}
+
+/* Page heading actions follow the same md button size. */
+.settings-ui .sales-heading-actions .button {
+  min-height: 2.5rem;
+  gap: var(--space-2);
+  padding: var(--ui-button-md-padding);
+  border-radius: var(--ui-radius-control);
+  font-size: var(--ui-text-sm);
+  line-height: var(--ui-text-sm-leading);
+  font-weight: 600;
+  box-shadow: var(--settings-ui-shadow-xs);
+}
+
+.settings-ui .sales-heading-actions .button:not(.button-secondary) {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+}
+
+.settings-ui .sales-heading-actions .button-secondary {
+  border: 1px solid var(--settings-ui-control-border);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
+.settings-ui .sales-heading-actions .button-secondary:hover {
+  background: var(--secondary);
+}
+
+@media (max-width: 767px) {
+  .settings-ui :is(.settings-ui-section, .online-settings-actions) .button,
+  .settings-ui .sales-heading-actions .button {
+    min-height: var(--ui-touch-target);
+  }
+
+  .settings-ui .online-settings-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .settings-ui-actions > * {
+    flex: 1 1 100%;
+  }
+}

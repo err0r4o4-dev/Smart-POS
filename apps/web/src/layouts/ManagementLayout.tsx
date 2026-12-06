@@ -1,0 +1,339 @@
+import { LanguageSwitcher } from '../components/ui/LanguageSwitcher';
+import { AccountMenu } from '../components/ui/AccountMenu';
+import { HelpDropdown } from '../components/ui/HelpDropdown';
+import { useLanguage } from '../app/language';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ChevronRight, House, Menu, Search, Store, X } from 'lucide-react';
+import {
+  anonymousSession,
+  isManagementRole,
+  roleLabels,
+  type WorkspaceArea,
+} from '../app/access';
+import {
+  accountNavigation,
+  navigation,
+  paths,
+  navigationGroups,
+} from '../app/routes';
+import { Brand, Tag } from '../components/ui/primitives';
+import { useAuth } from '../app/AuthProvider';
+import { useOrganization } from '../app/OrganizationProvider';
+import { NavigationMenu } from './NavigationMenu';
+import { StoreOrderNotifications } from './StoreOrderNotifications';
+import { VeloAssistantChat } from '../features/storefront/VeloAssistantChat';
+import { ContextSwitchers } from '../features/organization/OrganizationGate';
+
+export function ManagementLayout() {
+  return <WorkspaceShell area="management" />;
+}
+
+export function WorkspaceShell({ area }: { area: WorkspaceArea }) {
+  const { t, localize } = useLanguage();
+
+  const { state } = useAuth();
+  const tenant = useOrganization();
+  const access =
+    state.status === 'authenticated' &&
+    !tenant.loading &&
+    !tenant.error &&
+    tenant.context
+      ? {
+          authenticated: true as const,
+          role: tenant.context.membership.role,
+          permissions: tenant.context.permissions,
+        }
+      : anonymousSession;
+  const role =
+    access.authenticated && isManagementRole(access.role)
+      ? access.role
+      : undefined;
+  const showContextSwitchers =
+    area === 'management' &&
+    role &&
+    tenant.storeMode === 'multi' &&
+    tenant.organizations.length > 1;
+  const areaTitle = {
+    management: t('shell.storeManagement'),
+    account: t('shell.accountAndAccess'),
+  }[area];
+  const rawItems =
+    area === 'management'
+      ? navigation.filter(
+          (item) =>
+            item.to !== paths.diningTables ||
+            tenant.context?.organization.business_type === 'RESTAURANT',
+        )
+      : state.status === 'authenticated'
+        ? accountNavigation
+        : [
+            {
+              to: '/',
+              label: t('shell.homeAndEntrances'),
+              icon: 'dashboard' as const,
+            },
+            {
+              to: paths.help,
+              label: t('landing.help'),
+              icon: 'help' as const,
+            },
+            {
+              to: paths.login,
+              label: t('shell.storeTeamSignIn'),
+              icon: 'auth' as const,
+            },
+          ];
+  const items = rawItems.map((item) => ({
+    ...item,
+    label: localize(item.label),
+  }));
+  const groups = area === 'management' ? navigationGroups : [];
+  const homePath =
+    area === 'management'
+      ? paths.dashboard
+      : state.status === 'authenticated'
+        ? paths.workspace
+        : '/';
+  const [open, setOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const location = useLocation();
+  const pageTitle =
+    items
+      .filter(
+        (item) =>
+          location.pathname === item.to ||
+          location.pathname.startsWith(item.to + '/'),
+      )
+      .sort((left, right) => right.to.length - left.to.length)[0]?.label ??
+    (location.pathname === paths.settings ||
+    location.pathname.startsWith(paths.settings + '/')
+      ? t('auth.settings')
+      : areaTitle);
+  const showSidebar = area === 'management';
+  useEffect(() => {
+    if (!showSidebar) return;
+    if (open) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [open, showSidebar]);
+  const close = () => {
+    setOpen(false);
+    menuButton.current?.focus();
+  };
+  return (
+    <div className="management-shell" data-workspace={area}>
+      <a className="skip-link" href="#main-content">
+        {t('landing.skipToContent')}
+      </a>
+      {showSidebar && (
+        <aside className="sidebar">
+          <NavLink to={homePath} aria-label={`VELO SmartPOS · ${areaTitle}`}>
+            <Brand />
+          </NavLink>
+          <div className="workspace-context">
+            <span className="context-icon">
+              <Store size={18} aria-hidden="true" />
+            </span>
+            <div className="context-copy">
+              <strong>{tenant.context?.organization.name ?? 'SmartPOS'}</strong>
+            </div>
+          </div>
+          {showContextSwitchers && (
+            <ContextSwitchers className="tenant-switchers workspace-context-switchers" />
+          )}
+          <div className="workspace-area-label">
+            <strong>{areaTitle}</strong>
+          </div>
+          <nav
+            className="sidebar-navigation"
+            aria-label={t('shell.mainNavigation')}
+          >
+            <NavigationMenu
+              items={items}
+              access={access}
+              groups={groups}
+              homePath={homePath}
+            />
+          </nav>
+        </aside>
+      )}
+      <div className="workspace-main">
+        <header className="topbar">
+          {showSidebar && (
+            <button
+              ref={menuButton}
+              type="button"
+              className="icon-button mobile-menu"
+              aria-label={t('shell.openNavigation')}
+              aria-expanded={open}
+              aria-controls="mobile-navigation"
+              onClick={() => setOpen(true)}
+            >
+              <Menu aria-hidden="true" />
+            </button>
+          )}
+          <div className="breadcrumb">
+            <Link
+              to="/"
+              className="breadcrumb-home"
+              aria-label={t('shell.homeAndEntrances')}
+            >
+              <House size={15} aria-hidden="true" />
+            </Link>
+            <span>{areaTitle}</span>
+            <ChevronRight
+              size={15}
+              className="breadcrumb-separator"
+              aria-hidden="true"
+            />
+            <strong>{pageTitle}</strong>
+          </div>
+          <div className="topbar-right">
+            {area === 'management' ? (
+              <>
+                {location.pathname.replace(/\/+$/, '') !== paths.menu && (
+                  <label className="topbar-search">
+                    <Search size={15} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder={t('shell.searchPlaceholder')}
+                      aria-label={t('shell.searchPlaceholder')}
+                    />
+                  </label>
+                )}
+                {state.status === 'authenticated' &&
+                  access.authenticated &&
+                  access.role === 'OWNER' &&
+                  access.permissions.includes('online_orders.read') &&
+                  tenant.context &&
+                  tenant.branchID && (
+                    <StoreOrderNotifications
+                      key={JSON.stringify([
+                        state.session.user.id,
+                        tenant.context.organization.id,
+                        tenant.branchID,
+                      ])}
+                      user={state.session.user.id}
+                      org={tenant.context.organization.id}
+                      branch={tenant.branchID}
+                    />
+                  )}
+                <LanguageSwitcher />
+              </>
+            ) : (
+              <>
+                <LanguageSwitcher />
+                <Tag tone="amber">
+                  {role ? localize(roleLabels[role]) : t('shell.storeTeam')}
+                </Tag>
+                <NavLink to={paths.shop} className="workspace-area-link">
+                  {t('shell.viewStorefront')}
+                </NavLink>
+                <HelpDropdown />
+              </>
+            )}
+            <AccountMenu />
+          </div>
+        </header>
+        <main id="main-content" className="content">
+          <Outlet />
+        </main>
+        {area === 'management' &&
+          role &&
+          tenant.context &&
+          state.status === 'authenticated' && (
+            <VeloAssistantChat
+              key={JSON.stringify([
+                state.session.user.id,
+                tenant.context.organization.id,
+                tenant.branchID,
+              ])}
+              scope={{
+                mode: 'merchant',
+                organizationName: tenant.context.organization.name,
+              }}
+            />
+          )}
+        {area === 'management' && (
+          <footer className="footer">
+            SmartPOS · {areaTitle}
+            <span>{t('shell.theCustomerStorefrontIsSeparateFromThe')}</span>
+          </footer>
+        )}
+      </div>
+      {showSidebar && (
+        <dialog
+          ref={dialog}
+          className="mobile-dialog"
+          aria-label={t('shell.navigation')}
+          onCancel={(event) => {
+            event.preventDefault();
+            close();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              close();
+            }
+            if (event.key === 'Tab') {
+              const controls = Array.from(
+                event.currentTarget.querySelectorAll<
+                  HTMLButtonElement | HTMLAnchorElement | HTMLSelectElement
+                >('button:not([disabled]), a[href], select:not([disabled])'),
+              ).filter((control) => !control.closest('[hidden]'));
+              const first = controls[0];
+              const last = controls[controls.length - 1];
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last?.focus();
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first?.focus();
+              }
+            }
+          }}
+        >
+          <div className="mobile-dialog-head">
+            <div>
+              <Brand />
+              <p>
+                {areaTitle}
+                {role ? ` · ${localize(roleLabels[role])}` : ''}
+              </p>
+            </div>
+            <button
+              autoFocus
+              className="icon-button"
+              type="button"
+              aria-label={t('shell.closeNavigation')}
+              onClick={close}
+            >
+              <X />
+            </button>
+          </div>
+          <div className="mobile-workspace-links">
+            <NavLink to="/" onClick={close}>
+              {t('shell.homeAndEntrances')}
+            </NavLink>
+            <NavLink to={paths.shop} onClick={close}>
+              {t('shell.customerStorefront')}
+            </NavLink>
+          </div>
+          {showContextSwitchers && (
+            <ContextSwitchers className="tenant-switchers workspace-context-switchers" />
+          )}
+          <nav id="mobile-navigation" aria-label={t('shell.mobileNavigation')}>
+            <NavigationMenu
+              items={items}
+              access={access}
+              groups={groups}
+              homePath={homePath}
+              onNavigate={close}
+            />
+          </nav>
+        </dialog>
+      )}
+    </div>
+  );
+}
